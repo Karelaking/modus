@@ -11,8 +11,10 @@ const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 /**
  * Wide, sleek Notion-inspired monochrome editorial SVG illustration:
- * one calm writer seated at an open desk drafting Markdown notes alongside
- * linked block and canvas sketches, gently animated with Motion React.
+ * spans the full viewport width with generous airy spacing between a front-facing
+ * boy drafting notes at center, stacked & angled books, a rich steaming coffee mug,
+ * floating Markdown/canvas cards, and swaying potted plants on the right—all resting
+ * flat directly along the bottom screen horizon without any separate table.
  */
 export function HeroWorkspaceIllustration() {
   return (
@@ -20,339 +22,956 @@ export function HeroWorkspaceIllustration() {
       aria-hidden="true"
       initial={false}
       whileHover="hovered"
-      className="relative mx-auto w-full max-w-xl select-none"
+      className="relative w-full select-none"
     >
       <motion.svg
-        viewBox="0 0 640 194"
+        viewBox="-90 0 1460 248"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className="block h-auto w-full overflow-visible"
       >
-        {/* Minimal desk horizon flush with viewport/hero bottom */}
-        <line
-          x1="28"
-          y1="193.2"
-          x2="612"
-          y2="193.2"
-          className="stroke-foreground/85"
-          strokeWidth="1.6"
+        {/* ================================================================
+            1. Brain-Connected Smoke-Trail Loop Idea Lines + Floating Cards
+            ================================================================ */}
+        {/* Animated loop-de-loop idea trail radiating left from his brain/head to lowered .md card */}
+        <motion.path
+          d="M612 36 C568 42, 530 46, 502 32 C482 22, 490 6, 506 8 C524 10, 524 34, 496 44 C458 58, 428 96, 396 109"
+          className="stroke-brand-purple/65"
+          strokeWidth="1.65"
+          strokeDasharray="5 5"
           strokeLinecap="round"
+          animate={{ strokeDashoffset: [0, -20] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
         />
 
-        {/* Left floating connected canvas / markdown sheet */}
         <motion.g
           animate={{ y: [0, -3.5, 0] }}
-          transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+          transition={{ duration: 5.4, repeat: Infinity, ease: "easeInOut" }}
         >
           <rect
-            x="64"
-            y="84"
-            width="126"
-            height="72"
+            x="246"
+            y="76"
+            width="148"
+            height="68"
             rx="10"
             className="fill-card stroke-foreground/85"
             strokeWidth="1.6"
           />
           <rect
-            x="76"
-            y="96"
-            width="40"
-            height="12"
+            x="259"
+            y="88"
+            width="44"
+            height="13"
             rx="4"
             className="fill-brand-purple-soft stroke-brand-purple/40"
             strokeWidth="1"
           />
-          <rect x="82" y="100.5" width="28" height="3" rx="1.5" className="fill-brand-purple" />
+          <rect x="265" y="93" width="32" height="3" rx="1.5" className="fill-brand-purple" />
           <path
-            d="M76 120 H168 M76 131 H146 M76 142 H122"
+            d="M259 112 H372 M259 122 H350 M259 132 H322"
             className="stroke-muted-foreground/60"
             strokeWidth="2"
             strokeLinecap="round"
           />
           <circle
-            cx="170"
-            cy="141"
-            r="5.5"
+            cx="378"
+            cy="109"
+            r="5"
             className="fill-brand-purple-soft stroke-brand-purple"
             strokeWidth="1.4"
           />
         </motion.g>
 
-        {/* Subtle dashed link from floating sheet to the writer's open notebook */}
+        {/* Animated loop-de-loop idea trail radiating right from his brain/head to Canvas card */}
         <motion.path
-          d="M190 124 C228 124, 246 156, 286 164"
-          className="stroke-brand-purple/60"
-          strokeWidth="1.5"
-          strokeDasharray="4 4"
+          d="M668 36 C712 42, 750 46, 778 32 C798 22, 790 6, 774 8 C756 10, 756 34, 784 42 C816 50, 850 48, 884 54"
+          className="stroke-brand-purple/65"
+          strokeWidth="1.65"
+          strokeDasharray="5 5"
           strokeLinecap="round"
-          variants={{ hovered: { pathLength: 1, opacity: 1 } }}
+          animate={{ strokeDashoffset: [0, -20] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
         />
 
-        {/* Steaming ceramic mug */}
-        <g>
-          <motion.path
-            d="M236 154 C234 147, 240 143, 238 136"
-            className="stroke-muted-foreground/60"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            animate={{ y: [0, -4, -7], opacity: [0, 0.75, 0] }}
-            transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+        <motion.g
+          animate={{ y: [0, -3, 0] }}
+          transition={{ duration: 6.2, delay: 0.7, repeat: Infinity, ease: "easeInOut" }}
+        >
+          <rect
+            x="886"
+            y="22"
+            width="144"
+            height="66"
+            rx="10"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="902"
+            y="35"
+            width="44"
+            height="18"
+            rx="4"
+            className="fill-surface stroke-foreground/75"
+            strokeWidth="1.3"
+          />
+          <rect
+            x="909"
+            y="42"
+            width="24"
+            height="3"
+            rx="1.5"
+            className="fill-muted-foreground/60"
           />
           <path
-            d="M226 162 H252 V183 C252 189 247 193 242 193 H236 C231 193 226 189 226 183 V162 Z"
-            className="fill-card stroke-foreground/90"
+            d="M946 44 C959 44, 957 62, 971 62"
+            className="stroke-brand-purple"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <rect
+            x="971"
+            y="53"
+            width="42"
+            height="20"
+            rx="4"
+            className="fill-brand-purple-soft stroke-brand-purple/75"
+            strokeWidth="1.3"
+          />
+          <circle
+            cx="902"
+            cy="55"
+            r="5"
+            className="fill-brand-purple-soft stroke-brand-purple"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M916 69 H958"
+            className="stroke-muted-foreground/55"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </motion.g>
+
+        {/* ================================================================
+            2. Center Front-Facing Boy Grounded on Bottom Horizon (y=247.2)
+            ================================================================ */}
+        <g>
+          {/* Minimalist chair backrest grounded straight down to y=247.2 */}
+          <path
+            d="M582 247.2 L587 146 C589 124, 691 124, 693 146 L698 247.2"
+            className="fill-surface stroke-foreground/85"
             strokeWidth="1.7"
             strokeLinejoin="round"
           />
+
+          {/* Solidly anchored torso & shoulders locked to y=247.2 so arms never detach */}
+          <g>
+            {/* Structured shoulders & sweater torso anchored flush to y=247.2 */}
+            <path
+              d="M575 247.2 C575 154, 588 106, 619 101 L661 101 C692 106, 705 154, 705 247.2 Z"
+              className="fill-[var(--ink-figure)] stroke-foreground/90 dark:fill-[oklch(0.28_0.006_280)]"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Inner shoulder-arm seam lines for clear posture definition */}
+            <path
+              d="M602 134 C600 162, 600 192, 602 216"
+              className="stroke-[var(--paper-figure)]/35 dark:stroke-foreground/35"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M678 134 C680 162, 680 192, 678 216"
+              className="stroke-[var(--paper-figure)]/35 dark:stroke-foreground/35"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+
+            {/* Neck joining head and shoulders seamlessly */}
+            <path
+              d="M629 82 L628 108 C635 114, 645 114, 652 108 L651 82 Z"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Crisp collar cuff */}
+            <path
+              d="M619 101 C627 115, 653 115, 661 101 C652 106, 628 106, 619 101 Z"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+
+            {/* Front-facing boy head (centered cx=640) */}
+            <g>
+              <path
+                d="M616 58 C609 58, 609 70, 617 71"
+                className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+              <path
+                d="M664 58 C671 58, 671 70, 663 71"
+                className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+              <path
+                d="M616 57 C616 34, 664 34, 664 57 C664 79, 653 92, 640 92 C627 92, 616 79, 616 57 Z"
+                className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              {/* Textured boy haircut with swept crest */}
+              <path
+                d="M614 57 C612 34, 622 21, 641 20 C660 20, 669 34, 666 57 C663 47, 657 42, 650 44 C644 36, 631 39, 623 48 C620 46, 616 50, 614 57 Z"
+                className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M632 22 C638 14, 648 15, 652 22"
+                className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+
+              {/* Eyebrows */}
+              <path
+                d="M623 51 Q629 49, 635 51 M645 51 Q651 49, 657 51"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.45"
+                strokeLinecap="round"
+              />
+
+              {/* Round minimalist glasses */}
+              <circle
+                cx="629"
+                cy="61"
+                r="6.2"
+                className="fill-none stroke-[var(--ink-figure)]"
+                strokeWidth="1.55"
+              />
+              <circle
+                cx="651"
+                cy="61"
+                r="6.2"
+                className="fill-none stroke-[var(--ink-figure)]"
+                strokeWidth="1.55"
+              />
+              <path
+                d="M635.2 60.5 Q640 59, 644.8 60.5"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.45"
+                strokeLinecap="round"
+              />
+              <line
+                x1="622.8"
+                y1="60"
+                x2="616"
+                y2="59"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.35"
+              />
+              <line
+                x1="657.2"
+                y1="60"
+                x2="664"
+                y2="59"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.35"
+              />
+
+              {/* Focused downward eyes with SVG-centered in-place blink */}
+              <g transform="translate(640, 62.2)">
+                <motion.g
+                  animate={{ scaleY: [1, 1, 0.12, 1, 1] }}
+                  transition={{
+                    duration: 4.6,
+                    times: [0, 0.88, 0.92, 0.96, 1],
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                >
+                  <circle cx="-11" cy="0" r="1.5" className="fill-[var(--ink-figure)]" />
+                  <circle cx="11" cy="0" r="1.5" className="fill-[var(--ink-figure)]" />
+                </motion.g>
+              </g>
+
+              {/* Nose & calm focused expression */}
+              <path
+                d="M640 63 L639 70 C639 71.5, 641.5 71.5, 642 70.5"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.35"
+                strokeLinecap="round"
+              />
+              <path
+                d="M634 78 C638 80.5, 642 80.5, 646 78"
+                className="stroke-[var(--ink-figure)]"
+                strokeWidth="1.45"
+                strokeLinecap="round"
+              />
+            </g>
+          </g>
+        </g>
+
+        {/* ================================================================
+            3. Wide Airy Left Wing: Book Stack #1, Book Stack #2 & Steaming Mug
+            ================================================================ */}
+        {/* Cluster 1 (x=48..194): Far-left hardcover stack + leaning books */}
+        <g>
+          <rect
+            x="48"
+            y="231"
+            width="102"
+            height="16.2"
+            rx="3"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="120"
+            y="234"
+            width="25"
+            height="10"
+            rx="1.5"
+            className="fill-surface stroke-foreground/45"
+            strokeWidth="1"
+          />
+          <rect
+            x="56"
+            y="216"
+            width="86"
+            height="15"
+            rx="3"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.6"
+          />
+          <rect x="65" y="221.5" width="22" height="4" rx="2" className="fill-brand-purple" />
+          <rect
+            x="66"
+            y="202"
+            width="68"
+            height="14"
+            rx="3"
+            className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="77"
+            y="207.5"
+            width="25"
+            height="3"
+            rx="1.5"
+            className="fill-[var(--paper-figure)]/75"
+          />
           <path
-            d="M226 168 C219 168, 218 180, 226 182"
-            className="stroke-foreground/90"
-            strokeWidth="1.7"
+            d="M140 216 L146 216 L146 230 L143 227.5 L140 230 Z"
+            className="fill-brand-purple"
+          />
+
+          {/* Leaning upright notebooks flat on y=247.2 */}
+          <path
+            d="M154 247.2 L163 190 L178 192.5 L169 247.2 Z"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <line
+            x1="161"
+            y1="205"
+            x2="173"
+            y2="207"
+            className="stroke-brand-purple"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M170 247.2 L180 197 L194 200 L184 247.2 Z"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <line
+            x1="179"
+            y1="210"
+            x2="189"
+            y2="212"
+            className="stroke-foreground/60"
+            strokeWidth="1.8"
             strokeLinecap="round"
           />
         </g>
 
-        {/* Minimal stack of closed notebooks on far right */}
+        {/* Cluster 2 (x=286..360): Mid-left reference books flat on y=247.2 */}
         <g>
           <rect
-            x="512"
-            y="176"
-            width="62"
-            height="18"
-            rx="4"
+            x="286"
+            y="233"
+            width="74"
+            height="14.2"
+            rx="3"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="294"
+            y="220"
+            width="58"
+            height="13"
+            rx="2.8"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.6"
+          />
+          <rect x="302" y="225" width="18" height="3" rx="1.5" className="fill-brand-purple/85" />
+          {/* Slim resting pen on top of book */}
+          <line
+            x1="306"
+            y1="216.5"
+            x2="342"
+            y2="216.5"
+            className="stroke-foreground/85"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <circle cx="343" cy="216.5" r="1.8" className="fill-brand-purple" />
+        </g>
+
+        {/* Cluster 3 (x=428..484): Steaming Coffee Mug in generous open space */}
+        <g>
+          <rect
+            x="430"
+            y="242.3"
+            width="50"
+            height="4.9"
+            rx="2.4"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M436 208 C424 208, 424 228, 436 228"
+            className="stroke-foreground/90"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+          <path
+            d="M436 202 H474 V234 C474 239.5, 466 242.3, 455 242.3 C444 242.3, 436 239.5, 436 234 V202 Z"
+            className="fill-card stroke-foreground/90"
+            strokeWidth="1.75"
+            strokeLinejoin="round"
+          />
+          <ellipse
+            cx="455"
+            cy="202"
+            rx="19"
+            ry="4.5"
+            className="fill-surface stroke-foreground/90"
+            strokeWidth="1.6"
+          />
+          <ellipse cx="455" cy="202.4" rx="15" ry="2.7" className="fill-[var(--ink-figure)]" />
+
+          {/* 4 lush curling aromatic coffee smoke wisps */}
+          <motion.path
+            d="M446 196 C442 185, 452 175, 446 164 C442 154, 451 145, 447 135"
+            className="stroke-muted-foreground/80"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            animate={{ y: [4, -8, -22], x: [0, 3, -2], opacity: [0, 0.88, 0] }}
+            transition={{ duration: 2.9, repeat: Infinity, ease: "easeInOut" }}
+          />
+          <motion.path
+            d="M455 195 C462 182, 450 171, 457 158 C463 147, 453 138, 456 126"
+            className="stroke-muted-foreground/85"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            animate={{ y: [4, -10, -26], x: [0, -2.5, 2.5], opacity: [0, 0.92, 0] }}
+            transition={{ duration: 3.3, delay: 0.75, repeat: Infinity, ease: "easeInOut" }}
+          />
+          <motion.path
+            d="M465 197 C471 186, 461 177, 467 166 C472 156, 464 147, 466 138"
+            className="stroke-muted-foreground/75"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            animate={{ y: [3, -8, -20], x: [0, 2.5, -1.5], opacity: [0, 0.82, 0] }}
+            transition={{ duration: 3.1, delay: 1.45, repeat: Infinity, ease: "easeInOut" }}
+          />
+          <motion.path
+            d="M451 198 C447 188, 458 179, 453 168 C449 159, 455 151, 453 142"
+            className="stroke-brand-purple/55"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            animate={{ y: [2, -9, -20], opacity: [0, 0.72, 0] }}
+            transition={{ duration: 2.6, delay: 2.05, repeat: Infinity, ease: "easeInOut" }}
+          />
+        </g>
+
+        {/* ================================================================
+            4. Open Notebook + Grounded Writing Arms & Hands at Center (cx=640)
+            ================================================================ */}
+        <g>
+          {/* Open front-perspective notebook flat on y=247.2 */}
+          <path
+            d="M578 247.2 L588 214 H692 L702 247.2 Z"
+            className="fill-[var(--ink-figure)] stroke-foreground/90 dark:fill-[oklch(0.28_0.006_280)]"
+            strokeWidth="1.65"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M582 244 L591 213 C608 211, 627 212, 640 216 L640 246 C624 243, 601 243, 582 244 Z"
+            className="fill-card stroke-foreground/90"
+            strokeWidth="1.65"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M640 246 L640 216 C653 212, 672 211, 689 213 L698 244 C679 243, 656 243, 640 246 Z"
+            className="fill-surface stroke-foreground/90"
+            strokeWidth="1.65"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M638.5 216 L641.5 216 L641.5 247.2 L640 244.8 L638.5 247.2 Z"
+            className="fill-brand-purple"
+          />
+          <path
+            d="M597 221 H630 M594 229 H632 M593 236 H626 M649 221 H684 M649 228 H686"
+            className="stroke-muted-foreground/55"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <motion.path
+            d="M648 236 C658 234.5, 670 237, 682 235.5"
+            className="stroke-brand-purple"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: [0, 1, 1, 0] }}
+            transition={{
+              duration: 3.6,
+              times: [0, 0.58, 0.86, 1],
+              repeat: Infinity,
+              ease: "easeInOut",
+            }}
+          />
+
+          {/* His RIGHT arm & sculpted open hand (viewer's left) firmly holding the open book */}
+          <g>
+            <path
+              d="M589 128 C573 166, 569 203, 575 217 C579 226, 591 229, 603 229"
+              className="stroke-foreground/90"
+              strokeWidth="18.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M589 128 C573 166, 569 203, 575 217 C579 226, 591 229, 603 229"
+              className="stroke-[var(--ink-figure)] dark:stroke-[oklch(0.28_0.006_280)]"
+              strokeWidth="15"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* Crisp cuff */}
+            <path
+              d="M601 223 L607 235"
+              className="stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+              strokeWidth="6.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M601 223 L607 235"
+              className="stroke-[var(--paper-figure)]"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+            {/* Sculpted open palm & fingers gripping the left book page */}
+            <path
+              d="M605 224 C612 220, 623 221, 627 226 C629 230, 625 235, 617 235 C610 235, 605 233, 604 229 Z"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M617 225.5 L625 227 M616 229.5 L624 231"
+              className="stroke-[var(--ink-figure)]"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+            />
+            <path
+              d="M610 222.5 C613 218.5, 619 218.5, 621 222"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* His LEFT arm (viewer's right): stationary shoulder-to-elbow + SVG-centered writing hand & pen */}
+          <g>
+            <path
+              d="M691 128 C707 166, 711 203, 705 217"
+              className="stroke-foreground/90"
+              strokeWidth="18.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M691 128 C707 166, 711 203, 705 217"
+              className="stroke-[var(--ink-figure)] dark:stroke-[oklch(0.28_0.006_280)]"
+              strokeWidth="15"
+              strokeLinecap="round"
+            />
+            {/* Rounded elbow hinge cap locked at (705, 217) so rotation never opens a seam */}
+            <circle
+              cx="705"
+              cy="217"
+              r="7.6"
+              className="fill-[var(--ink-figure)] dark:fill-[oklch(0.28_0.006_280)]"
+            />
+            <g transform="translate(705, 217)">
+              <motion.g
+                animate={{
+                  rotate: [0, -2.8, 1.4, -2.2, 0],
+                }}
+                transition={{
+                  duration: 3.6,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+              >
+                <g transform="translate(-705, -217)">
+                  <path
+                    d="M705 217 C700 226, 688 229, 676 229"
+                    className="stroke-foreground/90"
+                    strokeWidth="18.5"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M705 217 C700 226, 688 229, 676 229"
+                    className="stroke-[var(--ink-figure)] dark:stroke-[oklch(0.28_0.006_280)]"
+                    strokeWidth="15"
+                    strokeLinecap="round"
+                  />
+                  {/* Crisp angled shirt cuff */}
+                  <path
+                    d="M679 223 L673 235"
+                    className="stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M679 223 L673 235"
+                    className="stroke-[var(--paper-figure)]"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                  />
+                  {/* Sculpted writing left hand gripping pen */}
+                  <path
+                    d="M675 224 C667 221, 657 223, 654 228 C653 232, 658 236, 666 235 C672 234, 676 231, 676 227 Z"
+                    className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)] dark:stroke-foreground/90"
+                    strokeWidth="1.65"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M663 226.5 L656 228 M664 230.5 L657 232"
+                    className="stroke-[var(--ink-figure)]"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                  />
+                  {/* Sleek pen held cleanly onto the right page */}
+                  <path
+                    d="M668 210 L650 235"
+                    className="stroke-foreground"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="649.5" cy="235.5" r="2.2" className="fill-brand-purple" />
+                </g>
+              </motion.g>
+            </g>
+          </g>
+        </g>
+
+        {/* ================================================================
+            5. Right Wing: Book Stack #3 (x=806..956) & Potted Plants (x=1044..1228)
+            ================================================================ */}
+        {/* Cluster 5 (x=806..956): Mid-right stacked + angled leaning books */}
+        <g>
+          <rect
+            x="806"
+            y="231"
+            width="102"
+            height="16.2"
+            rx="3"
             className="fill-surface stroke-foreground/85"
             strokeWidth="1.6"
           />
           <rect
-            x="518"
-            y="162"
-            width="52"
-            height="14"
-            rx="3.5"
+            x="814"
+            y="234"
+            width="25"
+            height="10"
+            rx="1.5"
+            className="fill-card stroke-foreground/45"
+            strokeWidth="1"
+          />
+          <rect
+            x="812"
+            y="216"
+            width="88"
+            height="15"
+            rx="3"
             className="fill-card stroke-foreground/85"
             strokeWidth="1.6"
           />
-          <rect x="524" y="167" width="18" height="3.5" rx="1.75" className="fill-brand-purple" />
-        </g>
+          <rect x="864" y="221.5" width="24" height="3.8" rx="1.9" className="fill-brand-purple" />
+          <rect
+            x="822"
+            y="202"
+            width="70"
+            height="14"
+            rx="3"
+            className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+            strokeWidth="1.6"
+          />
+          <rect
+            x="833"
+            y="207.5"
+            width="28"
+            height="3"
+            rx="1.5"
+            className="fill-[var(--paper-figure)]/75"
+          />
 
-        {/* Single Notion-inspired editorial writer seated at center-right */}
-        <g>
-          {/* Minimal chair backrest */}
+          {/* Two upright angled leaning books flat on y=247.2 */}
           <path
-            d="M460 118 C474 122, 480 142, 476 194"
-            className="stroke-foreground/85"
-            strokeWidth="1.9"
+            d="M910 247.2 L919 188 L935 190.5 L926 247.2 Z"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <line
+            x1="917"
+            y1="204"
+            x2="930"
+            y2="206"
+            className="stroke-brand-purple"
+            strokeWidth="2.5"
             strokeLinecap="round"
           />
-
-          {/* Sweater / torso (dark charcoal ink in both light & dark modes) */}
           <path
-            d="M380 194 C376 146, 390 86, 420 77 C446 69, 468 92, 470 146 L468 194 Z"
-            className="fill-[var(--ink-figure)] stroke-foreground/75"
-            strokeWidth="1.5"
+            d="M927 247.2 L937 195 L952 198 L942 247.2 Z"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
           />
+          <line
+            x1="935"
+            y1="209"
+            x2="946"
+            y2="211"
+            className="stroke-foreground/60"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </g>
 
-          {/* Solid anchored neck connecting torso and head seamlessly */}
+        {/* Cluster 6a (x=1042..1172): Main Swaying Potted Plant (Vertex-Joined Stems & Leaves) */}
+        <g>
+          <ellipse cx="1106" cy="196" rx="23" ry="3.4" className="fill-[var(--ink-figure)]" />
+
+          {/* Back taller foliage anchored cleanly at soil pivot (1106, 196) */}
+          <g transform="translate(1106, 196)">
+            <motion.g
+              animate={{ rotate: [-1.1, 1.1, -1.1] }}
+              transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <g transform="translate(-1106, -196)">
+                {/* Center upright stem (ends at 1106,140) -> leaf anchored directly at (1106,140) */}
+                <path
+                  d="M1106 196 C1105 174, 1107 154, 1106 140"
+                  className="stroke-foreground/85"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1106 140 C1089 124, 1090 96, 1106 82 C1122 96, 1123 124, 1106 140 Z"
+                  className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M1106 140 L1106 92"
+                  className="stroke-[var(--paper-figure)]/60"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+
+                {/* Left tall stem (ends at 1076,152) -> leaf anchored directly at (1076,152) */}
+                <path
+                  d="M1102 196 C1093 177, 1084 162, 1076 152"
+                  className="stroke-foreground/85"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1076 152 C1056 150, 1042 134, 1041 115 C1059 115, 1075 130, 1076 152 Z"
+                  className="fill-surface stroke-foreground/85"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M1076 152 L1049 123"
+                  className="stroke-foreground/55"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+
+                {/* Right tall stem (ends at 1136,152) -> leaf anchored directly at (1136,152) */}
+                <path
+                  d="M1110 196 C1119 177, 1128 162, 1136 152"
+                  className="stroke-foreground/85"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1136 152 C1137 130, 1153 115, 1171 115 C1170 134, 1156 150, 1136 152 Z"
+                  className="fill-brand-purple-soft stroke-brand-purple/85"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M1136 152 L1163 123"
+                  className="stroke-brand-purple/65"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </g>
+            </motion.g>
+          </g>
+
+          {/* Front low foliage anchored cleanly at soil pivot (1106, 196) */}
+          <g transform="translate(1106, 196)">
+            <motion.g
+              animate={{ rotate: [1, -1, 1] }}
+              transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <g transform="translate(-1106, -196)">
+                {/* Front left stem (ends at 1078,178) -> leaf anchored directly at (1078,178) */}
+                <path
+                  d="M1099 196 C1092 188, 1085 182, 1078 178"
+                  className="stroke-foreground/85"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1078 178 C1060 180, 1048 170, 1046 157 C1062 157, 1075 166, 1078 178 Z"
+                  className="fill-card stroke-foreground/85"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M1078 178 L1055 163"
+                  className="stroke-foreground/50"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                />
+
+                {/* Front right stem (ends at 1134,178) -> leaf anchored directly at (1134,178) */}
+                <path
+                  d="M1113 196 C1120 188, 1127 182, 1134 178"
+                  className="stroke-foreground/85"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1134 178 C1137 166, 1150 157, 1166 157 C1164 170, 1152 180, 1134 178 Z"
+                  className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M1134 178 L1157 163"
+                  className="stroke-[var(--paper-figure)]/55"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                />
+              </g>
+            </motion.g>
+          </g>
+
+          {/* Ceramic planter pot resting completely flat on y=247.2 */}
           <path
-            d="M405 54 L403 83 C410 88, 421 86, 426 78 L424 56 Z"
-            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
+            d="M1081 203 H1131 L1125 243 C1124 245.5, 1121 247.2, 1117 247.2 H1095 C1091 247.2, 1088 245.5, 1087 243 Z"
+            className="fill-card stroke-foreground/90"
             strokeWidth="1.7"
             strokeLinejoin="round"
           />
+          <rect
+            x="1085"
+            y="220"
+            width="42"
+            height="4.8"
+            rx="2"
+            className="fill-brand-purple-soft"
+          />
+          <rect
+            x="1077"
+            y="195"
+            width="58"
+            height="9.5"
+            rx="3.5"
+            className="fill-surface stroke-foreground/90"
+            strokeWidth="1.7"
+          />
+        </g>
 
-          {/* Crisp collar cuff overlapping the neck base cleanly */}
+        {/* Cluster 6b (x=1182..1234): Small companion desk succulent on far right edge */}
+        <g>
           <path
-            d="M400 80 C409 91, 424 89, 431 77 C423 73, 408 74, 400 80 Z"
-            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
+            d="M1208 214 C1208 202, 1202 192, 1196 196 C1191 199, 1195 210, 1202 214"
+            className="fill-surface stroke-foreground/85"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M1208 214 C1208 202, 1214 192, 1220 196 C1225 199, 1221 210, 1214 214"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M1208 214 C1201 200, 1202 184, 1208 178 C1214 184, 1215 200, 1208 214 Z"
+            className="fill-[var(--ink-figure)] stroke-foreground/85 dark:fill-[oklch(0.28_0.006_280)]"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M1191 219 H1225 L1221 244 C1220.5 246, 1218.5 247.2, 1216 247.2 H1200 C1197.5 247.2, 1195.5 246, 1195 244 Z"
+            className="fill-surface stroke-foreground/85"
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
-
-          {/* Head profile cleanly seated onto the neck */}
-          <g>
-            {/* Head profile */}
-            <path
-              d="M392 42 C391 24, 406 11, 423 15 C437 18, 444 33, 439 49 C435 60, 422 66, 407 63 C397 60, 392 52, 392 42 Z"
-              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            {/* Hair */}
-            <path
-              d="M390 38 C387 18, 402 3, 422 5 C441 7, 451 23, 447 42 C445 50, 440 55, 433 56 C432 45, 432 33, 424 27 C414 21, 399 27, 390 38 Z"
-              className="fill-[var(--ink-figure)] stroke-foreground/70"
-              strokeWidth="1.2"
-            />
-            <circle
-              cx="447"
-              cy="27"
-              r="8.5"
-              className="fill-[var(--ink-figure)] stroke-foreground/70"
-              strokeWidth="1.2"
-            />
-            {/* Ear */}
-            <path
-              d="M427 38 C432 38, 433 46, 427 47"
-              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            {/* Minimalist round glasses & focused gaze */}
-            <circle
-              cx="401"
-              cy="42"
-              r="5"
-              className="fill-none stroke-[var(--ink-figure)]"
-              strokeWidth="1.4"
-            />
-            <circle
-              cx="413"
-              cy="42"
-              r="5"
-              className="fill-none stroke-[var(--ink-figure)]"
-              strokeWidth="1.4"
-            />
-            <line
-              x1="406"
-              y1="42"
-              x2="408"
-              y2="42"
-              className="stroke-[var(--ink-figure)]"
-              strokeWidth="1.4"
-            />
-            <line
-              x1="418"
-              y1="41.5"
-              x2="426"
-              y2="40"
-              className="stroke-[var(--ink-figure)]"
-              strokeWidth="1.3"
-            />
-            <circle cx="399.5" cy="43" r="1.2" className="fill-[var(--ink-figure)]" />
-            <circle cx="411.5" cy="43" r="1.2" className="fill-[var(--ink-figure)]" />
-            <path
-              d="M401 53 C403.5 55, 407 55, 409 53"
-              className="stroke-[var(--ink-figure)]"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </g>
-
-          {/* Left hand steadying notebook */}
-          <path
-            d="M392 122 C376 144, 366 164, 356 179"
-            className="stroke-[var(--ink-figure)]"
-            strokeWidth="13"
-            strokeLinecap="round"
-          />
-          <path
-            d="M392 122 C376 144, 366 164, 356 179"
-            className="stroke-[var(--paper-figure)]"
-            strokeWidth="9.5"
-            strokeLinecap="round"
-          />
-          <ellipse
-            cx="353"
-            cy="181"
-            rx="6.5"
-            ry="4"
-            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
+          <rect
+            x="1188"
+            y="213"
+            width="40"
+            height="7"
+            rx="3"
+            className="fill-card stroke-foreground/85"
             strokeWidth="1.6"
           />
-
-          {/* Open perspective notebook */}
-          <g>
-            <path
-              d="M278 194 L292 154 C312 150, 332 152, 344 159 L340 194 Z"
-              className="fill-surface stroke-foreground"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M340 194 L344 159 C357 152, 379 151, 398 155 L386 194 Z"
-              className="fill-card stroke-foreground"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-            />
-            {/* Purple bookmark */}
-            <path
-              d="M342 159 L346 159 L344 185 L341.5 182 L339 185 Z"
-              className="fill-brand-purple"
-            />
-            <path
-              d="M298 164 H326 M295 173 H331 M292 182 H321"
-              className="stroke-muted-foreground/60"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M351 164 H382"
-              className="stroke-muted-foreground/50"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            {/* Animated ink stroke appearing on active page */}
-            <motion.path
-              d="M350 174 C358 172, 368 175, 378 173"
-              className="stroke-brand-purple"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: [0, 1, 1, 0] }}
-              transition={{
-                duration: 3.6,
-                times: [0, 0.55, 0.85, 1],
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-            />
-          </g>
-
-          {/* Animated writing right arm + pen */}
-          <motion.g
-            animate={{
-              x: [0, 6.5, 2.5, 8.5, 0],
-              y: [0, -1, 0.7, -0.7, 0],
-            }}
-            transition={{
-              duration: 3.6,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-          >
-            <path
-              d="M432 104 C443 132, 432 156, 406 163"
-              className="stroke-[var(--ink-figure)]"
-              strokeWidth="15"
-              strokeLinecap="round"
-            />
-            <path
-              d="M410 162 L393 167"
-              className="stroke-[var(--paper-figure)]"
-              strokeWidth="10.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M410 162 L393 167"
-              className="stroke-[var(--ink-figure)]"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-            />
-            <path
-              d="M396 165 C386 165, 377 169, 373 174 C379 178, 390 176, 397 171 Z"
-              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M387 151 L368 175"
-              className="stroke-foreground"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-            />
-            <circle cx="367.5" cy="175.5" r="2" className="fill-brand-purple" />
-          </motion.g>
         </g>
+
+        {/* ================================================================
+            6. Full-Viewport Horizon Line (Device Bottom Table Surface y=247.2)
+            ================================================================ */}
+        <line
+          x1="-90"
+          y1="247.2"
+          x2="1370"
+          y2="247.2"
+          className="stroke-foreground/85"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
       </motion.svg>
     </motion.div>
   );

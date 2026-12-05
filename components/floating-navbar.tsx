@@ -32,9 +32,12 @@ function LiquidActionPair() {
   const [swapped, setSwapped] = React.useState(false);
   const [hasInteracted, setHasInteracted] = React.useState(false);
   const [isCoalescing, setIsCoalescing] = React.useState(false);
+  const swappedRef = React.useRef(false);
   const timerRef = React.useRef<number | null>(null);
 
   const triggerSwap = (nextSwapped: boolean) => {
+    if (swappedRef.current === nextSwapped) return;
+    swappedRef.current = nextSwapped;
     setHasInteracted(true);
     setSwapped(nextSwapped);
     setIsCoalescing(true);
@@ -67,11 +70,7 @@ function LiquidActionPair() {
   };
 
   return (
-    <div
-      className="relative flex items-center gap-2"
-      onMouseEnter={() => triggerSwap(true)}
-      onMouseLeave={() => triggerSwap(false)}
-    >
+    <div className="relative flex items-center gap-2" onMouseLeave={() => triggerSwap(false)}>
       {/* Inline SVG metaball filter for liquid droplet coalescence */}
       <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
         <defs>
@@ -130,6 +129,7 @@ function LiquidActionPair() {
       </motion.div>
 
       <motion.div
+        onMouseEnter={() => triggerSwap(true)}
         animate={{
           x: swapped ? -44 : 0,
           opacity: hasInteracted ? (swapped ? [1, 0.25, 0.999] : [0.999, 0.25, 1]) : 1,
