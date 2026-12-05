@@ -1,10 +1,12 @@
 "use client";
 
+import * as React from "react";
+import { motion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
 import {
-  ArrowRightIcon,
   BurgerMenuThreeIcon,
   File02Icon,
+  GithubIcon,
   GridDashboard02Icon,
   PaintBrushIcon,
 } from "@pikaicons/core-free";
@@ -20,6 +22,145 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+/**
+ * Coalescing liquid water-droplet swap between ThemeToggle and GitHub inside Pill 3.
+ * Uses an SVG metaball goo filter behind crisp foreground controls so the two capsules
+ * melt together in the middle on hover and emerge cleanly in swapped positions.
+ */
+function LiquidActionPair() {
+  const [swapped, setSwapped] = React.useState(false);
+  const [hasInteracted, setHasInteracted] = React.useState(false);
+  const [isCoalescing, setIsCoalescing] = React.useState(false);
+  const timerRef = React.useRef<number | null>(null);
+
+  const triggerSwap = (nextSwapped: boolean) => {
+    setHasInteracted(true);
+    setSwapped(nextSwapped);
+    setIsCoalescing(true);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setIsCoalescing(false);
+    }, 740);
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const liquidTransition = {
+    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
+    scaleX: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
+    scaleY: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
+  };
+
+  const dissolveTransition = {
+    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
+    opacity: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
+    filter: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
+  };
+
+  return (
+    <div
+      className="relative flex items-center gap-2"
+      onMouseEnter={() => triggerSwap(true)}
+      onMouseLeave={() => triggerSwap(false)}
+    >
+      {/* Inline SVG metaball filter for liquid droplet coalescence */}
+      <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
+        <defs>
+          <filter id="nav-liquid-goo">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+            <feColorMatrix
+              in="blur"
+              mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+            />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* Layer A: Liquid metaball droplet backgrounds (crisp at rest, fused in motion) */}
+      <div
+        aria-hidden="true"
+        style={{ filter: isCoalescing ? "url(#nav-liquid-goo)" : "none" }}
+        className="pointer-events-none absolute inset-0 flex items-center gap-2"
+      >
+        <motion.div
+          animate={{
+            x: swapped ? 112 : 0,
+            scaleX: hasInteracted ? (swapped ? [1, 1.32, 1.001] : [1.001, 1.32, 1]) : 1,
+            scaleY: hasInteracted ? (swapped ? [1, 0.84, 1.001] : [1.001, 0.84, 1]) : 1,
+          }}
+          transition={liquidTransition}
+          className="h-9 w-9 shrink-0 rounded-full bg-secondary"
+        />
+        <motion.div
+          animate={{
+            x: swapped ? -44 : 0,
+            scaleX: hasInteracted ? (swapped ? [1, 1.18, 1.001] : [1.001, 1.18, 1]) : 1,
+            scaleY: hasInteracted ? (swapped ? [1, 0.88, 1.001] : [1.001, 0.88, 1]) : 1,
+          }}
+          transition={liquidTransition}
+          className="h-9 w-[104px] shrink-0 rounded-full bg-primary"
+        />
+      </div>
+
+      {/* Layer B: Crisp foreground ThemeToggle + GitHub controls dissolving cleanly through swap */}
+      <motion.div
+        animate={{
+          x: swapped ? 112 : 0,
+          opacity: hasInteracted ? (swapped ? [1, 0.25, 0.999] : [0.999, 0.25, 1]) : 1,
+          filter: hasInteracted
+            ? swapped
+              ? ["blur(0px)", "blur(2px)", "blur(0.01px)"]
+              : ["blur(0.01px)", "blur(2px)", "blur(0px)"]
+            : "blur(0px)",
+        }}
+        transition={dissolveTransition}
+        className="relative z-10 flex size-9 shrink-0 items-center justify-center [&_button]:size-9 [&_button]:hover:bg-transparent"
+      >
+        <ThemeToggle />
+      </motion.div>
+
+      <motion.div
+        animate={{
+          x: swapped ? -44 : 0,
+          opacity: hasInteracted ? (swapped ? [1, 0.25, 0.999] : [0.999, 0.25, 1]) : 1,
+          filter: hasInteracted
+            ? swapped
+              ? ["blur(0px)", "blur(2px)", "blur(0.01px)"]
+              : ["blur(0.01px)", "blur(2px)", "blur(0px)"]
+            : "blur(0px)",
+        }}
+        transition={dissolveTransition}
+        className="relative z-10 w-[104px] shrink-0"
+      >
+        <Button
+          nativeButton={false}
+          render={
+            <a
+              href="https://github.com/Karelaking/modus"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open GitHub repository"
+            />
+          }
+          className="h-9 w-[104px] justify-center gap-2 rounded-full bg-transparent px-4 text-sm font-medium text-primary-foreground shadow-none hover:bg-transparent"
+        >
+          <PikaIcon icon={GithubIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <span>GitHub</span>
+        </Button>
+      </motion.div>
+    </div>
+  );
+}
 
 /**
  * Separated three-part floating macOS frosted-glass navigation bar:
@@ -129,18 +270,8 @@ export function FloatingNavbar() {
         </div>
 
         {/* 3. Scaled Floating Utility, CTA & Mobile Menu Capsule */}
-        <div className="macos-glass pointer-events-auto flex h-12 shrink-0 items-center gap-1.5 rounded-full p-1.5 pl-2">
-          <ThemeToggle />
-
-          <Button
-            nativeButton={false}
-            render={<a href="#how-it-works" aria-label="Explore workflow" />}
-            className="h-9 gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"
-          >
-            <span>Explore</span>
-            <span className="hidden sm:inline">workflow</span>
-            <PikaIcon icon={ArrowRightIcon} className="size-3.5 shrink-0" aria-hidden="true" />
-          </Button>
+        <div className="macos-glass pointer-events-auto flex h-12 shrink-0 items-center gap-1.5 rounded-full p-1.5">
+          <LiquidActionPair />
 
           {/* Compact mobile section menu so < 768px visitors retain full page navigation */}
           <div className="md:hidden">

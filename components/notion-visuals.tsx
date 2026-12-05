@@ -537,12 +537,19 @@ interface HeroWordDoodleProps {
  * clean organic oval loop on "infinite" with generous vertical clearance.
  */
 export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
+  const [tapPulse, setTapPulse] = React.useState(0);
+
   if (variant === "plain") {
     return (
-      <motion.span whileHover="hovered" className="relative inline-block text-brand-purple">
+      <motion.span
+        whileHover="hovered"
+        whileTap="hovered"
+        onClick={() => setTapPulse((n) => n + 1)}
+        className="relative inline-block cursor-pointer text-brand-purple"
+      >
         <span className="relative z-10">{children}</span>
 
-        {/* Hand-drawn Notion-style animated double underline (immediately visible on SSR) */}
+        {/* Hand-drawn Notion-style animated double underline (draws on load + replays on tap/hover) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 140 16"
@@ -552,25 +559,29 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
           className="pointer-events-none absolute -bottom-[0.06em] left-0 h-[0.18em] w-full overflow-visible"
         >
           <motion.path
+            key={`plain-top-${tapPulse}`}
             d="M2 7 C38 2, 98 3, 138 6.5"
             className="stroke-brand-purple"
             strokeWidth="2.8"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
-            initial={false}
+            initial={{ pathLength: 0.12, opacity: 0.7 }}
             animate={{ pathLength: 1, opacity: 1 }}
+            transition={{ duration: 0.75, ease: EASE_OUT }}
             variants={{
-              hovered: { pathLength: [0.3, 1], transition: { duration: 0.45, ease: EASE_OUT } },
+              hovered: { pathLength: [0.25, 1], transition: { duration: 0.45, ease: EASE_OUT } },
             }}
           />
           <motion.path
+            key={`plain-bot-${tapPulse}`}
             d="M14 13 C50 9.5, 92 10, 126 12.5"
             className="stroke-brand-purple/55"
             strokeWidth="1.8"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
-            initial={false}
+            initial={{ pathLength: 0.1, opacity: 0.5 }}
             animate={{ pathLength: 1, opacity: 1 }}
+            transition={{ duration: 0.65, delay: 0.18, ease: EASE_OUT }}
           />
         </svg>
 
@@ -581,8 +592,8 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           className="pointer-events-none absolute -top-[0.22em] -right-[0.24em] size-[0.3em]"
-          animate={{ scale: [0.92, 1.12, 0.92], rotate: [0, 8, 0] }}
-          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+          animate={{ scale: [0.92, 1.16, 0.92], rotate: [0, 10, 0] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
         >
           <path
             d="M12 2 C12.6 8.2, 15.8 11.4, 22 12 C15.8 12.6, 12.6 15.8, 12 22 C11.4 15.8, 8.2 12.6, 2 12 C8.2 11.4, 11.4 8.2, 12 2 Z"
@@ -594,10 +605,15 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
   }
 
   return (
-    <motion.span whileHover="hovered" className="relative inline-block text-brand-purple">
+    <motion.span
+      whileHover="hovered"
+      whileTap="hovered"
+      onClick={() => setTapPulse((n) => n + 1)}
+      className="relative inline-block cursor-pointer text-brand-purple"
+    >
       <span className="relative z-10">{children}</span>
 
-      {/* Notion-style hand-drawn organic highlight loop circling "infinite" (immediately visible) */}
+      {/* Notion-style hand-drawn organic highlight loop circling "infinite" (draws on load + replays on tap/hover) */}
       <svg
         aria-hidden="true"
         viewBox="0 0 200 72"
@@ -607,17 +623,19 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
         className="pointer-events-none absolute -inset-x-[0.14em] -inset-y-[0.02em] h-[calc(100%+0.04em)] w-[calc(100%+0.28em)] overflow-visible"
       >
         <motion.path
+          key={`infinite-loop-${tapPulse}`}
           d="M18 16 C72 5, 162 7, 188 28 C202 44, 174 63, 102 65 C34 67, 4 53, 8 34 C12 20, 42 14, 74 13"
           className="stroke-brand-purple/75"
           strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
-          initial={false}
+          initial={{ pathLength: 0.12, opacity: 0.65 }}
           animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ duration: 0.9, delay: 0.2, ease: EASE_OUT }}
           variants={{
             hovered: {
-              pathLength: [0.35, 1],
+              pathLength: [0.3, 1],
               transition: { duration: 0.5, ease: EASE_OUT },
             },
           }}
@@ -628,8 +646,9 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
 }
 
 function buildCornerFlightPath(sx: number, sy: number, landX: number): string {
-  // Mid-flight 360° loop sits cleanly in open space between bottom corner and button, well below text
-  const lx = Math.round(sx * 0.44);
+  // Mid-flight 360° loop sits cleanly left of the button in open hero space, then levels out at y=-1
+  // strictly outside the button edge (x = -28) so it glides onto the top edge from the side.
+  const lx = Math.min(Math.round(sx * 0.45), -145);
   const ly = Math.max(Math.round(sy * 0.34), 48);
 
   return [
@@ -637,7 +656,7 @@ function buildCornerFlightPath(sx: number, sy: number, landX: number): string {
     `C ${Math.round(sx * 0.72)} ${Math.round(sy * 0.85)}, ${lx + 65} ${ly + 72}, ${lx + 28} ${ly + 14}`,
     `C ${lx + 52} ${ly - 18}, ${lx + 22} ${ly - 48}, ${lx - 12} ${ly - 42}`,
     `C ${lx - 46} ${ly - 36}, ${lx - 48} ${ly + 16}, ${lx + 10} ${ly + 24}`,
-    `C ${Math.round(lx * 0.38)} ${Math.round(ly * 0.65)}, ${landX - 95} -1, ${landX - 44} -1`,
+    `C ${lx + 65} ${Math.round(ly * 0.45)}, -95 -1, -28 -1`,
     `L ${landX} -1`,
   ].join(" ");
 }
@@ -820,7 +839,7 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1, hoverLevel }: Flight
         ? Math.round(btnRect.right - secRect.right - 12)
         : Math.round(secRect.left - btnRect.left - 12);
       const sy = Math.round(secRect.bottom - btnRect.top - 12);
-      const landX = Math.round(btnRect.width * 0.56);
+      const landX = Math.min(Math.round(btnRect.width * 0.36), 68);
       setFlightPath(buildCornerFlightPath(sx, sy, landX));
     };
 
@@ -841,7 +860,7 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1, hoverLevel }: Flight
     <div
       ref={anchorRef}
       aria-hidden="true"
-      className={`pointer-events-none absolute top-0 left-0 z-0 hidden h-0 w-full overflow-visible sm:block ${
+      className={`pointer-events-none absolute top-0 left-0 z-20 hidden h-0 w-full overflow-visible sm:block ${
         mirrored ? "right-0 left-auto -scale-x-100" : ""
       }`}
     >
@@ -957,7 +976,7 @@ export function HeroCtaWithPlanes() {
           size="lg"
           nativeButton={false}
           render={<a href="#how-it-works" aria-label="Explore live workflow" />}
-          className="relative z-10 h-11 gap-2.5 rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground shadow-sm sm:text-base"
+          className="relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base"
         >
           <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
           <span>Explore live workflow</span>
