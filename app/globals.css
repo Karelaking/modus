@@ -135,6 +135,10 @@
   --brand-purple-foreground: oklch(0.99 0.001 90);
   --brand-purple-soft: color-mix(in oklab, var(--brand-purple) 11%, transparent);
 
+  /* Editorial SVG illustration ink & paper tokens (immune to dark-mode inversion) */
+  --ink-figure: oklch(0.22 0.005 280);
+  --paper-figure: oklch(0.99 0.001 90);
+
   /* Semantic status */
   --destructive: oklch(0.56 0.21 27);
   --destructive-foreground: oklch(0.99 0.001 90);
@@ -205,6 +209,10 @@
   --brand-purple-foreground: oklch(0.175 0.006 290);
   --brand-purple-soft: color-mix(in oklab, var(--brand-purple) 14%, transparent);
 
+  /* Editorial SVG illustration ink & paper tokens (preserve natural light/dark polarity) */
+  --ink-figure: oklch(0.19 0.005 280);
+  --paper-figure: oklch(0.92 0.004 90);
+
   /* Semantic status */
   --destructive: oklch(0.69 0.18 22);
   --destructive-foreground: oklch(0.96 0.003 90);
@@ -248,11 +256,14 @@
 
 @utility type-display {
   font-family: var(--font-heading);
-  font-size: clamp(2.25rem, 1.25rem + 3.9vw, 5rem);
+  font-size: clamp(2.55rem, 1.35rem + 4.1vw, 5rem);
   font-weight: 700;
-  line-height: 1.14;
+  line-height: 1.18;
   letter-spacing: -0.035em;
   text-wrap: balance;
+  @media (width >= 40rem) {
+    line-height: 1.12;
+  }
 }
 
 @utility type-heading {
@@ -311,15 +322,20 @@
   padding-inline: var(--gutter-x);
 }
 
-@utility site-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  width: 100%;
-  min-height: var(--header-height);
-  border-bottom: 1px solid var(--border);
-  background-color: color-mix(in oklab, var(--background) 88%, transparent);
-  backdrop-filter: blur(12px);
+@utility macos-glass {
+  border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+  background-color: color-mix(in oklab, var(--card) 14%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 55%, transparent),
+    0 10px 28px -8px color-mix(in oklab, var(--foreground) 10%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  .dark & {
+    border-color: color-mix(in oklab, white 15%, transparent);
+    background-color: color-mix(in oklab, var(--surface) 12%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, white 14%, transparent),
+      0 12px 32px -8px oklch(0 0 0 / 0.42);
+  }
 }
 
 @utility site-section {
@@ -370,7 +386,7 @@
     linear-gradient(to right, var(--rail) 1px, transparent 1px),
     linear-gradient(to bottom, var(--rail) 1px, transparent 1px);
   background-size: 3.5rem 3.5rem;
-  mask-image: radial-gradient(ellipse 65% 65% at 0% 0%, black 15%, transparent 80%);
+  mask-image: radial-gradient(ellipse 82% 64% at 50% 0%, black 18%, transparent 82%);
 }
 
 /* ==========================================================================

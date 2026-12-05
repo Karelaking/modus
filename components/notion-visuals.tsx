@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
-import { ArrowRightIcon, SparkleAi01Icon } from "@pikaicons/core-free";
+import { ArrowRightIcon, LayerThreeIcon } from "@pikaicons/core-free";
 
 import { Button } from "@/components/ui/button";
 
@@ -18,9 +18,7 @@ export function HeroWorkspaceIllustration() {
   return (
     <motion.div
       aria-hidden="true"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: EASE_OUT }}
+      initial={false}
       whileHover="hovered"
       className="relative mx-auto w-full max-w-xl select-none"
     >
@@ -147,16 +145,17 @@ export function HeroWorkspaceIllustration() {
             strokeLinecap="round"
           />
 
-          {/* Sweater / torso */}
+          {/* Sweater / torso (dark charcoal ink in both light & dark modes) */}
           <path
             d="M380 194 C376 146, 390 86, 420 77 C446 69, 468 92, 470 146 L468 194 Z"
-            className="fill-foreground"
+            className="fill-[var(--ink-figure)] stroke-foreground/75"
+            strokeWidth="1.5"
           />
 
           {/* Solid anchored neck connecting torso and head seamlessly */}
           <path
             d="M405 54 L403 83 C410 88, 421 86, 426 78 L424 56 Z"
-            className="fill-card stroke-foreground"
+            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
             strokeWidth="1.7"
             strokeLinejoin="round"
           />
@@ -164,7 +163,7 @@ export function HeroWorkspaceIllustration() {
           {/* Crisp collar cuff overlapping the neck base cleanly */}
           <path
             d="M400 80 C409 91, 424 89, 431 77 C423 73, 408 74, 400 80 Z"
-            className="fill-card stroke-foreground"
+            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
@@ -174,20 +173,27 @@ export function HeroWorkspaceIllustration() {
             {/* Head profile */}
             <path
               d="M392 42 C391 24, 406 11, 423 15 C437 18, 444 33, 439 49 C435 60, 422 66, 407 63 C397 60, 392 52, 392 42 Z"
-              className="fill-card stroke-foreground"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
               strokeWidth="1.8"
               strokeLinejoin="round"
             />
             {/* Hair */}
             <path
               d="M390 38 C387 18, 402 3, 422 5 C441 7, 451 23, 447 42 C445 50, 440 55, 433 56 C432 45, 432 33, 424 27 C414 21, 399 27, 390 38 Z"
-              className="fill-foreground"
+              className="fill-[var(--ink-figure)] stroke-foreground/70"
+              strokeWidth="1.2"
             />
-            <circle cx="447" cy="27" r="8.5" className="fill-foreground" />
+            <circle
+              cx="447"
+              cy="27"
+              r="8.5"
+              className="fill-[var(--ink-figure)] stroke-foreground/70"
+              strokeWidth="1.2"
+            />
             {/* Ear */}
             <path
               d="M427 38 C432 38, 433 46, 427 47"
-              className="fill-card stroke-foreground"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
               strokeWidth="1.6"
               strokeLinecap="round"
             />
@@ -196,14 +202,14 @@ export function HeroWorkspaceIllustration() {
               cx="401"
               cy="42"
               r="5"
-              className="fill-none stroke-foreground"
+              className="fill-none stroke-[var(--ink-figure)]"
               strokeWidth="1.4"
             />
             <circle
               cx="413"
               cy="42"
               r="5"
-              className="fill-none stroke-foreground"
+              className="fill-none stroke-[var(--ink-figure)]"
               strokeWidth="1.4"
             />
             <line
@@ -211,7 +217,7 @@ export function HeroWorkspaceIllustration() {
               y1="42"
               x2="408"
               y2="42"
-              className="stroke-foreground"
+              className="stroke-[var(--ink-figure)]"
               strokeWidth="1.4"
             />
             <line
@@ -219,14 +225,14 @@ export function HeroWorkspaceIllustration() {
               y1="41.5"
               x2="426"
               y2="40"
-              className="stroke-foreground"
+              className="stroke-[var(--ink-figure)]"
               strokeWidth="1.3"
             />
-            <circle cx="399.5" cy="43" r="1.2" className="fill-foreground" />
-            <circle cx="411.5" cy="43" r="1.2" className="fill-foreground" />
+            <circle cx="399.5" cy="43" r="1.2" className="fill-[var(--ink-figure)]" />
+            <circle cx="411.5" cy="43" r="1.2" className="fill-[var(--ink-figure)]" />
             <path
               d="M401 53 C403.5 55, 407 55, 409 53"
-              className="stroke-foreground"
+              className="stroke-[var(--ink-figure)]"
               strokeWidth="1.4"
               strokeLinecap="round"
             />
@@ -235,13 +241,13 @@ export function HeroWorkspaceIllustration() {
           {/* Left hand steadying notebook */}
           <path
             d="M392 122 C376 144, 366 164, 356 179"
-            className="stroke-foreground"
+            className="stroke-[var(--ink-figure)]"
             strokeWidth="13"
             strokeLinecap="round"
           />
           <path
             d="M392 122 C376 144, 366 164, 356 179"
-            className="stroke-card"
+            className="stroke-[var(--paper-figure)]"
             strokeWidth="9.5"
             strokeLinecap="round"
           />
@@ -250,7 +256,7 @@ export function HeroWorkspaceIllustration() {
             cy="181"
             rx="6.5"
             ry="4"
-            className="fill-card stroke-foreground"
+            className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
             strokeWidth="1.6"
           />
 
@@ -316,25 +322,25 @@ export function HeroWorkspaceIllustration() {
           >
             <path
               d="M432 104 C443 132, 432 156, 406 163"
-              className="stroke-foreground"
+              className="stroke-[var(--ink-figure)]"
               strokeWidth="15"
               strokeLinecap="round"
             />
             <path
               d="M410 162 L393 167"
-              className="stroke-card"
+              className="stroke-[var(--paper-figure)]"
               strokeWidth="10.5"
               strokeLinecap="round"
             />
             <path
               d="M410 162 L393 167"
-              className="stroke-foreground"
+              className="stroke-[var(--ink-figure)]"
               strokeWidth="1.7"
               strokeLinecap="round"
             />
             <path
               d="M396 165 C386 165, 377 169, 373 174 C379 178, 390 176, 397 171 Z"
-              className="fill-card stroke-foreground"
+              className="fill-[var(--paper-figure)] stroke-[var(--ink-figure)]"
               strokeWidth="1.6"
               strokeLinejoin="round"
             />
@@ -536,7 +542,7 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
       <motion.span whileHover="hovered" className="relative inline-block text-brand-purple">
         <span className="relative z-10">{children}</span>
 
-        {/* Hand-drawn Notion-style animated double underline */}
+        {/* Hand-drawn Notion-style animated double underline (immediately visible on SSR) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 140 16"
@@ -550,21 +556,21 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
             className="stroke-brand-purple"
             strokeWidth="2.8"
             strokeLinecap="round"
-            initial={{ pathLength: 0, opacity: 0.25 }}
+            vectorEffect="non-scaling-stroke"
+            initial={false}
             animate={{ pathLength: 1, opacity: 1 }}
-            transition={{ duration: 0.75, ease: EASE_OUT }}
             variants={{
               hovered: { pathLength: [0.3, 1], transition: { duration: 0.45, ease: EASE_OUT } },
             }}
           />
           <motion.path
             d="M14 13 C50 9.5, 92 10, 126 12.5"
-            className="stroke-brand-purple/50"
+            className="stroke-brand-purple/55"
             strokeWidth="1.8"
             strokeLinecap="round"
-            initial={{ pathLength: 0, opacity: 0 }}
+            vectorEffect="non-scaling-stroke"
+            initial={false}
             animate={{ pathLength: 1, opacity: 1 }}
-            transition={{ duration: 0.65, delay: 0.22, ease: EASE_OUT }}
           />
         </svg>
 
@@ -574,7 +580,7 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
           viewBox="0 0 24 24"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          className="pointer-events-none absolute -top-[0.16em] -right-[0.32em] size-[0.32em]"
+          className="pointer-events-none absolute -top-[0.22em] -right-[0.24em] size-[0.3em]"
           animate={{ scale: [0.92, 1.12, 0.92], rotate: [0, 8, 0] }}
           transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
         >
@@ -591,7 +597,7 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
     <motion.span whileHover="hovered" className="relative inline-block text-brand-purple">
       <span className="relative z-10">{children}</span>
 
-      {/* Notion-style hand-drawn organic highlight loop circling "infinite" */}
+      {/* Notion-style hand-drawn organic highlight loop circling "infinite" (immediately visible) */}
       <svg
         aria-hidden="true"
         viewBox="0 0 200 72"
@@ -601,14 +607,14 @@ export function HeroWordDoodle({ variant, children }: HeroWordDoodleProps) {
         className="pointer-events-none absolute -inset-x-[0.14em] -inset-y-[0.02em] h-[calc(100%+0.04em)] w-[calc(100%+0.28em)] overflow-visible"
       >
         <motion.path
-          d="M18 14 C72 2, 162 4, 188 26 C204 42, 174 64, 102 66 C34 68, 4 54, 8 34 C12 18, 42 12, 74 11"
+          d="M18 16 C72 5, 162 7, 188 28 C202 44, 174 63, 102 65 C34 67, 4 53, 8 34 C12 20, 42 14, 74 13"
           className="stroke-brand-purple/75"
           strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
-          initial={{ pathLength: 0, opacity: 0.25 }}
+          vectorEffect="non-scaling-stroke"
+          initial={false}
           animate={{ pathLength: 1, opacity: 1 }}
-          transition={{ duration: 0.95, delay: 0.25, ease: EASE_OUT }}
           variants={{
             hovered: {
               pathLength: [0.35, 1],
@@ -667,18 +673,137 @@ function PaperAirplaneSvg() {
   );
 }
 
+interface HoverExhaustSmokeProps {
+  level: number;
+}
+
+/**
+ * Progressive vapor puffs streaming backward from the plane tail while the user
+ * holds hover over a CTA button; density, size, and plume length build over time.
+ */
+function HoverExhaustSmoke({ level }: HoverExhaustSmokeProps) {
+  if (level <= 0) return null;
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 64 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="pointer-events-none absolute top-0 -left-14 h-8 w-16 overflow-visible"
+    >
+      {/* Level 1: light initial puff from tail */}
+      <motion.circle
+        cx="54"
+        cy="20"
+        r="2.6"
+        className="fill-brand-purple/45"
+        animate={{ cx: [56, 40, 32], cy: [21, 16, 12], r: [2.2, 3.6, 4.4], opacity: [0, 0.7, 0] }}
+        transition={{ duration: 0.9, repeat: Infinity, ease: "easeOut" }}
+      />
+
+      {/* Level 2: denser secondary curl */}
+      {level >= 2 && (
+        <>
+          <motion.circle
+            cx="50"
+            cy="20"
+            r="3.2"
+            className="fill-muted-foreground/45"
+            animate={{
+              cx: [54, 34, 22],
+              cy: [20, 14, 9],
+              r: [2.5, 4.6, 5.8],
+              opacity: [0, 0.75, 0],
+            }}
+            transition={{ duration: 1.05, delay: 0.22, repeat: Infinity, ease: "easeOut" }}
+          />
+          <motion.path
+            d="M55 21 Q44 18 36 14"
+            className="stroke-brand-purple/50"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            animate={{ pathLength: [0.2, 1, 0.2], opacity: [0.2, 0.75, 0] }}
+            transition={{ duration: 0.95, repeat: Infinity, ease: "easeOut" }}
+          />
+        </>
+      )}
+
+      {/* Level 3: thicker multi-cloud exhaust */}
+      {level >= 3 && (
+        <>
+          <motion.circle
+            cx="48"
+            cy="21"
+            r="4.2"
+            className="fill-brand-purple/35"
+            animate={{
+              cx: [54, 28, 12],
+              cy: [21, 15, 7],
+              r: [3, 5.5, 7],
+              opacity: [0, 0.82, 0],
+            }}
+            transition={{ duration: 1.15, delay: 0.12, repeat: Infinity, ease: "easeOut" }}
+          />
+          <motion.circle
+            cx="50"
+            cy="18"
+            r="3.4"
+            className="fill-foreground/25"
+            animate={{
+              cx: [53, 30, 16],
+              cy: [19, 12, 5],
+              r: [2.4, 4.8, 6.2],
+              opacity: [0, 0.65, 0],
+            }}
+            transition={{ duration: 1.1, delay: 0.45, repeat: Infinity, ease: "easeOut" }}
+          />
+        </>
+      )}
+
+      {/* Level 4: heavy sustained plume */}
+      {level >= 4 && (
+        <>
+          <motion.circle
+            cx="46"
+            cy="20"
+            r="5"
+            className="fill-muted-foreground/40"
+            animate={{
+              cx: [54, 20, 2],
+              cy: [21, 13, 3],
+              r: [3.2, 6.4, 8.2],
+              opacity: [0, 0.88, 0],
+            }}
+            transition={{ duration: 1.25, delay: 0.3, repeat: Infinity, ease: "easeOut" }}
+          />
+          <motion.path
+            d="M56 21 C42 20, 26 14, 8 6"
+            className="stroke-brand-purple/45"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            animate={{ pathLength: [0.15, 1], opacity: [0.15, 0.85, 0] }}
+            transition={{ duration: 1.1, repeat: Infinity, ease: "easeOut" }}
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
 interface FlightLayerProps {
   mirrored?: boolean;
   delay?: number;
+  hoverLevel: number;
 }
 
 /**
  * Shared 1:1 coordinate flight layer anchored directly on top of a CTA button.
- * Dynamically measures the hero section bounds so planes visibly take off from the exact
- * bottom-left and bottom-right screen corners, complete a 360° mid-flight loop clear of text,
- * land level onto each button's top edge, and retract their smoke trails after touchdown.
+ * Dynamically measures hero bounds so planes visibly take off from bottom-left and bottom-right
+ * screen corners, complete a 360° mid-flight loop clear of hero copy, land flush on top of each
+ * button, retract takeoff smoke after landing, and emit denser exhaust smoke while hovered.
  */
-function ButtonFlightLayer({ mirrored = false, delay = 0.1 }: FlightLayerProps) {
+function ButtonFlightLayer({ mirrored = false, delay = 0.1, hoverLevel }: FlightLayerProps) {
   const anchorRef = React.useRef<HTMLDivElement>(null);
   const [flightPath, setFlightPath] = React.useState<string | null>(null);
 
@@ -722,7 +847,7 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1 }: FlightLayerProps) 
     >
       {flightPath && (
         <>
-          {/* Synchronized dashed smoke trail that draws from corner then dissolves after landing */}
+          {/* Synchronized dashed takeoff smoke trail that dissolves cleanly after landing */}
           <svg
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
@@ -752,7 +877,7 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1 }: FlightLayerProps) 
             />
           </svg>
 
-          {/* Side-view paper airplane taking off from corner, looping 360°, landing flat on button */}
+          {/* Side-view paper airplane + hover exhaust smoke emitter */}
           <motion.div
             className="absolute top-0 left-0 h-[24px] w-[46px]"
             style={{
@@ -774,6 +899,7 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1 }: FlightLayerProps) 
               },
             }}
           >
+            <HoverExhaustSmoke level={hoverLevel} />
             <PaperAirplaneSvg />
           </motion.div>
         </>
@@ -782,40 +908,79 @@ function ButtonFlightLayer({ mirrored = false, delay = 0.1 }: FlightLayerProps) 
   );
 }
 
+function useHoverDensity() {
+  const [hovered, setHovered] = React.useState(false);
+  const [level, setLevel] = React.useState(0);
+
+  React.useEffect(() => {
+    if (!hovered) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setLevel((prev) => (prev < 4 ? prev + 1 : 4));
+    }, 450);
+    return () => window.clearInterval(id);
+  }, [hovered]);
+
+  const onMouseEnter = () => {
+    setHovered(true);
+    setLevel(1);
+  };
+
+  const onMouseLeave = () => {
+    setHovered(false);
+    setLevel(0);
+  };
+
+  return { level, onMouseEnter, onMouseLeave };
+}
+
 /**
- * Hero CTA button row positioned slightly lower with synchronized corner-to-button
- * paper airplanes that perform a 360° loop outside text bounds, land flat onto the top
- * of each button, and fade out their smoke trails cleanly after landing.
+ * Hero CTA button row with corner-to-button paper airplanes and progressive
+ * exhaust smoke density as users hover each button.
  */
 export function HeroCtaWithPlanes() {
+  const leftHover = useHoverDensity();
+  const rightHover = useHoverDensity();
+
   return (
-    <div className="mt-5 flex w-full flex-col items-center justify-center gap-4 sm:mt-8 sm:w-auto sm:flex-row">
-      {/* Primary CTA: plane loops smoothly from bottom-left corner onto button top */}
-      <motion.div whileHover="hovered" className="relative w-full sm:w-auto">
-        <ButtonFlightLayer delay={0.12} />
+    <div className="mt-2 flex w-full flex-col items-center justify-center gap-2.5 sm:mt-6 sm:w-auto sm:flex-row sm:gap-4">
+      {/* Primary CTA: plane loops from bottom-left corner onto button top */}
+      <motion.div
+        whileHover="hovered"
+        onMouseEnter={leftHover.onMouseEnter}
+        onMouseLeave={leftHover.onMouseLeave}
+        className="relative"
+      >
+        <ButtonFlightLayer delay={0.12} hoverLevel={leftHover.level} />
         <Button
           size="lg"
           nativeButton={false}
-          render={<a href="#how-it-works" aria-label="Start writing free" />}
-          className="relative z-10 w-full bg-primary text-primary-foreground sm:w-auto"
+          render={<a href="#how-it-works" aria-label="Explore live workflow" />}
+          className="relative z-10 h-11 gap-2.5 rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground shadow-sm sm:text-base"
         >
-          <PikaIcon icon={SparkleAi01Icon} data-icon="inline-start" aria-hidden="true" />
-          <span>Start writing free</span>
+          <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <span>Explore live workflow</span>
         </Button>
       </motion.div>
 
-      {/* Secondary CTA: mirrored plane loops smoothly from bottom-right corner onto button top */}
-      <motion.div whileHover="hovered" className="relative w-full sm:w-auto">
-        <ButtonFlightLayer mirrored delay={0.32} />
+      {/* Secondary CTA: subtle bordered pill matching navbar and primary CTA geometry */}
+      <motion.div
+        whileHover="hovered"
+        onMouseEnter={rightHover.onMouseEnter}
+        onMouseLeave={rightHover.onMouseLeave}
+        className="relative"
+      >
+        <ButtonFlightLayer mirrored delay={0.32} hoverLevel={rightHover.level} />
         <Button
           variant="outline"
           size="lg"
           nativeButton={false}
           render={<a href="#use-cases" aria-label="See who it is for" />}
-          className="relative z-10 w-full bg-card/85 sm:w-auto"
+          className="relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base"
         >
           <span>See who it&apos;s for</span>
-          <PikaIcon icon={ArrowRightIcon} data-icon="inline-end" aria-hidden="true" />
+          <PikaIcon icon={ArrowRightIcon} className="size-4 shrink-0" aria-hidden="true" />
         </Button>
       </motion.div>
     </div>

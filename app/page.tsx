@@ -12,13 +12,13 @@ import {
   PencilEditIcon,
 } from "@pikaicons/core-free";
 
+import { FloatingNavbar } from "@/components/floating-navbar";
 import {
   HeroCtaWithPlanes,
   HeroWordDoodle,
   HeroWorkspaceIllustration,
   StepVisualIllustration,
 } from "@/components/notion-visuals";
-import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Accordion,
   AccordionContent,
@@ -118,7 +118,7 @@ const FAQ_ITEMS = [
     id: "format",
     question: "Are my notes really stored as standard Markdown (.md) files?",
     answer:
-      "Yes. Notes are built around portable Markdown and open canvas files so you can open, back up, or migrate your vault with Obsidian, VS Code, or any plain-text editor at any time.",
+      "Yes. Modus stores your notes as portable Markdown and open canvas files so you can open, back up, or migrate your vault with Obsidian, VS Code, or any plain-text editor at any time.",
   },
   {
     id: "canvas",
@@ -137,55 +137,19 @@ const FAQ_ITEMS = [
 export default function Home() {
   return (
     <div className="flex min-h-screen w-full flex-col bg-background text-foreground">
-      {/* 1. Full-Screen Sticky Navigation Bar */}
-      <header className="site-header flex items-center">
-        <div className="site-container flex items-center justify-between gap-4">
-          <a
-            href="#top"
-            className="flex items-center gap-2.5 font-heading text-sm font-semibold tracking-tight text-foreground"
-          >
-            <span className="flex size-7 items-center justify-center rounded-md border border-border bg-surface text-brand-purple">
-              <PikaIcon icon={File02Icon} aria-hidden="true" />
-            </span>
-            <span>Notes</span>
-          </a>
+      <a
+        href="#top"
+        className="sr-only fixed top-3 left-3 z-50 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:outline-none focus:ring-3 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-6 text-sm text-muted-foreground md:flex"
-          >
-            <a href="#how-it-works" className="transition-colors hover:text-foreground">
-              How it works
-            </a>
-            <a href="#capabilities" className="transition-colors hover:text-foreground">
-              Capabilities
-            </a>
-            <a href="#use-cases" className="transition-colors hover:text-foreground">
-              Use cases
-            </a>
-            <a href="#faq" className="transition-colors hover:text-foreground">
-              FAQ
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button
-              size="sm"
-              nativeButton={false}
-              render={<a href="#how-it-works" aria-label="Explore workflow" />}
-              className="bg-primary text-primary-foreground"
-            >
-              <span>Explore workflow</span>
-              <PikaIcon icon={ArrowRightIcon} data-icon="inline-end" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-      </header>
+      {/* 1. Separated Floating 3-Part macOS Glass Navigation Bar */}
+      <FloatingNavbar />
 
       <main id="top" className="flex-1">
         {/* 2. Unbounded Full-Viewport Notion-Style Hero */}
-        <section className="relative flex min-h-[calc(100dvh-var(--header-height))] w-full flex-col justify-between gap-10 overflow-hidden border-b border-border pt-10 pb-0 sm:gap-12 sm:pt-14 lg:pt-16">
+        <section className="relative flex min-h-dvh w-full flex-col justify-between gap-4 overflow-hidden border-b border-border pt-20 pb-0 sm:gap-8 sm:pt-28">
           <div
             aria-hidden="true"
             className="hero-white-gradient pointer-events-none absolute inset-0"
@@ -195,19 +159,23 @@ export default function Home() {
             className="notion-grid-corner pointer-events-none absolute inset-0 opacity-75"
           />
 
-          <div className="site-container relative flex flex-col items-center justify-start gap-5 pt-2 text-center sm:gap-6 sm:pt-4">
+          <div className="site-container relative flex flex-1 flex-col items-center justify-center gap-4 py-2 text-center sm:gap-6 sm:py-4">
             <h1 className="type-display relative z-10">
               <span className="block text-foreground lg:whitespace-nowrap">
                 Write in <HeroWordDoodle variant="plain">plain</HeroWordDoodle> Markdown.
               </span>
-              <span className="block text-muted-foreground lg:whitespace-nowrap">
+              <span className="block text-foreground/85 lg:whitespace-nowrap">
                 Think on an <HeroWordDoodle variant="infinite">infinite</HeroWordDoodle> canvas.
               </span>
             </h1>
 
-            <p className="type-body measure-prose relative z-10 mx-auto text-muted-foreground">
-              A sleek, Notion-inspired workspace uniting portable `.md` files, modular blocks, and
-              Excalidraw-style sketching—calm, fast, and forever yours.
+            <p className="relative z-10 mx-auto max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground sm:type-body sm:measure-prose">
+              A calm, portable workspace uniting standard{" "}
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
+                .md
+              </code>{" "}
+              files, modular blocks, and spatial sketching so your ideas stay fast and forever
+              yours.
             </p>
 
             <HeroCtaWithPlanes />
@@ -335,7 +303,7 @@ export default function Home() {
             </div>
 
             <Tabs defaultValue="students">
-              <TabsList className="mb-6 grid h-auto w-full grid-cols-2 gap-1 bg-card p-1 ring-1 ring-border sm:inline-flex sm:w-fit">
+              <TabsList className="mb-6 grid group-data-horizontal/tabs:h-auto w-full grid-cols-2 gap-1 bg-card p-1 ring-1 ring-border sm:inline-flex sm:w-fit">
                 {AUDIENCE_USE_CASES.map((useCase) => (
                   <TabsTrigger key={useCase.id} value={useCase.id} className="gap-1.5 px-3 py-1.5">
                     <PikaIcon icon={useCase.icon} aria-hidden="true" />
@@ -437,7 +405,7 @@ export default function Home() {
         <div className="site-container flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <PikaIcon icon={File02Icon} aria-hidden="true" />
-            <span>Notes — Open Markdown &amp; Canvas Workspace</span>
+            <span>Modus — Open Markdown &amp; Canvas Workspace</span>
           </div>
           <div className="flex items-center gap-4">
             <a href="#how-it-works" className="hover:text-foreground">

@@ -7,32 +7,20 @@ import { MoonIcon, SunIcon } from "@pikaicons/core-free";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 
-const emptySubscribe = () => () => {};
-
 export function ThemeToggle(): React.ReactNode {
   const { resolvedTheme, setTheme } = useTheme();
-  const mounted = React.useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
-  );
-
-  const isDark = mounted && resolvedTheme === "dark";
 
   return (
     <Button
       type="button"
       variant="ghost"
-      size="icon-sm"
-      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="min-h-9 min-w-9 text-muted-foreground hover:text-foreground"
+      size="icon"
+      aria-label="Toggle color theme"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      className="size-10 rounded-full text-foreground/80 hover:bg-foreground/8 hover:text-foreground md:size-9"
     >
-      {isDark ? (
-        <PikaIcon icon={SunIcon} aria-hidden="true" />
-      ) : (
-        <PikaIcon icon={MoonIcon} aria-hidden="true" />
-      )}
+      <PikaIcon icon={SunIcon} className="hidden size-4 dark:block" aria-hidden="true" />
+      <PikaIcon icon={MoonIcon} className="block size-4 dark:hidden" aria-hidden="true" />
     </Button>
   );
 }

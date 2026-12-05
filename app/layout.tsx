@@ -20,9 +20,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Notes — Plain Markdown, Blocks & Infinite Canvas",
+  title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
   description:
-    "A calm, paper-style workspace combining Notion-like structured blocks, Obsidian-grade Markdown portability, and Excalidraw-style sketching.",
+    "A calm, portable workspace unifying plain Markdown files, modular blocks, and spatial sketching.",
 };
 
 export const viewport: Viewport = {

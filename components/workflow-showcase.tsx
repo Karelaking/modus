@@ -151,7 +151,7 @@ export function WorkflowShowcase(): React.ReactNode {
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="h-auto flex-wrap gap-1 bg-surface p-1 ring-1 ring-border">
+          <TabsList className="group-data-horizontal/tabs:h-auto flex-wrap gap-1 bg-surface p-1 ring-1 ring-border">
             <TabsTrigger value="markdown" className="gap-1.5 px-3 py-1.5">
               <PikaIcon icon={File02Icon} aria-hidden="true" />
               <span>01. Write .md</span>
@@ -172,7 +172,7 @@ export function WorkflowShowcase(): React.ReactNode {
           </span>
         </div>
 
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           {activeStage === "markdown" && (
             <TabsContent value="markdown" key="markdown" className="mt-2">
               <motion.div

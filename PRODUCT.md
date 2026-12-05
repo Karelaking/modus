@@ -12,11 +12,11 @@ Everyday thinkers who work across writing, structured organization, and visual s
 
 ## Product Purpose
 
-Notes is a calm, paper-style workspace (and accompanying product website) that brings together plain-text Markdown documents, Notion-style modular blocks, and Excalidraw-style infinite-canvas sketching in one place. Success means users can capture, structure, and visually map ideas in a fast, uncluttered workspace without giving up ownership of their files.
+Modus is a calm workspace (and accompanying product website) that brings together plain-text Markdown documents, modular blocks, and spatial infinite-canvas sketching in one place. Success means users can capture, structure, and visually map ideas in a fast, uncluttered workspace without giving up ownership of their files.
 
 ## Positioning
 
-Unlike cloud-locked note apps or separate sketching tools, Notes stores content as portable plain Markdown (`.md`) files with `[[backlinks]]` and frontmatter properties alongside open canvas files—so users keep full ownership and editor portability while still working with structured blocks and linked spatial boards.
+Unlike cloud-locked note apps or separate sketching tools, Modus stores content as portable plain Markdown (`.md`) files with `[[backlinks]]` and frontmatter properties alongside open canvas files—so users keep full ownership and editor portability while still working with structured blocks and linked spatial boards.
 
 ## Operating Context
 
@@ -26,13 +26,13 @@ Unlike cloud-locked note apps or separate sketching tools, Notes stores content 
 
 ## Capabilities and Constraints
 
-- Existing codebase is a Next.js web application containing the Notes landing page, interactive workflow showcase, audience use-case tabs, and FAQ (`app/page.tsx`).
+- Existing codebase is a Next.js web application containing the Modus landing page, interactive workflow showcase, audience use-case tabs, and FAQ (`app/page.tsx`).
 - No invented testimonials, user metrics, press mentions, pricing, or deployment guarantees.
 - Live visual editing and block/canvas workspace interactions beyond the current landing page are open to future build-out.
 
 ## Brand Commitments
 
-- Product name: **Notes** (`.md + canvas`).
+- Product name: **Modus** (`.md + canvas`).
 - Tone: calm, plain-spoken, lightweight, and distraction-free.
 - Preserve light and dark mode support.
 
