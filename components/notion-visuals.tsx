@@ -1650,7 +1650,7 @@ export function CtaUnderlineWord({
     return (
       <motion.span
         whileHover={prefersReduced ? undefined : "hovered"}
-        className="relative me-[0.08em] inline-block text-brand-purple"
+        className="relative me-[0.14em] inline-block text-brand-purple"
       >
         <span className="relative z-10">{children}</span>
         <svg
@@ -1663,7 +1663,7 @@ export function CtaUnderlineWord({
         >
           <motion.path
             d="M16 14 C62 4, 132 6, 150 22 C160 35, 138 50, 82 52 C28 53, 4 42, 8 27 C12 16, 36 11, 64 11"
-            className="stroke-brand-purple/90"
+            className="stroke-brand-purple/90 forced-colors:stroke-current"
             strokeWidth="2.1"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -1696,7 +1696,7 @@ export function CtaUnderlineWord({
       >
         <motion.path
           d="M2 7 C36 2.5, 84 3, 118 6.5"
-          className="stroke-brand-purple"
+          className="stroke-brand-purple forced-colors:stroke-current"
           strokeWidth="2.2"
           strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
@@ -1710,7 +1710,7 @@ export function CtaUnderlineWord({
         />
         <motion.path
           d="M14 12 C44 9.5, 78 9.5, 108 11.5"
-          className="stroke-brand-purple/65"
+          className="stroke-brand-purple/65 forced-colors:stroke-current"
           strokeWidth="1.55"
           strokeLinecap="round"
           vectorEffect="non-scaling-stroke"

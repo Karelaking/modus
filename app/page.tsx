@@ -350,25 +350,38 @@ export default function Home() {
         </section>
 
         {/* 7. FAQ + Full-Screen CTA */}
-        <section id="faq" className="site-section scroll-mt-16">
-          <div className="site-container">
-            <div className="grid gap-10 lg:grid-cols-12">
-              <div className="flex flex-col gap-2 lg:col-span-5">
-                <span className="type-eyebrow text-brand-purple">FAQ</span>
-                <h2 className="type-heading text-foreground">Clear answers before you start.</h2>
-                <p className="type-body-sm text-muted-foreground">
+        <section
+          id="faq"
+          className="relative flex min-h-[30rem] scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-[33rem] sm:py-20 lg:min-h-[36rem]"
+        >
+          <div
+            aria-hidden="true"
+            className="faq-ellipse-glow pointer-events-none absolute inset-0"
+          />
+          <div className="site-container relative z-10">
+            <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+              <div className="flex flex-col gap-4 lg:col-span-5">
+                <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-[-0.025em] text-balance text-foreground sm:text-[2.5rem] lg:text-5xl">
+                  <CtaUnderlineWord variant="underline">Clear</CtaUnderlineWord> answers before you{" "}
+                  <CtaUnderlineWord variant="loop">start</CtaUnderlineWord>.
+                </h2>
+                <p className="max-w-[23rem] text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">
                   Built to stay lightweight, portable, and readable on every device.
                 </p>
               </div>
 
-              <div className="lg:col-span-7">
-                <Accordion className="rounded-xl border border-border bg-card px-5">
+              <div className="min-h-[20.75rem] sm:min-h-[14.75rem] lg:col-span-7">
+                <Accordion
+                  multiple={false}
+                  defaultValue={[FAQ_ITEMS[0].id]}
+                  className="rounded-xl border border-border bg-card px-5"
+                >
                   {FAQ_ITEMS.map((item) => (
                     <AccordionItem key={item.id} value={item.id}>
-                      <AccordionTrigger className="py-4 text-sm font-medium text-foreground">
+                      <AccordionTrigger className="py-4 text-sm font-medium text-foreground sm:text-[15px]">
                         {item.question}
                       </AccordionTrigger>
-                      <AccordionContent className="text-sm text-muted-foreground">
+                      <AccordionContent className="type-body-sm measure-prose text-muted-foreground">
                         {item.answer}
                       </AccordionContent>
                     </AccordionItem>

@@ -381,6 +381,23 @@
   }
 }
 
+@utility faq-ellipse-glow {
+  background-image: radial-gradient(
+    ellipse 68% 58% at 50% 50%,
+    color-mix(in oklab, var(--brand-purple) 8%, transparent),
+    color-mix(in oklab, var(--brand-purple) 2.5%, transparent) 50%,
+    transparent 78%
+  );
+  .dark & {
+    background-image: radial-gradient(
+      ellipse 68% 58% at 50% 50%,
+      color-mix(in oklab, var(--brand-purple) 11%, transparent),
+      color-mix(in oklab, var(--brand-purple) 3.5%, transparent) 50%,
+      transparent 78%
+    );
+  }
+}
+
 @utility notion-grid-corner {
   background-image:
     linear-gradient(to right, var(--rail) 1px, transparent 1px),
