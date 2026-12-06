@@ -15,7 +15,7 @@ import {
 import { CtaUnderlineWord, VaultOnboardingIllustration } from "@/components/notion-visuals";
 import { FooterHeroEchoDoodle } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -79,13 +79,13 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
 
   if (state.status === "needs-permission") {
     return (
-      <div className="relative flex h-dvh w-full flex-col justify-between overflow-hidden overscroll-none bg-background pt-2 pb-0 text-foreground lg:pt-3">
+      <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip bg-background pt-4 pb-0 text-foreground lg:pt-6">
         <div aria-hidden="true" className="hero-white-gradient pointer-events-none fixed inset-0" />
         <div
           aria-hidden="true"
           className="notion-grid-corner pointer-events-none fixed inset-0 opacity-65"
         />
-        <div className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-4 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
+        <main className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-4 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
           <div className="flex flex-col items-center justify-center gap-3 text-center lg:col-span-7 lg:items-start lg:gap-4 lg:text-left">
             <h1 className="font-heading text-3xl leading-[1.08] font-bold tracking-[-0.03em] text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
               <CtaUnderlineWord variant="underline">Reconnect</CtaUnderlineWord> your vault.
@@ -127,14 +127,14 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
           </div>
 
           <Card className="flex h-full flex-col justify-between overflow-hidden rounded-xl border border-border bg-card shadow-none ring-0 lg:col-span-5">
-            <CardHeader className="gap-1.5 border-b border-border bg-surface/65 p-5 sm:p-6">
-              <CardTitle className="font-heading text-lg tracking-[-0.02em]">
+            <div className="flex flex-col gap-1 border-b border-border/80 px-5 py-4 sm:px-6">
+              <h2 className="font-heading text-lg font-semibold tracking-[-0.02em] text-card-foreground">
                 {state.vaultName}
-              </CardTitle>
-              <CardDescription className="hidden font-mono text-xs lg:block">
+              </h2>
+              <p className="hidden font-mono text-xs text-muted-foreground lg:block">
                 {state.vaultPath}
-              </CardDescription>
-            </CardHeader>
+              </p>
+            </div>
             <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
               <p className="type-body-sm hidden text-muted-foreground lg:block">
                 Grant read &amp; write permission once to continue editing Notion-style blocks
@@ -177,17 +177,17 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </main>
 
-        <div className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
+        <footer className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
           <FooterHeroEchoDoodle />
-        </div>
+        </footer>
       </div>
     );
   }
 
   return (
-    <div className="relative flex h-dvh w-full flex-col justify-between overflow-hidden overscroll-none bg-background pt-2 pb-0 text-foreground lg:pt-3">
+    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip bg-background pt-4 pb-0 text-foreground lg:pt-6">
       <div aria-hidden="true" className="hero-white-gradient pointer-events-none fixed inset-0" />
       <div
         aria-hidden="true"
@@ -195,7 +195,7 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
       />
       <div aria-hidden="true" className="faq-ellipse-glow pointer-events-none fixed inset-0" />
 
-      <div className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-3.5 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
+      <main className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-3.5 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
         {/* Left Side: Bold Heading on all devices; subtext & bullet points on desktop */}
         <div className="flex flex-col items-center justify-between gap-3 py-0.5 text-center lg:col-span-7 lg:items-start lg:gap-5 lg:py-1 lg:text-left">
           <div className="flex flex-col gap-2 lg:gap-3">
@@ -271,18 +271,19 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
 
         {/* Right Side: Compact Card Matching Left Text Column Height */}
         <Card className="flex h-full flex-col justify-between overflow-hidden rounded-xl border border-border bg-card shadow-none ring-0 lg:col-span-5">
-          <CardHeader className="gap-1 border-b border-border bg-surface/65 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex flex-col gap-1 border-b border-border/80 px-4 py-3 sm:px-6 sm:py-4">
             <div className="flex items-center justify-between">
-              <CardTitle className="font-heading text-base tracking-[-0.02em] sm:text-lg">
+              <h2 className="font-heading text-base font-semibold tracking-[-0.02em] text-card-foreground sm:text-lg">
                 Select Local Vault Folder
-              </CardTitle>
+              </h2>
               <PikaIcon icon={FolderIcon} className="size-4 text-brand-purple" aria-hidden="true" />
             </div>
-            <CardDescription className="hidden text-xs leading-relaxed text-muted-foreground lg:block">
-              Store standard <code className="rounded bg-card px-1 font-mono">.md</code> notes and{" "}
-              <code className="rounded bg-card px-1 font-mono">{CONFIG_DISPLAY_PATH}</code> on disk.
-            </CardDescription>
-          </CardHeader>
+            <p className="hidden text-xs leading-relaxed text-muted-foreground lg:block">
+              Store standard <code className="rounded bg-surface px-1 font-mono">.md</code> notes
+              and <code className="rounded bg-surface px-1 font-mono">{CONFIG_DISPLAY_PATH}</code>{" "}
+              on disk.
+            </p>
+          </div>
 
           <CardContent className="flex flex-1 flex-col justify-between gap-2.5 p-3.5 sm:gap-3.5 sm:p-6">
             <div className="[&_svg]:h-20 sm:[&_svg]:h-28">
@@ -291,10 +292,14 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="disk-path-label" className="text-xs text-muted-foreground">
-                Vault path label (saved in {CONFIG_DISPLAY_PATH})
+                Vault display label (optional)
               </Label>
               <Input
                 id="disk-path-label"
+                name="vaultPathLabel"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={vaultPathLabel}
                 onChange={(e) => setVaultPathLabel(e.target.value)}
                 placeholder="~/Documents/Modus-Vault"
@@ -344,12 +349,12 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </main>
 
       {/* Bottom full-width Notion workspace horizon illustration anchored without scroll */}
-      <div className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
+      <footer className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
         <FooterHeroEchoDoodle />
-      </div>
+      </footer>
     </div>
   );
 }

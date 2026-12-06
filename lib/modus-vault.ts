@@ -28,15 +28,26 @@ export interface VaultRecentEntry {
 export interface ModusVaultConfig {
   schemaVersion: 1;
   managedBy: "modus-web";
+  vaultId?: string;
   vaultName: string;
   vaultPath: string;
   storageMode: VaultStorageMode;
   createdAt: string;
   updatedAt: string;
+  seededDefaults?: boolean;
+  deletedDefaultPaths?: string[];
   defaults: VaultEditorSettings;
   overrides: Partial<VaultEditorSettings>;
   pinnedPaths: string[];
   recentFiles: VaultRecentEntry[];
+}
+
+export interface SavedVaultSummary {
+  id: string;
+  vaultName: string;
+  vaultPath: string;
+  lastOpenedAt: string;
+  permission: PermissionState;
 }
 
 export interface VaultFileRecord {
@@ -81,20 +92,31 @@ export function resolveEffectiveSettings(config: ModusVaultConfig): VaultEditorS
   };
 }
 
+function generateVaultId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `vault-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function createInitialConfig(
   vaultName: string,
   vaultPath: string,
   storageMode: VaultStorageMode,
+  vaultId = generateVaultId(),
 ): ModusVaultConfig {
   const now = new Date().toISOString();
   return {
     schemaVersion: 1,
     managedBy: "modus-web",
+    vaultId,
     vaultName,
     vaultPath,
     storageMode,
     createdAt: now,
     updatedAt: now,
+    seededDefaults: true,
+    deletedDefaultPaths: [],
     defaults: { ...DEFAULT_VAULT_SETTINGS },
     overrides: {},
     pinnedPaths: ["Welcome to Modus.md"],
@@ -108,16 +130,26 @@ interface DirHandleWithPermissions extends FileSystemDirectoryHandle {
 }
 
 const IDB_NAME = "modus-vault-db";
-const IDB_VERSION = 2;
+const IDB_VERSION = 3;
 const STORE_SESSION = "session";
+const STORE_VAULTS = "vaults";
 const ACTIVE_VAULT_KEY = "active-vault";
 
 interface PersistedSessionRecord {
   key: string;
+  vaultId?: string;
   storageMode: VaultStorageMode;
   vaultName: string;
   vaultPath: string;
   dirHandle?: DirHandleWithPermissions;
+}
+
+interface PersistedVaultRecord {
+  id: string;
+  vaultName: string;
+  vaultPath: string;
+  lastOpenedAt: string;
+  dirHandle: DirHandleWithPermissions;
 }
 
 function openVaultDb(): Promise<IDBDatabase> {
@@ -131,6 +163,9 @@ function openVaultDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_SESSION)) {
         db.createObjectStore(STORE_SESSION, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(STORE_VAULTS)) {
+        db.createObjectStore(STORE_VAULTS, { keyPath: "id" });
       }
       if (db.objectStoreNames.contains("virtual_files")) {
         db.deleteObjectStore("virtual_files");
@@ -148,6 +183,17 @@ async function idbGet<T>(storeName: string, key: string): Promise<T | undefined>
     const store = tx.objectStore(storeName);
     const req = store.get(key);
     req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbGetAll<T>(storeName: string): Promise<T[]> {
+  const db = await openVaultDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readonly");
+    const store = tx.objectStore(storeName);
+    const req = store.getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
     req.onerror = () => reject(req.error);
   });
 }
@@ -281,6 +327,7 @@ export interface VaultConnectionState {
 }
 
 interface ActiveRuntime {
+  vaultId: string;
   storageMode: VaultStorageMode;
   vaultName: string;
   vaultPath: string;
@@ -288,6 +335,37 @@ interface ActiveRuntime {
 }
 
 let runtime: ActiveRuntime | null = null;
+let configWriteQueue: Promise<unknown> = Promise.resolve();
+
+function runSerializedConfigTask<T>(task: () => Promise<T>): Promise<T> {
+  const next = configWriteQueue.then(task, task);
+  configWriteQueue = next.catch(() => undefined);
+  return next;
+}
+
+const STARTER_NOTE_KEYS = Object.keys(STARTER_NOTES);
+const STARTER_FOLDER_KEYS = Array.from(
+  new Set(STARTER_NOTE_KEYS.map((p) => getParentFolder(p)).filter(Boolean)),
+);
+
+function collectStarterPathsUnder(targetPath: string, isFolder: boolean): string[] {
+  const clean = normalizeVaultPath(targetPath);
+  if (!clean) return [];
+  if (!isFolder) {
+    return STARTER_NOTE_KEYS.includes(clean) ? [clean] : [];
+  }
+  const prefix = `${clean}/`;
+  const hits: string[] = [];
+  if (STARTER_FOLDER_KEYS.some((f) => f === clean || f.startsWith(prefix))) {
+    hits.push(clean);
+  }
+  for (const notePath of STARTER_NOTE_KEYS) {
+    if (notePath.startsWith(prefix)) {
+      hits.push(notePath);
+    }
+  }
+  return hits;
+}
 
 async function ensureDirectoryPath(
   root: DirHandleWithPermissions,
@@ -390,14 +468,20 @@ function mergeWithDefaults(
   raw: Partial<ModusVaultConfig>,
   fallback: ModusVaultConfig,
 ): ModusVaultConfig {
+  const deletedSet = new Set(Array.isArray(raw.deletedDefaultPaths) ? raw.deletedDefaultPaths : []);
+  const seeded = raw.seededDefaults ?? true;
+  const rawPinned = Array.isArray(raw.pinnedPaths) ? raw.pinnedPaths : fallback.pinnedPaths;
   return {
     schemaVersion: 1,
     managedBy: "modus-web",
+    vaultId: raw.vaultId || fallback.vaultId || generateVaultId(),
     vaultName: raw.vaultName || fallback.vaultName,
     vaultPath: raw.vaultPath || fallback.vaultPath,
     storageMode: raw.storageMode || fallback.storageMode,
     createdAt: raw.createdAt || fallback.createdAt,
     updatedAt: raw.updatedAt || new Date().toISOString(),
+    seededDefaults: seeded,
+    deletedDefaultPaths: Array.from(deletedSet),
     defaults: {
       ...DEFAULT_VAULT_SETTINGS,
       ...raw.defaults,
@@ -405,33 +489,99 @@ function mergeWithDefaults(
     overrides: {
       ...raw.overrides,
     },
-    pinnedPaths: Array.isArray(raw.pinnedPaths) ? raw.pinnedPaths : fallback.pinnedPaths,
-    recentFiles: Array.isArray(raw.recentFiles) ? raw.recentFiles : fallback.recentFiles,
+    pinnedPaths: rawPinned.filter((p) => !deletedSet.has(p)),
+    recentFiles: (Array.isArray(raw.recentFiles) ? raw.recentFiles : fallback.recentFiles).filter(
+      (r) => !deletedSet.has(r.path),
+    ),
   };
+}
+
+async function tryReadConfigFromHandle(
+  dirHandle: DirHandleWithPermissions,
+  vaultName: string,
+  vaultPath: string,
+): Promise<ModusVaultConfig | null> {
+  const existing = await readTextFileFromDisk(dirHandle, `${CONFIG_DIR_NAME}/${CONFIG_FILE_NAME}`);
+  if (!existing) return null;
+  try {
+    const parsed = JSON.parse(existing.content) as Partial<ModusVaultConfig>;
+    const fallback = createInitialConfig(vaultName, vaultPath, "filesystem");
+    return mergeWithDefaults(parsed, {
+      ...fallback,
+      pinnedPaths: [],
+      seededDefaults: true,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function registerSavedVault(
+  vaultId: string,
+  vaultName: string,
+  vaultPath: string,
+  dirHandle: DirHandleWithPermissions,
+): Promise<string> {
+  let resolvedId = vaultId;
+  try {
+    const existingList = await idbGetAll<PersistedVaultRecord>(STORE_VAULTS);
+    for (const entry of existingList) {
+      if (entry.id === resolvedId) break;
+      if (entry.dirHandle && dirHandle.isSameEntry) {
+        const same = await dirHandle.isSameEntry(entry.dirHandle).catch(() => false);
+        if (same) {
+          resolvedId = entry.id;
+          break;
+        }
+      }
+    }
+  } catch {
+    // Fallback cleanly to resolvedId if IDB enumeration fails
+  }
+
+  const record: PersistedVaultRecord = {
+    id: resolvedId,
+    vaultName,
+    vaultPath,
+    lastOpenedAt: new Date().toISOString(),
+    dirHandle,
+  };
+  await idbPut<PersistedVaultRecord>(STORE_VAULTS, record);
+  await idbPut<PersistedSessionRecord>(STORE_SESSION, {
+    key: ACTIVE_VAULT_KEY,
+    vaultId: resolvedId,
+    storageMode: "filesystem",
+    vaultName,
+    vaultPath,
+    dirHandle,
+  });
+  return resolvedId;
 }
 
 export async function readManagedConfig(): Promise<ModusVaultConfig | null> {
   if (!runtime?.dirHandle) return null;
-  const fallback = createInitialConfig(runtime.vaultName, runtime.vaultPath, "filesystem");
+  const fallback = createInitialConfig(
+    runtime.vaultName,
+    runtime.vaultPath,
+    "filesystem",
+    runtime.vaultId,
+  );
 
-  const existing = await readTextFileFromDisk(
+  const parsedExisting = await tryReadConfigFromHandle(
+    runtime.dirHandle,
+    runtime.vaultName,
+    runtime.vaultPath,
+  );
+  if (parsedExisting) {
+    return parsedExisting;
+  }
+
+  await writeTextFileToDisk(
     runtime.dirHandle,
     `${CONFIG_DIR_NAME}/${CONFIG_FILE_NAME}`,
+    JSON.stringify(fallback, null, 2),
   );
-  if (!existing) {
-    await writeTextFileToDisk(
-      runtime.dirHandle,
-      `${CONFIG_DIR_NAME}/${CONFIG_FILE_NAME}`,
-      JSON.stringify(fallback, null, 2),
-    );
-    return fallback;
-  }
-  try {
-    const parsed = JSON.parse(existing.content) as Partial<ModusVaultConfig>;
-    return mergeWithDefaults(parsed, fallback);
-  } catch {
-    return fallback;
-  }
+  return fallback;
 }
 
 async function writeManagedConfig(next: ModusVaultConfig): Promise<ModusVaultConfig> {
@@ -440,7 +590,10 @@ async function writeManagedConfig(next: ModusVaultConfig): Promise<ModusVaultCon
     ...next,
     schemaVersion: 1,
     managedBy: "modus-web",
+    vaultId: next.vaultId || runtime.vaultId || generateVaultId(),
     storageMode: "filesystem",
+    seededDefaults: next.seededDefaults ?? true,
+    deletedDefaultPaths: Array.from(new Set(next.deletedDefaultPaths ?? [])),
     updatedAt: new Date().toISOString(),
   };
   const json = JSON.stringify(stamped, null, 2);
@@ -451,43 +604,95 @@ async function writeManagedConfig(next: ModusVaultConfig): Promise<ModusVaultCon
 export async function updateConfigOverrides(
   patch: Partial<VaultEditorSettings>,
 ): Promise<ModusVaultConfig> {
-  const current = await readManagedConfig();
-  if (!current) throw new Error("No active vault config available.");
-  const nextOverrides: Partial<VaultEditorSettings> = {
-    ...current.overrides,
-    ...patch,
-  };
-  return writeManagedConfig({
-    ...current,
-    overrides: nextOverrides,
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    return writeManagedConfig({
+      ...current,
+      overrides: {
+        ...current.overrides,
+        ...patch,
+      },
+    });
+  });
+}
+
+export async function updateConfigDefaults(
+  patch: Partial<VaultEditorSettings>,
+): Promise<ModusVaultConfig> {
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    return writeManagedConfig({
+      ...current,
+      defaults: {
+        ...current.defaults,
+        ...patch,
+      },
+    });
+  });
+}
+
+export async function saveCurrentAsVaultDefaults(): Promise<ModusVaultConfig> {
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    const nextDefaults = resolveEffectiveSettings(current);
+    return writeManagedConfig({
+      ...current,
+      defaults: nextDefaults,
+      overrides: {},
+    });
   });
 }
 
 export async function resetConfigOverrides(): Promise<ModusVaultConfig> {
-  const current = await readManagedConfig();
-  if (!current) throw new Error("No active vault config available.");
-  return writeManagedConfig({
-    ...current,
-    overrides: {},
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    return writeManagedConfig({
+      ...current,
+      overrides: {},
+    });
   });
 }
 
-export async function updateVaultPathLabel(newPath: string): Promise<ModusVaultConfig> {
-  const current = await readManagedConfig();
-  if (!current) throw new Error("No active vault config available.");
-  if (runtime) {
-    runtime.vaultPath = newPath;
-    await idbPut<PersistedSessionRecord>(STORE_SESSION, {
-      key: ACTIVE_VAULT_KEY,
-      storageMode: runtime.storageMode,
-      vaultName: runtime.vaultName,
-      vaultPath: newPath,
-      dirHandle: runtime.dirHandle,
+export async function restoreFactoryDefaults(): Promise<ModusVaultConfig> {
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    return writeManagedConfig({
+      ...current,
+      defaults: { ...DEFAULT_VAULT_SETTINGS },
+      overrides: {},
     });
-  }
-  return writeManagedConfig({
-    ...current,
-    vaultPath: newPath,
+  });
+}
+
+export async function updateVaultPathLabel(
+  newPath: string,
+  newName?: string,
+): Promise<ModusVaultConfig> {
+  return runSerializedConfigTask(async () => {
+    const current = await readManagedConfig();
+    if (!current) throw new Error("No active vault config available.");
+    const nextName = newName?.trim() || current.vaultName;
+    const nextPath = newPath.trim() || current.vaultPath;
+    if (runtime?.dirHandle) {
+      runtime.vaultName = nextName;
+      runtime.vaultPath = nextPath;
+      await registerSavedVault(
+        current.vaultId || runtime.vaultId,
+        nextName,
+        nextPath,
+        runtime.dirHandle,
+      );
+    }
+    return writeManagedConfig({
+      ...current,
+      vaultName: nextName,
+      vaultPath: nextPath,
+    });
   });
 }
 
@@ -505,6 +710,12 @@ export async function loadVaultSnapshot(): Promise<VaultConnectionState> {
   }
 
   const config = await readManagedConfig();
+  if (config) {
+    runtime.vaultId = config.vaultId || runtime.vaultId;
+    runtime.vaultName = config.vaultName || runtime.vaultName;
+    runtime.vaultPath = config.vaultPath || runtime.vaultPath;
+  }
+
   const pinnedSet = new Set(config?.pinnedPaths ?? []);
   const scanned = await scanDiskVault(runtime.dirHandle, "", pinnedSet);
   const files = scanned.files.toSorted(
@@ -525,6 +736,15 @@ export async function loadVaultSnapshot(): Promise<VaultConnectionState> {
 
 export async function restoreSavedVault(): Promise<VaultConnectionState> {
   try {
+    // Reuse active in-tab directory handle immediately across route/Back navigations
+    if (runtime?.dirHandle) {
+      const activePerm =
+        (await runtime.dirHandle.queryPermission?.({ mode: "readwrite" })) ?? "granted";
+      if (activePerm === "granted") {
+        return loadVaultSnapshot();
+      }
+    }
+
     const saved = await idbGet<PersistedSessionRecord>(STORE_SESSION, ACTIVE_VAULT_KEY);
     if (!saved || saved.storageMode !== "filesystem" || !saved.dirHandle) {
       if (saved) {
@@ -534,13 +754,16 @@ export async function restoreSavedVault(): Promise<VaultConnectionState> {
       return loadVaultSnapshot();
     }
 
+    const vaultId = saved.vaultId || generateVaultId();
     const perm = (await saved.dirHandle.queryPermission?.({ mode: "readwrite" })) ?? "prompt";
     runtime = {
+      vaultId,
       storageMode: "filesystem",
       vaultName: saved.vaultName,
       vaultPath: saved.vaultPath,
       dirHandle: saved.dirHandle,
     };
+
     if (perm !== "granted") {
       return {
         status: "needs-permission",
@@ -552,7 +775,17 @@ export async function restoreSavedVault(): Promise<VaultConnectionState> {
         folders: [],
       };
     }
-    return loadVaultSnapshot();
+
+    const snapshot = await loadVaultSnapshot();
+    if (snapshot.config) {
+      await registerSavedVault(
+        snapshot.config.vaultId || vaultId,
+        snapshot.vaultName,
+        snapshot.vaultPath,
+        saved.dirHandle,
+      );
+    }
+    return snapshot;
   } catch {
     return {
       status: "uninitialized",
@@ -574,7 +807,85 @@ export async function grantSavedVaultPermission(): Promise<VaultConnectionState>
   if (state !== "granted") {
     throw new Error("Local drive folder permission was not granted.");
   }
+  const snapshot = await loadVaultSnapshot();
+  if (snapshot.config && runtime.dirHandle) {
+    await registerSavedVault(
+      snapshot.config.vaultId || runtime.vaultId,
+      snapshot.vaultName,
+      snapshot.vaultPath,
+      runtime.dirHandle,
+    );
+  }
+  return snapshot;
+}
+
+export async function listSavedVaults(): Promise<SavedVaultSummary[]> {
+  try {
+    const records = await idbGetAll<PersistedVaultRecord>(STORE_VAULTS);
+    const items = await Promise.all(
+      records.map(async (entry): Promise<SavedVaultSummary> => {
+        const perm: PermissionState =
+          (await entry.dirHandle
+            ?.queryPermission?.({ mode: "readwrite" })
+            .catch((): PermissionState => "prompt")) ?? "prompt";
+        return {
+          id: entry.id,
+          vaultName: entry.vaultName,
+          vaultPath: entry.vaultPath,
+          lastOpenedAt: entry.lastOpenedAt,
+          permission: perm,
+        };
+      }),
+    );
+    return items.toSorted(
+      (a, b) => new Date(b.lastOpenedAt).getTime() - new Date(a.lastOpenedAt).getTime(),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function switchSavedVault(vaultId: string): Promise<VaultConnectionState> {
+  const entry = await idbGet<PersistedVaultRecord>(STORE_VAULTS, vaultId);
+  if (!entry?.dirHandle) {
+    throw new Error("Saved vault handle was not found. Connect the folder again.");
+  }
+
+  let perm = (await entry.dirHandle.queryPermission?.({ mode: "readwrite" })) ?? "prompt";
+  if (perm !== "granted") {
+    perm = (await entry.dirHandle.requestPermission?.({ mode: "readwrite" })) ?? "denied";
+  }
+  if (perm !== "granted") {
+    throw new Error("Folder access permission was not granted.");
+  }
+
+  // Read existing .modus/config.json FIRST so existing vault settings & deleted defaults sync cleanly
+  const existingConfig = await tryReadConfigFromHandle(
+    entry.dirHandle,
+    entry.vaultName,
+    entry.vaultPath,
+  );
+  const resolvedId = existingConfig?.vaultId || entry.id;
+  const resolvedName = existingConfig?.vaultName || entry.vaultName;
+  const resolvedPath = existingConfig?.vaultPath || entry.vaultPath;
+
+  runtime = {
+    vaultId: resolvedId,
+    storageMode: "filesystem",
+    vaultName: resolvedName,
+    vaultPath: resolvedPath,
+    dirHandle: entry.dirHandle,
+  };
+
+  await registerSavedVault(resolvedId, resolvedName, resolvedPath, entry.dirHandle);
   return loadVaultSnapshot();
+}
+
+export async function removeSavedVault(vaultId: string): Promise<void> {
+  await idbDelete(STORE_VAULTS, vaultId);
+  if (runtime?.vaultId === vaultId) {
+    await disconnectVault();
+  }
 }
 
 export async function connectDiskVault(customPathLabel?: string): Promise<VaultConnectionState> {
@@ -600,43 +911,64 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
     throw new Error("Read & write access is required to store notes and .modus/config.json.");
   }
 
-  const vaultName = dirHandle.name || "Modus Vault";
-  const vaultPath = customPathLabel?.trim() || `local://${vaultName}`;
+  const folderName = dirHandle.name || "Modus Vault";
+  const fallbackLabel = customPathLabel?.trim() || `local://${folderName}`;
 
+  // Always try reading existing .modus/config.json FIRST before seeding or creating defaults
+  const existingConfig = await tryReadConfigFromHandle(dirHandle, folderName, fallbackLabel);
+
+  if (existingConfig) {
+    const resolvedId = existingConfig.vaultId || generateVaultId();
+    const resolvedName = existingConfig.vaultName || folderName;
+    const resolvedPath = existingConfig.vaultPath || fallbackLabel;
+
+    runtime = {
+      vaultId: resolvedId,
+      storageMode: "filesystem",
+      vaultName: resolvedName,
+      vaultPath: resolvedPath,
+      dirHandle,
+    };
+
+    const syncedId = await registerSavedVault(resolvedId, resolvedName, resolvedPath, dirHandle);
+    if (!existingConfig.vaultId || existingConfig.seededDefaults === undefined) {
+      await writeManagedConfig({
+        ...existingConfig,
+        vaultId: syncedId,
+        seededDefaults: true,
+        deletedDefaultPaths: existingConfig.deletedDefaultPaths ?? [],
+      });
+    }
+    return loadVaultSnapshot();
+  }
+
+  // Brand-new or unconfigured folder: scan disk first, seed starter notes ONLY if genuinely empty
+  const newVaultId = generateVaultId();
   runtime = {
+    vaultId: newVaultId,
     storageMode: "filesystem",
-    vaultName,
-    vaultPath,
+    vaultName: folderName,
+    vaultPath: fallbackLabel,
     dirHandle,
   };
 
-  await idbPut<PersistedSessionRecord>(STORE_SESSION, {
-    key: ACTIVE_VAULT_KEY,
-    storageMode: "filesystem",
-    vaultName,
-    vaultPath,
-    dirHandle,
-  });
+  const registeredId = await registerSavedVault(newVaultId, folderName, fallbackLabel, dirHandle);
+  runtime.vaultId = registeredId;
 
-  // Ensure site-managed config exists inside .modus/config.json
-  const config = await readManagedConfig();
-  const existingSnapshot = await scanDiskVault(dirHandle, "", new Set(config?.pinnedPaths ?? []));
+  const initialScan = await scanDiskVault(dirHandle, "", new Set());
+  const isEmptyFolder = initialScan.files.length === 0 && initialScan.folders.length === 0;
 
-  // Populate starter Markdown files only if the local folder has no .md notes yet
-  if (existingSnapshot.files.length === 0) {
+  if (isEmptyFolder) {
     for (const [relPath, content] of Object.entries(STARTER_NOTES)) {
       await writeTextFileToDisk(dirHandle, relPath, content);
     }
   }
 
-  if (config) {
-    await writeManagedConfig({
-      ...config,
-      vaultName,
-      vaultPath,
-      storageMode: "filesystem",
-    });
+  const initialConfig = createInitialConfig(folderName, fallbackLabel, "filesystem", registeredId);
+  if (!isEmptyFolder) {
+    initialConfig.pinnedPaths = [];
   }
+  await writeManagedConfig(initialConfig);
 
   return loadVaultSnapshot();
 }
@@ -656,55 +988,93 @@ export async function saveVaultFile(
 
   await writeTextFileToDisk(runtime.dirHandle, clean, content);
 
-  // Record in managed .modus/config.json recentFiles
-  const config = await readManagedConfig();
-  if (!config) return null;
-  const parsed = parseMarkdownToDocument(content);
-  const stats = extractDocumentStats(parsed.blocks);
-  const name = clean.split("/").pop() ?? clean;
-  const entry: VaultRecentEntry = {
-    path: clean,
-    title: getDisplayTitle(name, content),
-    updatedAt: now,
-    blockCount: stats.blockCount,
-    wordCount: stats.wordCount,
-  };
-  const nextRecent = [entry, ...config.recentFiles.filter((item) => item.path !== clean)].slice(
-    0,
-    25,
-  );
-  return writeManagedConfig({
-    ...config,
-    recentFiles: nextRecent,
+  return runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return null;
+    const parsed = parseMarkdownToDocument(content);
+    const stats = extractDocumentStats(parsed.blocks);
+    const name = clean.split("/").pop() ?? clean;
+    const entry: VaultRecentEntry = {
+      path: clean,
+      title: getDisplayTitle(name, content),
+      updatedAt: now,
+      blockCount: stats.blockCount,
+      wordCount: stats.wordCount,
+    };
+    const nextRecent = [entry, ...config.recentFiles.filter((item) => item.path !== clean)].slice(
+      0,
+      25,
+    );
+    return writeManagedConfig({
+      ...config,
+      recentFiles: nextRecent,
+    });
   });
 }
 
 export async function recordRecentNoteOpen(
   file: VaultFileRecord,
 ): Promise<ModusVaultConfig | null> {
-  const config = await readManagedConfig();
-  if (!config) return null;
-  const entry: VaultRecentEntry = {
-    path: file.path,
-    title: file.title,
-    updatedAt: new Date().toISOString(),
-    blockCount: file.blockCount,
-    wordCount: file.wordCount,
-  };
-  const nextRecent = [entry, ...config.recentFiles.filter((item) => item.path !== file.path)].slice(
-    0,
-    25,
-  );
-  return writeManagedConfig({
-    ...config,
-    recentFiles: nextRecent,
+  return runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return null;
+    const entry: VaultRecentEntry = {
+      path: file.path,
+      title: file.title,
+      updatedAt: new Date().toISOString(),
+      blockCount: file.blockCount,
+      wordCount: file.wordCount,
+    };
+    const nextRecent = [
+      entry,
+      ...config.recentFiles.filter((item) => item.path !== file.path),
+    ].slice(0, 25);
+    return writeManagedConfig({
+      ...config,
+      recentFiles: nextRecent,
+    });
   });
+}
+
+export async function doesVaultNoteExist(relPath: string): Promise<boolean> {
+  if (!runtime?.dirHandle) return false;
+  try {
+    const clean = normalizeVaultPath(relPath);
+    if (!clean) return false;
+    const parent = getParentFolder(clean);
+    const fileName = clean.split("/").pop() ?? clean;
+    const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
+    await dir.getFileHandle(fileName, { create: false });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function findAvailableNotePath(relPath: string): Promise<string> {
+  let clean = normalizeVaultPath(relPath);
+  if (!clean.toLowerCase().endsWith(".md")) {
+    clean = `${clean}.md`;
+  }
+  if (!(await doesVaultNoteExist(clean))) return clean;
+
+  const parent = getParentFolder(clean);
+  const fileName = clean.split("/").pop() ?? clean;
+  const stem = fileName.replace(/\.md$/i, "");
+  for (let i = 2; i <= 100; i++) {
+    const candidate = parent ? `${parent}/${stem} (${i}).md` : `${stem} (${i}).md`;
+    if (!(await doesVaultNoteExist(candidate))) {
+      return candidate;
+    }
+  }
+  return parent ? `${parent}/${stem}-${Date.now()}.md` : `${stem}-${Date.now()}.md`;
 }
 
 export async function createVaultNote(
   folderPath: string,
   title: string,
   initialBody?: string,
+  options?: { allowOverwrite?: boolean },
 ): Promise<string> {
   const safeBase =
     title
@@ -712,11 +1082,14 @@ export async function createVaultNote(
       .replace(/[<>:"/\\|?*]+/g, "-")
       .replace(/\.md$/i, "") || "Untitled Note";
   const folderClean = normalizeVaultPath(folderPath);
-  const fileName = `${safeBase}.md`;
-  const targetPath = folderClean ? `${folderClean}/${fileName}` : fileName;
+  const initialTarget = folderClean ? `${folderClean}/${safeBase}.md` : `${safeBase}.md`;
+  const targetPath = options?.allowOverwrite
+    ? initialTarget
+    : await findAvailableNotePath(initialTarget);
+  const resolvedTitle = (targetPath.split("/").pop() ?? safeBase).replace(/\.md$/i, "");
 
   const content =
-    initialBody ?? `# ${safeBase}\n\nStart writing in Markdown or type \`/\` for blocks.\n`;
+    initialBody ?? `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`;
 
   await saveVaultFile(targetPath, content);
   return targetPath;
@@ -740,14 +1113,20 @@ export async function deleteVaultNote(relPath: string): Promise<void> {
   const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
   await dir.removeEntry(fileName);
 
-  const config = await readManagedConfig();
-  if (config) {
+  const starterDeleted = collectStarterPathsUnder(clean, false);
+  await runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return;
     await writeManagedConfig({
       ...config,
+      seededDefaults: true,
+      deletedDefaultPaths: Array.from(
+        new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
+      ),
       pinnedPaths: config.pinnedPaths.filter((p) => p !== clean),
       recentFiles: config.recentFiles.filter((r) => r.path !== clean),
     });
-  }
+  });
 }
 
 export async function deleteVaultFolder(folderPath: string): Promise<void> {
@@ -761,17 +1140,27 @@ export async function deleteVaultFolder(folderPath: string): Promise<void> {
   await dir.removeEntry(folderName, { recursive: true });
 
   const prefix = `${clean}/`;
-  const config = await readManagedConfig();
-  if (config) {
+  const starterDeleted = collectStarterPathsUnder(clean, true);
+  await runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return;
     await writeManagedConfig({
       ...config,
+      seededDefaults: true,
+      deletedDefaultPaths: Array.from(
+        new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
+      ),
       pinnedPaths: config.pinnedPaths.filter((p) => p !== clean && !p.startsWith(prefix)),
       recentFiles: config.recentFiles.filter((r) => r.path !== clean && !r.path.startsWith(prefix)),
     });
-  }
+  });
 }
 
-export async function renameOrMoveVaultNote(oldPath: string, nextPath: string): Promise<string> {
+export async function renameOrMoveVaultNote(
+  oldPath: string,
+  nextPath: string,
+  options?: { allowOverwrite?: boolean },
+): Promise<string> {
   if (!runtime?.dirHandle) throw new Error("No active local disk vault connected.");
   const cleanOld = normalizeVaultPath(oldPath);
   let cleanNext = normalizeVaultPath(nextPath);
@@ -779,6 +1168,12 @@ export async function renameOrMoveVaultNote(oldPath: string, nextPath: string): 
     cleanNext = `${cleanNext}.md`;
   }
   if (cleanOld === cleanNext) return cleanNext;
+
+  if (!options?.allowOverwrite && (await doesVaultNoteExist(cleanNext))) {
+    throw new Error(
+      `A page named "${cleanNext.split("/").pop() ?? cleanNext}" already exists there. Choose a different name.`,
+    );
+  }
 
   const fileData = await readTextFileFromDisk(runtime.dirHandle, cleanOld);
   if (!fileData) throw new Error("Source note not found.");
@@ -789,10 +1184,16 @@ export async function renameOrMoveVaultNote(oldPath: string, nextPath: string): 
   const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
   await dir.removeEntry(oldName);
 
-  const config = await readManagedConfig();
-  if (config) {
+  const starterMoved = collectStarterPathsUnder(cleanOld, false);
+  await runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return;
     await writeManagedConfig({
       ...config,
+      seededDefaults: true,
+      deletedDefaultPaths: Array.from(
+        new Set([...(config.deletedDefaultPaths ?? []), ...starterMoved]),
+      ),
       pinnedPaths: config.pinnedPaths.map((p) => (p === cleanOld ? cleanNext : p)),
       recentFiles: config.recentFiles.map((r) =>
         r.path === cleanOld
@@ -804,22 +1205,24 @@ export async function renameOrMoveVaultNote(oldPath: string, nextPath: string): 
           : r,
       ),
     });
-  }
+  });
 
   return cleanNext;
 }
 
 export async function togglePinnedNote(relPath: string): Promise<ModusVaultConfig | null> {
   const clean = normalizeVaultPath(relPath);
-  const config = await readManagedConfig();
-  if (!config) return null;
-  const exists = config.pinnedPaths.includes(clean);
-  const nextPinned = exists
-    ? config.pinnedPaths.filter((p) => p !== clean)
-    : [...config.pinnedPaths, clean];
-  return writeManagedConfig({
-    ...config,
-    pinnedPaths: nextPinned,
+  return runSerializedConfigTask(async () => {
+    const config = await readManagedConfig();
+    if (!config) return null;
+    const exists = config.pinnedPaths.includes(clean);
+    const nextPinned = exists
+      ? config.pinnedPaths.filter((p) => p !== clean)
+      : [...config.pinnedPaths, clean];
+    return writeManagedConfig({
+      ...config,
+      pinnedPaths: nextPinned,
+    });
   });
 }
 

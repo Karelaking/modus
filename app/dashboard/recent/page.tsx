@@ -1,23 +1,18 @@
 import * as React from "react";
 import type { Metadata } from "next";
 
+import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 
 export const metadata: Metadata = {
-  title: "Recent & Files — Modus Notion-Style Block Editor",
+  title: "Library — Modus Notion-Style Block Editor",
   description:
-    "Manage recent Markdown files, organize folders, and rearrange blocks in the Notion-like editor.",
+    "Browse recent, favorite, and private Markdown pages and edit blocks in the Modus workspace.",
 };
 
 export default function DashboardRecentPage() {
   return (
-    <React.Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-          Loading recent files...
-        </div>
-      }
-    >
+    <React.Suspense fallback={<VaultWorkspaceSkeleton mode="library" />}>
       <VaultWorkspace routeMode="recent" />
     </React.Suspense>
   );

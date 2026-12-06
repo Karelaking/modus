@@ -155,8 +155,9 @@ function ModusSlashMenu({
                     <button
                       key={`${section.label}:${item.title}`}
                       type="button"
-                      data-slash-index={index}
                       aria-current={isSelected ? "true" : undefined}
+                      aria-pressed={isSelected}
+                      data-slash-index={index}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => onItemClick?.(item)}
                       className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
