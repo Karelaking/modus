@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
 import { ArrowRightIcon, LayerThreeIcon } from "@pikaicons/core-free";
 
@@ -1631,5 +1631,220 @@ export function HeroCtaWithPlanes() {
         </Button>
       </motion.div>
     </div>
+  );
+}
+
+/**
+ * Calm hand-drawn purple ink doodle highlights for CTA keywords ("sketches" loop & "calm" underline).
+ */
+export function CtaUnderlineWord({
+  variant = "underline",
+  children,
+}: {
+  variant?: "underline" | "loop";
+  children: React.ReactNode;
+}) {
+  const prefersReduced = useReducedMotion();
+
+  if (variant === "loop") {
+    return (
+      <motion.span
+        whileHover={prefersReduced ? undefined : "hovered"}
+        className="relative me-[0.08em] inline-block text-brand-purple"
+      >
+        <span className="relative z-10">{children}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 160 56"
+          preserveAspectRatio="none"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="pointer-events-none absolute -inset-x-[0.14em] -inset-y-[0.06em] h-[calc(100%+0.12em)] w-[calc(100%+0.28em)] overflow-visible"
+        >
+          <motion.path
+            d="M16 14 C62 4, 132 6, 150 22 C160 35, 138 50, 82 52 C28 53, 4 42, 8 27 C12 16, 36 11, 64 11"
+            className="stroke-brand-purple/90"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            initial={{ pathLength: prefersReduced ? 1 : 0.25 }}
+            whileInView={{ pathLength: 1 }}
+            viewport={{ once: true, amount: 0.7 }}
+            transition={{ duration: 0.75, ease: EASE_OUT }}
+            variants={{
+              hovered: { pathLength: [0.25, 1], transition: { duration: 0.7, ease: EASE_OUT } },
+            }}
+          />
+        </svg>
+      </motion.span>
+    );
+  }
+
+  return (
+    <motion.span
+      whileHover={prefersReduced ? undefined : "hovered"}
+      className="relative inline-block text-brand-purple"
+    >
+      <span className="relative z-10">{children}</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 120 14"
+        preserveAspectRatio="none"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute -bottom-[0.06em] left-0 h-[0.2em] w-full overflow-visible"
+      >
+        <motion.path
+          d="M2 7 C36 2.5, 84 3, 118 6.5"
+          className="stroke-brand-purple"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          initial={{ pathLength: prefersReduced ? 1 : 0.2 }}
+          whileInView={{ pathLength: 1 }}
+          viewport={{ once: true, amount: 0.7 }}
+          transition={{ duration: 0.65, ease: EASE_OUT }}
+          variants={{
+            hovered: { pathLength: [0.2, 1], transition: { duration: 0.6, ease: EASE_OUT } },
+          }}
+        />
+        <motion.path
+          d="M14 12 C44 9.5, 78 9.5, 108 11.5"
+          className="stroke-brand-purple/65"
+          strokeWidth="1.55"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          initial={{ pathLength: prefersReduced ? 1 : 0.2 }}
+          whileInView={{ pathLength: 1 }}
+          viewport={{ once: true, amount: 0.7 }}
+          transition={{ duration: 0.7, delay: 0.08, ease: EASE_OUT }}
+          variants={{
+            hovered: { pathLength: [0.2, 1], transition: { duration: 0.65, ease: EASE_OUT } },
+          }}
+        />
+      </svg>
+    </motion.span>
+  );
+}
+
+/**
+ * Closing CTA pill button whose circular white arrow badge rolls and rotates from right to left
+ * on mouse hover / keyboard focus, then smoothly rotates back when unhovered or blurred.
+ */
+export function ClosingCtaButton() {
+  const prefersReduced = useReducedMotion();
+  const anchorRef = React.useRef<HTMLAnchorElement | null>(null);
+  const labelRef = React.useRef<HTMLSpanElement | null>(null);
+  const circleRef = React.useRef<HTMLSpanElement | null>(null);
+  const [engaged, setEngaged] = React.useState(false);
+  const [hasInteracted, setHasInteracted] = React.useState(false);
+  const [layoutMetrics, setLayoutMetrics] = React.useState({
+    text: 30,
+    circle: -194,
+    isRtl: false,
+  });
+
+  const measureShifts = React.useCallback(() => {
+    const anchor = anchorRef.current;
+    const label = labelRef.current;
+    const circle = circleRef.current;
+    if (!anchor || !label || !circle) return;
+
+    const style = window.getComputedStyle(anchor);
+    const isRtl = style.direction === "rtl";
+    const padEnd = parseFloat(style.paddingInlineEnd) || parseFloat(style.paddingRight) || 6;
+
+    if (isRtl) {
+      const gap = label.offsetLeft - (circle.offsetLeft + circle.offsetWidth);
+      const targetCircleX = anchor.clientWidth - padEnd - circle.offsetWidth;
+      setLayoutMetrics({
+        circle: targetCircleX - circle.offsetLeft,
+        text: targetCircleX - gap - label.offsetWidth - label.offsetLeft,
+        isRtl: true,
+      });
+    } else {
+      const gap = circle.offsetLeft - (label.offsetLeft + label.offsetWidth);
+      const targetCircleX = padEnd;
+      setLayoutMetrics({
+        circle: targetCircleX - circle.offsetLeft,
+        text: targetCircleX + circle.offsetWidth + gap - label.offsetLeft,
+        isRtl: false,
+      });
+    }
+  }, []);
+
+  React.useLayoutEffect(() => {
+    measureShifts();
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureShifts) : null;
+    observer?.observe(anchor);
+    void document.fonts?.ready.then(measureShifts);
+
+    return () => observer?.disconnect();
+  }, [measureShifts]);
+
+  const setActive = (next: boolean) => {
+    if (prefersReduced) return;
+    if (next) measureShifts();
+    setHasInteracted(true);
+    setEngaged(next);
+  };
+
+  const active = engaged && !prefersReduced;
+
+  return (
+    <Button
+      size="lg"
+      nativeButton={false}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setActive(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setActive(false);
+      }}
+      onFocus={() => setActive(true)}
+      onBlur={() => setActive(false)}
+      onClick={() => setEngaged(false)}
+      render={<a ref={anchorRef} href="#how-it-works" aria-label="Try the interactive flow" />}
+      className="relative h-auto min-h-12 max-w-full gap-3 overflow-hidden rounded-full bg-brand-purple py-1.5 ps-6 pe-1.5 text-sm font-medium whitespace-normal text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] transition-colors hover:bg-brand-purple/92 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base sm:whitespace-nowrap"
+    >
+      <motion.span
+        ref={labelRef}
+        animate={
+          prefersReduced
+            ? { x: 0, opacity: 1 }
+            : {
+                x: active ? layoutMetrics.text : 0,
+                opacity: hasInteracted ? (active ? [1, 0.2, 1] : [1, 0.2, 1]) : 1,
+              }
+        }
+        transition={{
+          x: { duration: 0.92, ease: EASE_OUT },
+          opacity: { duration: 0.92, times: [0, 0.45, 1], ease: "easeInOut" },
+        }}
+        className="inline-block"
+      >
+        Try the interactive flow
+      </motion.span>
+      <motion.span
+        ref={circleRef}
+        aria-hidden="true"
+        animate={
+          prefersReduced
+            ? { x: 0, rotate: 0 }
+            : {
+                x: active ? layoutMetrics.circle : 0,
+                rotate: active ? (layoutMetrics.isRtl ? 360 : -360) : 0,
+              }
+        }
+        transition={{ duration: 0.92, ease: EASE_OUT }}
+        className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-brand-purple shadow-xs forced-colors:border forced-colors:border-[ButtonText] dark:text-brand-purple-foreground"
+      >
+        <PikaIcon icon={ArrowRightIcon} className="size-4" />
+      </motion.span>
+    </Button>
   );
 }

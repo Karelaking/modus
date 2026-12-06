@@ -1,6 +1,5 @@
 import { PikaIcon } from "@pikaicons/react";
 import {
-  ArrowRightIcon,
   BulbOnIcon,
   CalendarCheckIcon,
   CheckTickCircleIcon,
@@ -15,6 +14,8 @@ import {
 import { FloatingNavbar } from "@/components/floating-navbar";
 import { SiteFooter } from "@/components/site-footer";
 import {
+  ClosingCtaButton,
+  CtaUnderlineWord,
   HeroCtaWithPlanes,
   HeroWordDoodle,
   HeroWorkspaceIllustration,
@@ -26,7 +27,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkflowShowcase } from "@/components/workflow-showcase";
@@ -379,22 +379,20 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="site-section bg-surface text-center">
-          <div className="site-container">
-            <div className="mx-auto flex max-w-2xl flex-col items-center gap-5">
-              <span className="type-eyebrow text-brand-purple">Ready when you are</span>
-              <h2 className="type-heading text-foreground">
-                Your notes, blocks, and sketches—finally in one calm space.
+        <section className="relative overflow-hidden bg-surface py-24 text-center sm:py-32 lg:py-36">
+          <div
+            aria-hidden="true"
+            className="notion-grid-corner pointer-events-none absolute inset-0 opacity-45 [mask-image:radial-gradient(ellipse_74%_68%_at_50%_50%,black_20%,transparent_80%)]"
+          />
+          <div className="site-container relative z-10">
+            <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 sm:gap-10">
+              <h2 className="type-heading text-balance text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.12]">
+                Your notes, blocks, and <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>
+                , finally in one <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord>{" "}
+                space.
               </h2>
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button
-                  size="lg"
-                  nativeButton={false}
-                  render={<a href="#how-it-works" aria-label="Try the interactive flow" />}
-                >
-                  <span>Try the interactive flow</span>
-                  <PikaIcon icon={ArrowRightIcon} data-icon="inline-end" aria-hidden="true" />
-                </Button>
+                <ClosingCtaButton />
               </div>
             </div>
           </div>
