@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
 import {
@@ -265,6 +266,15 @@ export function FloatingNavbar() {
                   FAQ
                 </NavigationMenuLink>
               </NavigationMenuItem>
+
+              <NavigationMenuItem>
+                <NavigationMenuLink
+                  render={<Link href="/dashboard" />}
+                  className="h-9 rounded-full bg-brand-purple-soft px-3.5 py-2 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
+                >
+                  Dashboard
+                </NavigationMenuLink>
+              </NavigationMenuItem>
             </NavigationMenuList>
           </NavigationMenu>
         </div>
@@ -319,6 +329,18 @@ export function FloatingNavbar() {
                   >
                     FAQ
                   </a>
+                  <Link
+                    href="/dashboard"
+                    className="rounded-xl bg-brand-purple-soft px-3 py-2.5 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
+                  >
+                    Dashboard
+                  </Link>
+                  <Link
+                    href="/dashboard/recent"
+                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                  >
+                    Recent &amp; Files
+                  </Link>
                 </nav>
               </PopoverContent>
             </Popover>

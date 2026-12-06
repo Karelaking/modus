@@ -1,0 +1,355 @@
+"use client";
+
+import * as React from "react";
+import { PikaIcon } from "@pikaicons/react";
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  CheckTickCircleIcon,
+  FolderIcon,
+  LockCloseIcon,
+  RefreshIcon,
+  Settings01Icon,
+} from "@pikaicons/core-free";
+
+import { CtaUnderlineWord, VaultOnboardingIllustration } from "@/components/notion-visuals";
+import { FooterHeroEchoDoodle } from "@/components/site-footer";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  CONFIG_DISPLAY_PATH,
+  connectDiskVault,
+  grantSavedVaultPermission,
+  isFileSystemAccessSupported,
+  type VaultConnectionState,
+} from "@/lib/modus-vault";
+
+interface VaultOnboardingProps {
+  state: VaultConnectionState;
+  onConnected: (next: VaultConnectionState) => void;
+}
+
+const EMPTY_SUBSCRIBE = () => () => {};
+
+/**
+ * Obsidian-like Vault onboarding view: connects a real local drive folder via the File System
+ * Access API and initializes the site-managed `.modus/config.json` file on disk.
+ */
+export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
+  const [vaultPathLabel, setVaultPathLabel] = React.useState("~/Documents/Modus-Vault");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const supportsDiskApi = React.useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    () => isFileSystemAccessSupported(),
+    () => false,
+  );
+
+  const handleOpenDiskVault = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await connectDiskVault(vaultPathLabel);
+      onConnected(next);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError(null);
+      } else {
+        setError(err instanceof Error ? err.message : "Could not connect local vault folder.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRegrantPermission = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await grantSavedVaultPermission();
+      onConnected(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Permission prompt was dismissed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (state.status === "needs-permission") {
+    return (
+      <div className="relative flex h-dvh w-full flex-col justify-between overflow-hidden overscroll-none bg-background pt-2 pb-0 text-foreground lg:pt-3">
+        <div aria-hidden="true" className="hero-white-gradient pointer-events-none fixed inset-0" />
+        <div
+          aria-hidden="true"
+          className="notion-grid-corner pointer-events-none fixed inset-0 opacity-65"
+        />
+        <div className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-4 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
+          <div className="flex flex-col items-center justify-center gap-3 text-center lg:col-span-7 lg:items-start lg:gap-4 lg:text-left">
+            <h1 className="font-heading text-3xl leading-[1.08] font-bold tracking-[-0.03em] text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
+              <CtaUnderlineWord variant="underline">Reconnect</CtaUnderlineWord> your vault.
+            </h1>
+            <p className="type-body hidden max-w-lg text-muted-foreground lg:block">
+              Browser security requires a quick confirmation to resume reading and writing{" "}
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
+                .md
+              </code>{" "}
+              files and syncing{" "}
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
+                {CONFIG_DISPLAY_PATH}
+              </code>{" "}
+              inside <strong className="font-medium text-foreground">{state.vaultName}</strong> (
+              {state.vaultPath}).
+            </p>
+            <ul className="hidden max-w-lg flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground lg:flex">
+              <li className="flex items-start gap-3">
+                <PikaIcon
+                  icon={CheckTickCircleIcon}
+                  className="mt-1 size-4 shrink-0 text-brand-purple"
+                  aria-hidden="true"
+                />
+                <span>Your existing Markdown notes, folders, and edits remain intact on disk.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <PikaIcon
+                  icon={LockCloseIcon}
+                  className="mt-1 size-4 shrink-0 text-brand-purple"
+                  aria-hidden="true"
+                />
+                <span>
+                  Site-managed{" "}
+                  <code className="font-mono text-xs text-foreground">{CONFIG_DISPLAY_PATH}</code>{" "}
+                  restores theme and editor overrides automatically.
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <Card className="flex h-full flex-col justify-between overflow-hidden rounded-xl border border-border bg-card shadow-none ring-0 lg:col-span-5">
+            <CardHeader className="gap-1.5 border-b border-border bg-surface/65 p-5 sm:p-6">
+              <CardTitle className="font-heading text-lg tracking-[-0.02em]">
+                {state.vaultName}
+              </CardTitle>
+              <CardDescription className="hidden font-mono text-xs lg:block">
+                {state.vaultPath}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+              <p className="type-body-sm hidden text-muted-foreground lg:block">
+                Grant read &amp; write permission once to continue editing Notion-style blocks
+                directly inside your local vault folder.
+              </p>
+              <div className="flex flex-col gap-2.5">
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
+                  >
+                    <PikaIcon
+                      icon={AlertCircleIcon}
+                      className="mt-0.5 size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{error}</span>
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={busy}
+                  onClick={handleRegrantPermission}
+                  className="min-h-11 w-full rounded-full bg-brand-purple px-6 text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] hover:bg-brand-purple/92"
+                >
+                  <PikaIcon icon={RefreshIcon} className="size-4" aria-hidden="true" />
+                  <span>{busy ? "Authorizing..." : "Grant Folder Access"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={busy}
+                  onClick={handleOpenDiskVault}
+                  className="min-h-11 w-full rounded-full px-5"
+                >
+                  <span>Choose another folder</span>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
+          <FooterHeroEchoDoodle />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex h-dvh w-full flex-col justify-between overflow-hidden overscroll-none bg-background pt-2 pb-0 text-foreground lg:pt-3">
+      <div aria-hidden="true" className="hero-white-gradient pointer-events-none fixed inset-0" />
+      <div
+        aria-hidden="true"
+        className="notion-grid-corner pointer-events-none fixed inset-0 opacity-65"
+      />
+      <div aria-hidden="true" className="faq-ellipse-glow pointer-events-none fixed inset-0" />
+
+      <div className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-3.5 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
+        {/* Left Side: Bold Heading on all devices; subtext & bullet points on desktop */}
+        <div className="flex flex-col items-center justify-between gap-3 py-0.5 text-center lg:col-span-7 lg:items-start lg:gap-5 lg:py-1 lg:text-left">
+          <div className="flex flex-col gap-2 lg:gap-3">
+            <h1 className="font-heading text-[1.85rem] leading-[1.08] font-bold tracking-[-0.03em] text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
+              Open your <CtaUnderlineWord variant="underline">local</CtaUnderlineWord> Modus{" "}
+              <CtaUnderlineWord variant="loop">vault</CtaUnderlineWord>.
+            </h1>
+            <p className="type-body hidden max-w-lg text-muted-foreground lg:block">
+              Just like Obsidian, every{" "}
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
+                .md
+              </code>{" "}
+              note stays directly on your local drive—fast, portable, and completely yours.
+            </p>
+          </div>
+
+          <ul className="hidden max-w-lg flex-col gap-3 text-sm leading-relaxed text-muted-foreground lg:flex">
+            <li className="flex items-start gap-3">
+              <PikaIcon
+                icon={CheckTickCircleIcon}
+                className="mt-1 size-4 shrink-0 text-brand-purple"
+                aria-hidden="true"
+              />
+              <span>
+                Opens right alongside Obsidian, VS Code, or any plain Markdown tool with zero vendor
+                lock-in.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <PikaIcon
+                icon={LockCloseIcon}
+                className="mt-1 size-4 shrink-0 text-brand-purple"
+                aria-hidden="true"
+              />
+              <span>
+                Site-managed{" "}
+                <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs text-foreground">
+                  {CONFIG_DISPLAY_PATH}
+                </code>{" "}
+                automatically stores default settings, overrides, and vault path metadata without
+                manual edits.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <PikaIcon
+                icon={Settings01Icon}
+                className="mt-1 size-4 shrink-0 text-brand-purple"
+                aria-hidden="true"
+              />
+              <span>
+                Every Markdown section parses into Notion-style blocks you can drag, reorder,
+                convert via <code className="font-mono text-xs text-foreground">/</code> commands,
+                and link with{" "}
+                <code className="font-mono text-xs text-foreground">[[WikiLinks]]</code>.
+              </span>
+            </li>
+          </ul>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex w-full max-w-lg items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              <PikaIcon
+                icon={AlertCircleIcon}
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{error}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Right Side: Compact Card Matching Left Text Column Height */}
+        <Card className="flex h-full flex-col justify-between overflow-hidden rounded-xl border border-border bg-card shadow-none ring-0 lg:col-span-5">
+          <CardHeader className="gap-1 border-b border-border bg-surface/65 px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex items-center justify-between">
+              <CardTitle className="font-heading text-base tracking-[-0.02em] sm:text-lg">
+                Select Local Vault Folder
+              </CardTitle>
+              <PikaIcon icon={FolderIcon} className="size-4 text-brand-purple" aria-hidden="true" />
+            </div>
+            <CardDescription className="hidden text-xs leading-relaxed text-muted-foreground lg:block">
+              Store standard <code className="rounded bg-card px-1 font-mono">.md</code> notes and{" "}
+              <code className="rounded bg-card px-1 font-mono">{CONFIG_DISPLAY_PATH}</code> on disk.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 p-3.5 sm:gap-3.5 sm:p-6">
+            <div className="[&_svg]:h-20 sm:[&_svg]:h-28">
+              <VaultOnboardingIllustration />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="disk-path-label" className="text-xs text-muted-foreground">
+                Vault path label (saved in {CONFIG_DISPLAY_PATH})
+              </Label>
+              <Input
+                id="disk-path-label"
+                value={vaultPathLabel}
+                onChange={(e) => setVaultPathLabel(e.target.value)}
+                placeholder="~/Documents/Modus-Vault"
+                className="h-9 bg-surface/60 font-mono text-xs"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                size="lg"
+                disabled={busy || !supportsDiskApi}
+                onClick={handleOpenDiskVault}
+                className="group/vault-cta relative flex h-12 w-full cursor-pointer items-center justify-between gap-3 overflow-hidden rounded-full border border-brand-purple/20 bg-brand-purple p-1.5 ps-4 text-sm font-medium text-brand-purple-foreground shadow-[0_14px_34px_-12px_color-mix(in_oklab,var(--brand-purple)_70%,transparent),inset_0_1px_0_color-mix(in_oklab,white_28%,transparent)] transition-all duration-200 hover:bg-brand-purple/94 hover:shadow-[0_18px_40px_-12px_color-mix(in_oklab,var(--brand-purple)_82%,transparent),inset_0_1px_0_color-mix(in_oklab,white_35%,transparent)] active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 transition-all duration-700 group-hover/vault-cta:left-[120%] group-hover/vault-cta:opacity-100 motion-reduce:hidden"
+                />
+                <span className="relative z-10 flex items-center gap-2.5">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-white/16 dark:bg-black/15">
+                    <PikaIcon icon={FolderIcon} className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="font-heading text-sm font-semibold tracking-[-0.01em]">
+                    {supportsDiskApi
+                      ? busy
+                        ? "Connecting folder..."
+                        : "Choose Local Vault Folder"
+                      : "Folder Picker Unavailable"}
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-brand-purple shadow-xs transition-transform duration-300 ease-out group-hover/vault-cta:scale-105 group-hover/vault-cta:-rotate-45 dark:bg-background dark:text-brand-purple motion-reduce:transition-none motion-reduce:group-hover/vault-cta:transform-none"
+                >
+                  <PikaIcon icon={ArrowRightIcon} className="size-4" />
+                </span>
+              </Button>
+              {!supportsDiskApi && (
+                <p className="text-xs leading-relaxed text-destructive">
+                  Your current browser environment does not expose the File System Access directory
+                  picker (<code>showDirectoryPicker</code>). Open Modus in a Chromium desktop
+                  browser (Chrome or Edge) over localhost or HTTPS to connect your local drive
+                  folder.
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Bottom full-width Notion workspace horizon illustration anchored without scroll */}
+      <div className="site-container relative z-10 w-full shrink-0 max-sm:px-0 [&>div]:mt-0 [&_svg]:h-12 sm:[&_svg]:h-[88px] md:[&_svg]:h-[96px]">
+        <FooterHeroEchoDoodle />
+      </div>
+    </div>
+  );
+}

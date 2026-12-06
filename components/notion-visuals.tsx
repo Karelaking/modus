@@ -1848,3 +1848,223 @@ export function ClosingCtaButton() {
     </Button>
   );
 }
+
+/**
+ * Monochrome + brand-purple editorial SVG illustration for Vault Onboarding:
+ * depicts a local folder holding crisp .md sheets, a floating draggable Notion block
+ * card with drag-grip dots, and a site-managed .modus/config.json sync loop.
+ */
+export function VaultOnboardingIllustration() {
+  const prefersReduced = useReducedMotion();
+
+  return (
+    <motion.div
+      aria-hidden="true"
+      initial={false}
+      whileHover="hovered"
+      className="relative w-full overflow-hidden rounded-lg border border-border bg-surface/65 px-2.5 pt-2.5 pb-2 select-none"
+    >
+      <motion.svg
+        viewBox="0 0 380 168"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="mx-auto block h-24 w-full max-w-[17rem] sm:h-28"
+      >
+        {/* Subtle studio dotted desk horizon */}
+        <line
+          x1="20"
+          y1="146"
+          x2="360"
+          y2="146"
+          className="stroke-border"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+
+        {/* Animated dashed sync curve from folder to floating Notion block card */}
+        <motion.path
+          d="M174 88 C208 48, 226 68, 244 82"
+          className="stroke-brand-purple/65"
+          strokeWidth="1.6"
+          strokeDasharray="4 4"
+          strokeLinecap="round"
+          animate={prefersReduced ? undefined : { strokeDashoffset: [0, -16] }}
+          transition={{ duration: 2.6, repeat: Infinity, ease: "linear" }}
+        />
+
+        {/* Animated dashed link curve from folder to lower Notion block card */}
+        <motion.path
+          d="M180 116 C214 118, 224 114, 246 112"
+          className="stroke-foreground/45"
+          strokeWidth="1.45"
+          strokeDasharray="3.5 3.5"
+          strokeLinecap="round"
+          animate={prefersReduced ? undefined : { strokeDashoffset: [0, -14] }}
+          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+        />
+
+        {/* 1. Left Cluster: Local Folder + Fanned Markdown Sheets */}
+        <g>
+          {/* Folder back tab */}
+          <path
+            d="M42 62 C42 56, 46 52, 52 52 H88 L98 62 H166 C172 62, 176 66, 176 72 V136 C176 142, 172 146, 166 146 H52 C46 146, 42 142, 42 136 Z"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+
+          {/* Back .md note sheet peeking upward */}
+          <motion.g
+            animate={prefersReduced ? undefined : { y: [0, -2.5, 0] }}
+            transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
+          >
+            <rect
+              x="58"
+              y="32"
+              width="72"
+              height="68"
+              rx="6"
+              transform="rotate(-4 58 32)"
+              className="fill-surface stroke-foreground/75"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M68 48 L112 45 M69 58 L104 55"
+              className="stroke-muted-foreground/65"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </motion.g>
+
+          {/* Front purple-tinted .md sheet peeking up with `#` + checklist */}
+          <motion.g
+            animate={prefersReduced ? undefined : { y: [0, -3.5, 0] }}
+            transition={{ duration: 4.2, delay: 0.4, repeat: Infinity, ease: "easeInOut" }}
+            variants={{
+              hovered: { y: -5, transition: { duration: 0.3, ease: EASE_OUT } },
+            }}
+          >
+            <rect
+              x="86"
+              y="24"
+              width="78"
+              height="74"
+              rx="7"
+              transform="rotate(3 86 24)"
+              className="fill-card stroke-foreground/85"
+              strokeWidth="1.55"
+            />
+            {/* Tiny .md pill tag */}
+            <rect
+              x="96"
+              y="34"
+              width="24"
+              height="11"
+              rx="3.5"
+              className="fill-brand-purple-soft stroke-brand-purple/45"
+              strokeWidth="1"
+            />
+            <rect x="101" y="38.2" width="14" height="2.6" rx="1.3" className="fill-brand-purple" />
+            <path
+              d="M96 54 H150 M96 63 H138"
+              className="stroke-foreground/70"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <rect x="96" y="71" width="8" height="8" rx="2" className="fill-brand-purple" />
+            <path
+              d="M110 75 H146"
+              className="stroke-muted-foreground/70"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </motion.g>
+
+          {/* Folder front pocket */}
+          <path
+            d="M36 80 C36 74, 40 70, 46 70 H172 C178 70, 182 74, 182 80 L176 138 C175 143, 171 146, 166 146 H52 C47 146, 43 143, 42 138 Z"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Subtle purple spine stripe on folder front */}
+          <rect
+            x="52"
+            y="84"
+            width="40"
+            height="7"
+            rx="3.5"
+            className="fill-brand-purple-soft stroke-brand-purple/50"
+            strokeWidth="1"
+          />
+          <path
+            d="M52 103 H138 M52 113 H116"
+            className="stroke-muted-foreground/45"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <text x="52" y="133" className="fill-muted-foreground font-mono text-[9.5px]">
+            Modus-Vault/
+          </text>
+        </g>
+
+        {/* 2. Floating Markdown Block Card (centered vertically on the right) */}
+        <motion.g
+          animate={prefersReduced ? undefined : { y: [0, 3, 0] }}
+          transition={{ duration: 4.8, delay: 0.6, repeat: Infinity, ease: "easeInOut" }}
+          variants={{
+            hovered: { x: 3, transition: { duration: 0.3, ease: EASE_OUT } },
+          }}
+        >
+          <rect
+            x="236"
+            y="54"
+            width="124"
+            height="68"
+            rx="10"
+            className="fill-card stroke-foreground/85"
+            strokeWidth="1.5"
+          />
+          {/* Six Notion drag-grip dots on left */}
+          <circle cx="249" cy="75" r="1.4" className="fill-brand-purple" />
+          <circle cx="254" cy="75" r="1.4" className="fill-brand-purple" />
+          <circle cx="249" cy="81" r="1.4" className="fill-brand-purple" />
+          <circle cx="254" cy="81" r="1.4" className="fill-brand-purple" />
+          <circle cx="249" cy="87" r="1.4" className="fill-brand-purple" />
+          <circle cx="254" cy="87" r="1.4" className="fill-brand-purple" />
+
+          {/* Checkbox + heading bar lines */}
+          <rect x="264" y="72" width="12" height="12" rx="3.2" className="fill-brand-purple" />
+          <path
+            d="M266.8 78 L269 80.2 L273.2 75.5"
+            className="stroke-brand-purple-foreground"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M282 78 H344 M264 96 H334 M264 106 H314"
+            className="stroke-foreground/75"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </motion.g>
+
+        {/* Minimalist hand-drawn doodle sparkles */}
+        <path
+          d="M204 28 V36 M200 32 H208"
+          className="stroke-brand-purple"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <circle cx="218" cy="70" r="2.2" className="fill-brand-purple/70" />
+        <path
+          d="M26 42 V48 M23 45 H29"
+          className="stroke-foreground/55"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+      </motion.svg>
+    </motion.div>
+  );
+}

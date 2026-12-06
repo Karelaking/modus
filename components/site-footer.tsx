@@ -154,7 +154,7 @@ function FooterWordDoodle({
  * bottom horizon (y=95.2), echoing the hero's paper glider smoke loop, open notebook,
  * steaming coffee mug, stacked books, and swaying potted plants.
  */
-function FooterHeroEchoDoodle() {
+export function FooterHeroEchoDoodle() {
   const prefersReduced = useReducedMotion();
 
   return (
