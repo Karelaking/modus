@@ -22,13 +22,14 @@ export function HeroWorkspaceIllustration() {
       aria-hidden="true"
       initial={false}
       whileHover="hovered"
-      className="relative w-full select-none"
+      className="relative w-full overflow-hidden select-none"
     >
       <motion.svg
         viewBox="-90 0 1460 248"
+        preserveAspectRatio="xMidYMax slice"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="block h-auto w-full overflow-visible"
+        className="block h-[96px] w-full sm:h-[128px] md:h-auto"
       >
         {/* ================================================================
             1. Brain-Connected Smoke-Trail Loop Idea Lines + Floating Cards
@@ -167,6 +168,19 @@ export function HeroWorkspaceIllustration() {
 
           {/* Solidly anchored torso & shoulders locked to y=247.2 so arms never detach */}
           <g>
+            {/* Outer chalk silhouette outlines for both upper arms cleanly behind torso */}
+            <path
+              d="M589 128 C573 166, 569 203, 575 217"
+              className="stroke-foreground/90"
+              strokeWidth="18.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M691 128 C707 166, 711 203, 705 217"
+              className="stroke-foreground/90"
+              strokeWidth="18.5"
+              strokeLinecap="round"
+            />
             {/* Structured shoulders & sweater torso anchored flush to y=247.2 */}
             <path
               d="M575 247.2 C575 154, 588 106, 619 101 L661 101 C692 106, 705 154, 705 247.2 Z"
@@ -176,14 +190,14 @@ export function HeroWorkspaceIllustration() {
             />
             {/* Inner shoulder-arm seam lines for clear posture definition */}
             <path
-              d="M602 134 C600 162, 600 192, 602 216"
-              className="stroke-[var(--paper-figure)]/35 dark:stroke-foreground/35"
+              d="M600 138 C598 164, 598 192, 600 214"
+              className="stroke-[var(--paper-figure)]/30 dark:stroke-foreground/30"
               strokeWidth="1.5"
               strokeLinecap="round"
             />
             <path
-              d="M678 134 C680 162, 680 192, 678 216"
-              className="stroke-[var(--paper-figure)]/35 dark:stroke-foreground/35"
+              d="M680 138 C682 164, 682 192, 680 214"
+              className="stroke-[var(--paper-figure)]/30 dark:stroke-foreground/30"
               strokeWidth="1.5"
               strokeLinecap="round"
             />
@@ -556,8 +570,9 @@ export function HeroWorkspaceIllustration() {
 
           {/* His RIGHT arm & sculpted open hand (viewer's left) firmly holding the open book */}
           <g>
+            {/* Outer forearm border only over open notebook so shoulder stays seamless */}
             <path
-              d="M589 128 C573 166, 569 203, 575 217 C579 226, 591 229, 603 229"
+              d="M571 200 C571 210, 574 218, 578 222 C583 227, 593 229, 603 229"
               className="stroke-foreground/90"
               strokeWidth="18.5"
               strokeLinecap="round"
@@ -606,12 +621,6 @@ export function HeroWorkspaceIllustration() {
 
           {/* His LEFT arm (viewer's right): stationary shoulder-to-elbow + SVG-centered writing hand & pen */}
           <g>
-            <path
-              d="M691 128 C707 166, 711 203, 705 217"
-              className="stroke-foreground/90"
-              strokeWidth="18.5"
-              strokeLinecap="round"
-            />
             <path
               d="M691 128 C707 166, 711 203, 705 217"
               className="stroke-[var(--ink-figure)] dark:stroke-[oklch(0.28_0.006_280)]"

@@ -408,6 +408,7 @@
   }
   html {
     @apply font-sans;
+    overflow-x: clip;
     accent-color: var(--brand-purple);
     scroll-behavior: smooth;
     scrollbar-width: none;
@@ -424,6 +425,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    overflow-x: clip;
     line-height: 1.5;
     text-align: start;
     overflow-wrap: break-word;

@@ -13,6 +13,7 @@ import {
 } from "@pikaicons/core-free";
 
 import { FloatingNavbar } from "@/components/floating-navbar";
+import { SiteFooter } from "@/components/site-footer";
 import {
   HeroCtaWithPlanes,
   HeroWordDoodle,
@@ -136,7 +137,7 @@ const FAQ_ITEMS = [
 
 export default function Home() {
   return (
-    <div className="flex min-h-screen w-full flex-col bg-background text-foreground">
+    <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-background text-foreground">
       <a
         href="#top"
         className="sr-only fixed top-3 left-3 z-50 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:outline-none focus:ring-3 focus:ring-ring"
@@ -181,7 +182,7 @@ export default function Home() {
             <HeroCtaWithPlanes />
           </div>
 
-          <div className="site-container relative">
+          <div className="site-container relative max-sm:px-0">
             <HeroWorkspaceIllustration />
           </div>
         </section>
@@ -400,26 +401,7 @@ export default function Home() {
         </section>
       </main>
 
-      {/* Unbounded Full-Width Footer */}
-      <footer className="w-full py-6 text-xs text-muted-foreground">
-        <div className="site-container flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <PikaIcon icon={File02Icon} aria-hidden="true" />
-            <span>Modus — Open Markdown &amp; Canvas Workspace</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <a href="#how-it-works" className="hover:text-foreground">
-              Workflow
-            </a>
-            <a href="#capabilities" className="hover:text-foreground">
-              Markdown Spec
-            </a>
-            <a href="#faq" className="hover:text-foreground">
-              FAQ
-            </a>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
