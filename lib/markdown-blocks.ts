@@ -1,3 +1,5 @@
+import { isSafeVaultPath, sanitizeVaultUrl } from "@/lib/utils";
+
 export type BlockType =
   | "paragraph"
   | "heading1"
@@ -196,7 +198,7 @@ function isTableSeparator(line: string): boolean {
 }
 
 export function parseMarkdownToDocument(raw: string): ParsedMarkdownDocument {
-  const normalized = raw.replace(/\r\n/g, "\n");
+  const normalized = raw.replace(/\0/g, "").replace(/\r\n?/g, "\n");
   const lines = normalized.split("\n");
   let index = 0;
   let frontmatter: string | null = null;
@@ -517,18 +519,43 @@ export function serializeDocumentToMarkdown(doc: ParsedMarkdownDocument): string
   return `${bodyString}\n`;
 }
 
+function countWordsFast(text: string): number {
+  let count = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    const isSpace = ch === 32 || ch === 9 || ch === 10 || ch === 13;
+    if (isSpace) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      count++;
+    }
+  }
+  return count;
+}
+
 export function extractDocumentStats(blocks: DocBlock[]): DocumentStats {
   let wordCount = 0;
   const headings: Array<{ id: string; level: 1 | 2 | 3; text: string }> = [];
   const wikiLinkSet = new Set<string>();
 
   for (const block of blocks) {
-    const rawText = [block.content, block.body ?? "", ...(block.rows ? block.rows.flat() : [])]
-      .join(" ")
-      .trim();
+    const isEmbeddedCanvasJson =
+      block.type === "code" &&
+      typeof block.language === "string" &&
+      block.language.toLowerCase().startsWith("excalidraw");
 
-    if (rawText.length > 0) {
-      wordCount += rawText.split(/\s+/).filter(Boolean).length;
+    if (!isEmbeddedCanvasJson) {
+      if (block.content) wordCount += countWordsFast(block.content);
+      if (block.body) wordCount += countWordsFast(block.body);
+      if (block.rows) {
+        for (const row of block.rows) {
+          for (const cell of row) {
+            if (cell) wordCount += countWordsFast(cell);
+          }
+        }
+      }
     }
 
     if (block.type === "heading1" || block.type === "heading2" || block.type === "heading3") {
@@ -540,10 +567,26 @@ export function extractDocumentStats(blocks: DocBlock[]): DocumentStats {
       });
     }
 
-    const matches = rawText.matchAll(/\[\[([^\]]+)\]\]/g);
-    for (const match of matches) {
-      const target = match[1]?.trim();
-      if (target) wikiLinkSet.add(target);
+    if (!isEmbeddedCanvasJson) {
+      const scanTargets = [block.content, block.body ?? ""];
+      if (block.rows) {
+        for (const row of block.rows) {
+          for (const cell of row) {
+            if (cell) scanTargets.push(cell);
+          }
+        }
+      }
+      for (const segment of scanTargets) {
+        if (!segment.includes("[[")) continue;
+        for (const match of segment.matchAll(/\[\[([^\]]+)\]\]/g)) {
+          const target = match[1]?.trim();
+          if (!target) continue;
+          const [pathPart] = target.split(/[|#]/, 1);
+          if (pathPart && isSafeVaultPath(pathPart.trim())) {
+            wikiLinkSet.add(target);
+          }
+        }
+      }
     }
   }
 
@@ -645,11 +688,21 @@ export function tokenizeInlineMarkdown(text: string): InlineSegment[] {
     }
     const token = match[0];
     if (token.startsWith("[[") && token.endsWith("]]")) {
-      segments.push({ kind: "wikilink", value: token.slice(2, -2) });
+      const inner = token.slice(2, -2);
+      const [pathPart] = inner.split(/[|#]/, 1);
+      if (pathPart && isSafeVaultPath(pathPart.trim())) {
+        segments.push({ kind: "wikilink", value: inner });
+      } else {
+        segments.push({ kind: "text", value: token });
+      }
     } else if (token.startsWith("[")) {
       const m = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (m) segments.push({ kind: "link", label: m[1], href: m[2] });
-      else segments.push({ kind: "text", value: token });
+      const safeHref = m ? sanitizeVaultUrl(m[2]) : null;
+      if (m && safeHref) {
+        segments.push({ kind: "link", label: m[1], href: safeHref });
+      } else {
+        segments.push({ kind: "text", value: token });
+      }
     } else if (token.startsWith("`") && token.endsWith("`")) {
       segments.push({ kind: "code", value: token.slice(1, -1) });
     } else if (token.startsWith("**") && token.endsWith("**")) {
