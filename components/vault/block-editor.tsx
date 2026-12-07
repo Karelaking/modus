@@ -10,7 +10,9 @@ import {
   DownloadBarDownIcon,
   EyeOnIcon,
   File02Icon,
+  LayerThreeIcon,
   LayoutGridStackLeftIcon,
+  LinkChainHorizontalIcon,
   PlusIcon,
   RefreshIcon,
   StarIcon,
@@ -19,11 +21,14 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
 import {
   type DocumentStats,
   extractDocumentStats,
   parseMarkdownToDocument,
 } from "@/lib/markdown-blocks";
+import { isCanvasFilePath } from "@/lib/modus-canvas";
+import { getBacklinksForFile } from "@/lib/modus-graph";
 import type { VaultEditorSettings, VaultFileRecord } from "@/lib/modus-vault";
 
 const BlockNoteSurface = dynamic(
@@ -43,21 +48,25 @@ const BlockNoteSurface = dynamic(
 
 export interface BlockEditorProps {
   file: VaultFileRecord;
+  allFiles: VaultFileRecord[];
   settings: VaultEditorSettings;
   saveState: "saved" | "saving" | "dirty" | "error";
   onRetrySave?: () => void;
   onChangeMarkdown: (nextMarkdown: string) => void;
   onTogglePin: () => void;
   onOpenWikiLink: (noteName: string) => void;
+  onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
   onDownloadMarkdown: () => void;
 }
 
-function OutlinePanelContent({
+const OutlinePanelContent = React.memo(function OutlinePanelContent({
   stats,
+  backlinks,
   onJumpToHeading,
   onOpenWikiLink,
 }: {
   stats: DocumentStats;
+  backlinks: VaultFileRecord[];
   onJumpToHeading: (index: number, text: string) => void;
   onOpenWikiLink: (target: string) => void;
 }) {
@@ -78,7 +87,7 @@ function OutlinePanelContent({
                 <button
                   type="button"
                   onClick={() => onJumpToHeading(idx, h.text)}
-                  className={`w-full cursor-pointer truncate rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-surface hover:text-foreground ${
+                  className={`min-h-8 w-full cursor-pointer truncate rounded px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10 ${
                     h.level === 2 ? "pl-4" : h.level === 3 ? "pl-6" : ""
                   }`}
                 >
@@ -92,10 +101,12 @@ function OutlinePanelContent({
 
       <div>
         <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Linked Notes
+          Linked Pages &amp; Canvases
         </h2>
         {stats.wikiLinks.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">Reference notes with [[Note Name]].</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Type <code className="font-mono text-foreground">[[</code> to autocomplete links.
+          </p>
         ) : (
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {stats.wikiLinks.map((target) => (
@@ -103,7 +114,7 @@ function OutlinePanelContent({
                 key={target}
                 type="button"
                 onClick={() => onOpenWikiLink(target)}
-                className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-purple hover:border-brand-purple/50"
+                className="min-h-7 cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-purple transition-colors hover:border-brand-purple/50 focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9"
               >
                 [[{target}]]
               </button>
@@ -111,6 +122,31 @@ function OutlinePanelContent({
           </div>
         )}
       </div>
+
+      {backlinks.length > 0 && (
+        <div>
+          <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Backlinks ({backlinks.length})
+          </h2>
+          <div className="mt-2 flex flex-col gap-1">
+            {backlinks.map((source) => (
+              <button
+                key={source.path}
+                type="button"
+                onClick={() => onOpenWikiLink(source.path)}
+                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-left text-xs text-foreground transition-colors hover:border-brand-purple/45 focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10"
+              >
+                <PikaIcon
+                  icon={isCanvasFilePath(source.path) ? LayerThreeIcon : File02Icon}
+                  className="size-3 shrink-0 text-brand-purple"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{source.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="rounded-lg border border-border/80 bg-card/75 p-3 text-xs leading-relaxed text-muted-foreground">
         <div className="flex items-center gap-1.5 font-medium text-foreground">
@@ -129,7 +165,7 @@ function OutlinePanelContent({
       </div>
     </div>
   );
-}
+});
 
 function splitFrontmatter(raw: string): { frontmatter: string; body: string } {
   const match = raw.match(/^(---\r?\n[\s\S]*?\r?\n---\r?\n?)/);
@@ -147,12 +183,14 @@ function combineFrontmatterAndBody(frontmatter: string, body: string): string {
 
 function BlockEditorSession({
   file,
+  allFiles,
   settings,
   saveState,
   onRetrySave,
   onChangeMarkdown,
   onTogglePin,
   onOpenWikiLink,
+  onOpenOrCreateCanvas,
   onDownloadMarkdown,
 }: BlockEditorProps) {
   const initialSplit = React.useMemo(() => splitFrontmatter(file.content), [file.content]);
@@ -161,32 +199,66 @@ function BlockEditorSession({
   const [rawSource, setRawSource] = React.useState(file.content);
   const [externalRevision, setExternalRevision] = React.useState(0);
   const [viewMode, setViewMode] = React.useState<"blocks" | "split" | "source">("blocks");
+  const [multiLinkOpen, setMultiLinkOpen] = React.useState(false);
 
   const headingScrollRef = React.useRef<((headingIndex: number, text: string) => void) | null>(
     null,
   );
   const openSlashMenuRef = React.useRef<(() => void) | null>(null);
+  const insertLinksTextRef = React.useRef<((targets: VaultFileRecord[]) => void) | null>(null);
+  const frontmatterRef = React.useRef(frontmatter);
+  const rawSourceRef = React.useRef(rawSource);
+  const onChangeMarkdownRef = React.useRef(onChangeMarkdown);
+  React.useEffect(() => {
+    frontmatterRef.current = frontmatter;
+    rawSourceRef.current = rawSource;
+    onChangeMarkdownRef.current = onChangeMarkdown;
+  }, [frontmatter, rawSource, onChangeMarkdown]);
 
+  const deferredSource = React.useDeferredValue(rawSource);
   const stats = React.useMemo(() => {
-    const parsed = parseMarkdownToDocument(rawSource);
+    const parsed = parseMarkdownToDocument(deferredSource);
     return extractDocumentStats(parsed.blocks);
-  }, [rawSource]);
+  }, [deferredSource]);
 
-  const handleBlockNoteBodyChange = (nextBody: string) => {
-    setBodyDraft(nextBody);
-    const full = combineFrontmatterAndBody(frontmatter, nextBody);
-    setRawSource(full);
-    onChangeMarkdown(full);
-  };
+  const backlinks = React.useMemo(
+    () => getBacklinksForFile(allFiles, file.path),
+    [allFiles, file.path],
+  );
 
-  const handleRawMarkdownChange = (nextRaw: string) => {
+  const handleJumpToHeading = React.useCallback((idx: number, text: string) => {
+    headingScrollRef.current?.(idx, text);
+  }, []);
+
+  const handleRawMarkdownChange = React.useCallback((nextRaw: string) => {
     setRawSource(nextRaw);
     const nextSplit = splitFrontmatter(nextRaw);
     setFrontmatter(nextSplit.frontmatter);
     setBodyDraft(nextSplit.body);
     setExternalRevision((n) => n + 1);
-    onChangeMarkdown(nextRaw);
-  };
+    onChangeMarkdownRef.current(nextRaw);
+  }, []);
+
+  const handleConfirmMultiLinks = React.useCallback(
+    (selectedFiles: VaultFileRecord[]) => {
+      if (selectedFiles.length === 0) return;
+      if (viewMode === "source") {
+        const additions = selectedFiles.map((f) => `- [[${f.title}]]`).join("\n");
+        const nextRaw = `${rawSourceRef.current.trimEnd()}\n\n${additions}\n`;
+        handleRawMarkdownChange(nextRaw);
+        return;
+      }
+      insertLinksTextRef.current?.(selectedFiles);
+    },
+    [handleRawMarkdownChange, viewMode],
+  );
+
+  const handleBlockNoteBodyChange = React.useCallback((nextBody: string) => {
+    setBodyDraft(nextBody);
+    const full = combineFrontmatterAndBody(frontmatterRef.current, nextBody);
+    setRawSource(full);
+    onChangeMarkdownRef.current(full);
+  }, []);
 
   const containerWidthClass = settings.editorWidth === "wide" ? "max-w-5xl" : "max-w-3xl";
 
@@ -241,7 +313,7 @@ function BlockEditorSession({
                   <button
                     type="button"
                     onClick={onRetrySave}
-                    className="ml-1 cursor-pointer underline underline-offset-2 hover:text-foreground"
+                    className="ml-1 min-h-6 cursor-pointer rounded px-1 underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
                   >
                     Retry
                   </button>
@@ -277,7 +349,7 @@ function BlockEditorSession({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setViewMode(tab.id)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  className={`inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9 ${
                     active
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -295,12 +367,16 @@ function BlockEditorSession({
               type="button"
               variant="outline"
               size="sm"
+              aria-label="Insert block"
               onClick={() => openSlashMenuRef.current?.()}
-              className="h-8 gap-1.5 border-border bg-surface/70 px-2.5 text-xs text-foreground hover:border-brand-purple/40 hover:bg-brand-purple-soft hover:text-brand-purple"
+              className="h-8 gap-1.5 border-border bg-surface/70 px-2.5 text-xs text-foreground hover:border-brand-purple/40 hover:bg-brand-purple-soft hover:text-brand-purple [@media(pointer:coarse)]:min-h-10"
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Insert</span>
-              <kbd className="rounded border border-border/80 bg-card px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+              <span className="sr-only sm:not-sr-only">Insert</span>
+              <kbd
+                aria-hidden="true"
+                className="rounded border border-border/80 bg-card px-1 py-0.5 font-mono text-[10px] text-muted-foreground"
+              >
                 /
               </kbd>
             </Button>
@@ -308,16 +384,48 @@ function BlockEditorSession({
 
           <Button
             type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setMultiLinkOpen(true)}
+            title="Link multiple existing notes or canvases"
+            className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
+          >
+            <PikaIcon
+              icon={LinkChainHorizontalIcon}
+              className="size-3.5 text-brand-purple"
+              aria-hidden="true"
+            />
+            <span className="sr-only sm:not-sr-only">Link</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenOrCreateCanvas(file)}
+            title="Open or create an Excalidraw infinite canvas linked with this page"
+            className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
+          >
+            <PikaIcon
+              icon={LayerThreeIcon}
+              className="size-3.5 text-brand-purple"
+              aria-hidden="true"
+            />
+            <span className="sr-only sm:not-sr-only">Canvas</span>
+          </Button>
+
+          <Button
+            type="button"
             variant="ghost"
             size="sm"
             aria-pressed={file.pinned}
             onClick={onTogglePin}
-            className={`h-8 gap-1.5 text-xs ${
+            className={`h-8 gap-1.5 text-xs [@media(pointer:coarse)]:min-h-10 ${
               file.pinned ? "bg-brand-purple-soft text-brand-purple" : "text-muted-foreground"
             }`}
           >
             <PikaIcon icon={StarIcon} className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{file.pinned ? "Favorited" : "Favorite"}</span>
+            <span className="sr-only sm:not-sr-only">{file.pinned ? "Favorited" : "Favorite"}</span>
           </Button>
 
           <Button
@@ -325,20 +433,20 @@ function BlockEditorSession({
             variant="ghost"
             size="sm"
             onClick={onDownloadMarkdown}
-            className="h-8 gap-1.5 text-xs text-muted-foreground"
+            className="h-8 gap-1.5 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-10"
           >
             <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Export</span>
+            <span className="sr-only sm:not-sr-only">Export</span>
           </Button>
 
           {settings.showOutline && viewMode !== "source" && (
             <Sheet>
               <SheetTrigger
-                aria-label="Open document outline and linked notes"
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground xl:hidden"
+                aria-label="Outline and linked notes"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple xl:hidden [@media(pointer:coarse)]:min-h-10"
               >
                 <PikaIcon icon={LayoutGridStackLeftIcon} className="size-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Outline</span>
+                <span className="sr-only sm:not-sr-only">Outline</span>
               </SheetTrigger>
               <SheetContent side="right" className="w-72 overflow-y-auto p-5">
                 <SheetHeader className="p-0 pb-4">
@@ -346,7 +454,8 @@ function BlockEditorSession({
                 </SheetHeader>
                 <OutlinePanelContent
                   stats={stats}
-                  onJumpToHeading={(idx, text) => headingScrollRef.current?.(idx, text)}
+                  backlinks={backlinks}
+                  onJumpToHeading={handleJumpToHeading}
                   onOpenWikiLink={onOpenWikiLink}
                 />
               </SheetContent>
@@ -371,7 +480,7 @@ function BlockEditorSession({
                 <button
                   type="button"
                   onClick={() => setViewMode("source")}
-                  className="shrink-0 cursor-pointer font-sans text-xs font-medium text-brand-purple hover:underline"
+                  className="min-h-6 shrink-0 cursor-pointer rounded px-1 font-sans text-xs font-medium text-brand-purple hover:underline focus-visible:outline-2 focus-visible:outline-brand-purple"
                 >
                   Edit in .md
                 </button>
@@ -390,9 +499,12 @@ function BlockEditorSession({
                   externalRevision={externalRevision}
                   fontStyle={settings.fontStyle}
                   fontSize={settings.fontSize}
+                  vaultFiles={allFiles}
+                  currentFilePath={file.path}
                   onChangeBody={handleBlockNoteBodyChange}
                   scrollHandlerRef={headingScrollRef}
                   openSlashMenuRef={openSlashMenuRef}
+                  insertLinksTextRef={insertLinksTextRef}
                 />
               )}
 
@@ -426,12 +538,22 @@ function BlockEditorSession({
           >
             <OutlinePanelContent
               stats={stats}
-              onJumpToHeading={(idx, text) => headingScrollRef.current?.(idx, text)}
+              backlinks={backlinks}
+              onJumpToHeading={handleJumpToHeading}
               onOpenWikiLink={onOpenWikiLink}
             />
           </aside>
         )}
       </div>
+
+      <VaultMultiLinkDialog
+        open={multiLinkOpen}
+        onOpenChange={setMultiLinkOpen}
+        files={allFiles}
+        currentFilePath={file.path}
+        actionLabel="Insert Links"
+        onConfirmLinks={handleConfirmMultiLinks}
+      />
     </div>
   );
 }

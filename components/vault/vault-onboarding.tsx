@@ -23,12 +23,16 @@ import {
   connectDiskVault,
   grantSavedVaultPermission,
   isFileSystemAccessSupported,
+  listSavedVaults,
+  type SavedVaultSummary,
+  switchSavedVault,
   type VaultConnectionState,
 } from "@/lib/modus-vault";
 
 interface VaultOnboardingProps {
   state: VaultConnectionState;
   onConnected: (next: VaultConnectionState) => void;
+  onCancel?: () => void;
 }
 
 const EMPTY_SUBSCRIBE = () => () => {};
@@ -37,15 +41,39 @@ const EMPTY_SUBSCRIBE = () => () => {};
  * Obsidian-like Vault onboarding view: connects a real local drive folder via the File System
  * Access API and initializes the site-managed `.modus/config.json` file on disk.
  */
-export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
+export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardingProps) {
   const [vaultPathLabel, setVaultPathLabel] = React.useState("~/Documents/Modus-Vault");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [savedVaults, setSavedVaults] = React.useState<SavedVaultSummary[]>([]);
   const supportsDiskApi = React.useSyncExternalStore(
     EMPTY_SUBSCRIBE,
     () => isFileSystemAccessSupported(),
     () => false,
   );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void listSavedVaults().then((list) => {
+      if (!cancelled) setSavedVaults(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleOpenSavedVault = async (vaultId: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await switchSavedVault(vaultId);
+      onConnected(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open saved vault.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleOpenDiskVault = async () => {
     setBusy(true);
@@ -272,11 +300,28 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
         {/* Right Side: Compact Card Matching Left Text Column Height */}
         <Card className="flex h-full flex-col justify-between overflow-hidden rounded-xl border border-border bg-card shadow-none ring-0 lg:col-span-5">
           <div className="flex flex-col gap-1 border-b border-border/80 px-4 py-3 sm:px-6 sm:py-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-heading text-base font-semibold tracking-[-0.02em] text-card-foreground sm:text-lg">
                 Select Local Vault Folder
               </h2>
-              <PikaIcon icon={FolderIcon} className="size-4 text-brand-purple" aria-hidden="true" />
+              <div className="flex items-center gap-2">
+                {onCancel && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onCancel}
+                    className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+                  >
+                    Back to workspace
+                  </Button>
+                )}
+                <PikaIcon
+                  icon={FolderIcon}
+                  className="size-4 text-brand-purple"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
             <p className="hidden text-xs leading-relaxed text-muted-foreground lg:block">
               Store standard <code className="rounded bg-surface px-1 font-mono">.md</code> notes
@@ -338,6 +383,36 @@ export function VaultOnboarding({ state, onConnected }: VaultOnboardingProps) {
                   <PikaIcon icon={ArrowRightIcon} className="size-4" />
                 </span>
               </Button>
+              {savedVaults.length > 0 && (
+                <div className="flex flex-col gap-1.5 border-t border-border/70 pt-2">
+                  <span className="text-xs font-medium text-muted-foreground">Existing Vaults</span>
+                  <div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
+                    {savedVaults.slice(0, 5).map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        disabled={busy}
+                        aria-busy={busy}
+                        onClick={() => void handleOpenSavedVault(entry.id)}
+                        className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/75 bg-surface/55 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-brand-purple/40 hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand-purple disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+                          <PikaIcon
+                            icon={FolderIcon}
+                            className="size-3.5 shrink-0 text-brand-purple"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{entry.vaultName}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] font-medium text-brand-purple">
+                          Open
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {!supportsDiskApi && (
                 <p className="text-xs leading-relaxed text-destructive">
                   Your current browser environment does not expose the File System Access directory

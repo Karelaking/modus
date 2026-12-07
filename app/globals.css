@@ -127,13 +127,13 @@
   --secondary: oklch(0.905 0.004 285);
   --secondary-foreground: oklch(0.225 0.005 280);
   --muted: oklch(0.91 0.004 285);
-  --muted-foreground: oklch(0.45 0.006 280);
+  --muted-foreground: oklch(0.415 0.006 280);
   --accent: oklch(0.92 0.005 285);
   --accent-foreground: oklch(0.215 0.005 280);
 
   /* Single restrained brand color: Purple shades (high-contrast + muted) */
-  --brand-purple: oklch(0.51 0.19 290);
-  --brand-purple-muted: oklch(0.66 0.11 290);
+  --brand-purple: oklch(0.47 0.2 290);
+  --brand-purple-muted: oklch(0.64 0.12 290);
   --brand-purple-foreground: oklch(0.99 0.001 90);
   --brand-purple-soft: color-mix(in oklab, var(--brand-purple) 11%, transparent);
 
@@ -201,7 +201,7 @@
   --secondary: oklch(0.235 0.005 280);
   --secondary-foreground: oklch(0.905 0.003 90);
   --muted: oklch(0.22 0.005 280);
-  --muted-foreground: oklch(0.68 0.004 90);
+  --muted-foreground: oklch(0.71 0.004 90);
   --accent: oklch(0.26 0.006 280);
   --accent-foreground: oklch(0.92 0.003 90);
 
@@ -454,6 +454,21 @@
     background-color: var(--brand-purple-soft);
     color: var(--foreground);
   }
+  :where(button, a[href], select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand-purple);
+    outline-offset: 2px;
+  }
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"] {
+    overscroll-behavior: contain;
+  }
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"] {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
   @media (forced-colors: active) {
     :root,
     .dark {
@@ -654,4 +669,35 @@
 .modus-bn-slash-list::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+}
+
+/* ==========================================================================
+   7. Excalidraw Canvas Integration (Modus Monochrome + Brand Purple)
+   ========================================================================== */
+
+.modus-excalidraw .excalidraw {
+  --color-primary: var(--brand-purple);
+  --color-primary-darker: var(--brand-purple);
+  --color-primary-darkest: var(--brand-purple);
+  --color-primary-light: var(--brand-purple-soft);
+  --color-primary-hover: color-mix(in oklab, var(--brand-purple) 18%, transparent);
+  --color-surface-lowest: var(--background);
+  --color-surface-low: var(--surface);
+  --color-surface-mid: var(--card);
+  --color-surface-high: var(--popover);
+}
+
+.modus-excalidraw .excalidraw.theme--dark {
+  --color-primary: var(--brand-purple);
+  --color-primary-light: var(--brand-purple-soft);
+  --color-surface-lowest: var(--background);
+  --color-surface-low: var(--surface);
+  --color-surface-mid: var(--card);
+  --color-surface-high: var(--popover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modus-blocknote .bn-side-menu button {
+    transition: none;
+  }
 }
