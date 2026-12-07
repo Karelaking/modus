@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
+  CheckTickCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DeleteDustbin01Icon,
@@ -14,7 +15,9 @@ import {
   File02Icon,
   FolderIcon,
   HomeSimpleIcon,
+  LayerThreeIcon,
   LayoutGridStackLeftIcon,
+  MapIcon,
   PencilEditIcon,
   PlusIcon,
   RefreshIcon,
@@ -81,27 +84,42 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { BlockEditor } from "@/components/vault/block-editor";
+import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
+import { VaultGraphMap } from "@/components/vault/vault-graph-map";
 import { VaultLibraryView } from "@/components/vault/vault-library-view";
 import { VaultOnboarding } from "@/components/vault/vault-onboarding";
 import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
+import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
+import {
+  getBacklinksForFile,
+  getOutgoingLinksForFile,
+  resolveVaultTarget,
+} from "@/lib/modus-graph";
 import {
   buildVaultTree,
+  connectDiskVault,
   createVaultFolder,
   createVaultNote,
+  DEFAULT_GLOBAL_CONFIG,
   DEFAULT_VAULT_SETTINGS,
   deleteVaultFolder,
   deleteVaultNote,
-  disconnectVault,
   findAvailableNotePath,
+  grantSavedVaultPermission,
+  listSavedVaults,
   loadVaultSnapshot,
+  type ModusGlobalConfig,
   type ModusVaultConfig,
   normalizeVaultPath,
+  readGlobalConfig,
   recordRecentNoteOpen,
   renameOrMoveVaultNote,
   resolveEffectiveSettings,
   restoreSavedVault,
+  type SavedVaultSummary,
   saveVaultFile,
+  switchSavedVault,
   togglePinnedNote,
   updateConfigOverrides,
   type VaultConnectionState,
@@ -110,7 +128,7 @@ import {
 } from "@/lib/modus-vault";
 
 interface VaultWorkspaceProps {
-  routeMode: "overview" | "recent";
+  routeMode: "overview" | "recent" | "canvas" | "map";
 }
 
 function downloadMarkdownFile(file: VaultFileRecord) {
@@ -143,7 +161,7 @@ function SidebarFileActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Manage ${file.title}`}
-        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-9 [@media(pointer:coarse)]:min-w-9"
+        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
       >
         <PikaIcon icon={ThreeDotsMenuHorizontalIcon} className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -188,7 +206,7 @@ function SidebarFolderActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Manage folder ${folderName}`}
-        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-9 [@media(pointer:coarse)]:min-w-9"
+        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
       >
         <PikaIcon icon={ThreeDotsMenuHorizontalIcon} className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -210,7 +228,7 @@ function SidebarFolderActionsMenu({
 /**
  * Recursive Obsidian-style Vault Tree node for folders & `.md` notes inside the left sidebar.
  */
-function VaultTreeBranch({
+const VaultTreeBranch = React.memo(function VaultTreeBranch({
   nodes,
   depth = 0,
   activeNotePath,
@@ -246,6 +264,7 @@ function VaultTreeBranch({
             <SidebarMenuItem key={`dir:${node.path}`}>
               <SidebarMenuButton
                 type="button"
+                aria-expanded={isOpen}
                 onClick={() => onToggleFolder(node.path)}
                 style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
                 className="text-foreground/85"
@@ -294,19 +313,26 @@ function VaultTreeBranch({
             <SidebarMenuButton
               type="button"
               isActive={isActive}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onSelectNote(node.path)}
               style={{ paddingLeft: `${0.75 + depth * 0.75}rem` }}
             >
               <PikaIcon
-                icon={node.file?.pinned ? StarIcon : File02Icon}
+                icon={
+                  isCanvasFilePath(node.path)
+                    ? LayerThreeIcon
+                    : node.file?.pinned
+                      ? StarIcon
+                      : File02Icon
+                }
                 className={`size-4 shrink-0 ${
-                  isActive || node.file?.pinned ? "text-brand-purple" : "text-muted-foreground"
+                  isActive || node.file?.pinned || isCanvasFilePath(node.path)
+                    ? "text-brand-purple"
+                    : "text-muted-foreground"
                 }`}
                 aria-hidden="true"
               />
-              <span className="truncate">
-                {node.file?.title || node.name.replace(/\.md$/i, "")}
-              </span>
+              <span className="truncate">{node.file?.title || stripVaultExtension(node.name)}</span>
             </SidebarMenuButton>
             {node.file && (
               <SidebarFileActionsMenu
@@ -322,7 +348,7 @@ function VaultTreeBranch({
       })}
     </SidebarMenu>
   );
-}
+});
 
 /**
  * Full Notion/Obsidian-style Vault Workspace shared by `/dashboard` and `/dashboard/recent`.
@@ -350,13 +376,21 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
   const [expandedFolders, setExpandedFolders] = React.useState<Record<string, boolean>>({});
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [revisitOnboarding, setRevisitOnboarding] = React.useState(false);
+  const [globalConfig, setGlobalConfig] = React.useState<ModusGlobalConfig>(
+    () => DEFAULT_GLOBAL_CONFIG,
+  );
+  const [vaultSwitcherOpen, setVaultSwitcherOpen] = React.useState(false);
+  const [savedVaults, setSavedVaults] = React.useState<SavedVaultSummary[]>([]);
+  const [vaultSwitcherBusyId, setVaultSwitcherBusyId] = React.useState<string | null>(null);
 
-  // Modals: New Note / New Folder / Rename-Move / Delete Confirmation
+  // Modals: New Note / Canvas / New Folder / Rename-Move / Delete Confirmation
   const [newNoteModal, setNewNoteModal] = React.useState<{
     open: boolean;
     folder: string;
     title: string;
-  }>({ open: false, folder: "", title: "" });
+    kind: "note" | "canvas";
+  }>({ open: false, folder: "", title: "", kind: "note" });
   const [newFolderModal, setNewFolderModal] = React.useState<{ open: boolean; name: string }>({
     open: false,
     name: "",
@@ -371,18 +405,31 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
   const importInputRef = React.useRef<HTMLInputElement | null>(null);
   const saveTimerRef = React.useRef<number | null>(null);
   const pendingWriteRef = React.useRef<{ path: string; content: string } | null>(null);
+  const saveStateRef = React.useRef(saveState);
+  const vaultStatusRef = React.useRef(vaultState.status);
+  const filesRef = React.useRef(vaultState.files);
+  const newNoteTitleRef = React.useRef<HTMLInputElement | null>(null);
+  const newFolderInputRef = React.useRef<HTMLInputElement | null>(null);
+  const renamePathInputRef = React.useRef<HTMLInputElement | null>(null);
+  const deleteNoteCancelRef = React.useRef<HTMLButtonElement | null>(null);
+  const deleteFolderCancelRef = React.useRef<HTMLButtonElement | null>(null);
 
-  // Restore saved Obsidian-like vault handle / browser vault on mount
+  // Restore saved Obsidian-like vault handle / browser cache on mount & load browser global config
   React.useEffect(() => {
     let cancelled = false;
-    void restoreSavedVault().then((next) => {
+    void restoreSavedVault().then(async (next) => {
       if (cancelled) return;
+      setGlobalConfig(readGlobalConfig());
       setVaultState(next);
       setHydrating(false);
       if (next.config) {
         const eff = resolveEffectiveSettings(next.config);
-        if (next.config.overrides.theme) {
-          setTheme(eff.theme);
+        setTheme(eff.theme);
+      }
+      if (next.status === "ready") {
+        const list = await listSavedVaults();
+        if (!cancelled) {
+          setSavedVaults(list);
         }
       }
     });
@@ -426,13 +473,20 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     setSaveState("saving");
     try {
       const updatedConfig = await saveVaultFile(pending.path, pending.content);
-      pendingWriteRef.current = null;
+      const hasNewerDraft = pendingWriteRef.current !== pending;
+      if (!hasNewerDraft) {
+        pendingWriteRef.current = null;
+      }
       const next = await loadVaultSnapshot();
       setVaultState({
         ...next,
         config: updatedConfig ?? next.config,
       });
-      setSaveState("saved");
+      if (!hasNewerDraft) {
+        setSaveState("saved");
+      } else {
+        setSaveState("dirty");
+      }
       setWorkspaceError(null);
       return true;
     } catch (err) {
@@ -450,6 +504,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     return vaultState.config ? resolveEffectiveSettings(vaultState.config) : DEFAULT_VAULT_SETTINGS;
   }, [vaultState.config]);
 
+  const autoSaveMsRef = React.useRef(effectiveSettings.autoSaveMs);
+
   const activeNotePath = React.useMemo(() => {
     if (!noteQuery) return null;
     const clean = normalizeVaultPath(noteQuery);
@@ -461,6 +517,37 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     return vaultState.files.find((f) => f.path === activeNotePath) ?? null;
   }, [activeNotePath, vaultState.files]);
 
+  const favoriteFiles = React.useMemo(
+    () => vaultState.files.filter((f) => f.pinned),
+    [vaultState.files],
+  );
+  const canvasFiles = React.useMemo(
+    () => vaultState.files.filter((f) => isCanvasFilePath(f.path)),
+    [vaultState.files],
+  );
+  const displayedEditorFile = React.useMemo(
+    () => activeFile ?? (routeMode === "canvas" ? (canvasFiles[0] ?? null) : null),
+    [activeFile, routeMode, canvasFiles],
+  );
+  const displayedEditorPathRef = React.useRef<string | null>(null);
+  const confirmBeforeDeleteRef = React.useRef(globalConfig.confirmBeforeDelete);
+
+  React.useEffect(() => {
+    saveStateRef.current = saveState;
+    vaultStatusRef.current = vaultState.status;
+    filesRef.current = vaultState.files;
+    autoSaveMsRef.current = effectiveSettings.autoSaveMs;
+    displayedEditorPathRef.current = displayedEditorFile?.path ?? null;
+    confirmBeforeDeleteRef.current = globalConfig.confirmBeforeDelete;
+  }, [
+    saveState,
+    vaultState.status,
+    vaultState.files,
+    effectiveSettings.autoSaveMs,
+    displayedEditorFile,
+    globalConfig.confirmBeforeDelete,
+  ]);
+
   const vaultTree = React.useMemo(
     () => buildVaultTree(vaultState.files, vaultState.folders),
     [vaultState.files, vaultState.folders],
@@ -469,7 +556,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
   const navigateToNote = React.useCallback(
     async (notePath: string) => {
       await flushPendingSave();
-      const target = vaultState.files.find((f) => f.path === notePath);
+      const target = filesRef.current.find((f) => f.path === notePath);
       if (target) {
         try {
           const nextCfg = await recordRecentNoteOpen(target);
@@ -480,48 +567,48 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           // Recording recents is non-blocking; still open the note cleanly
         }
       }
-      router.push(`/dashboard/recent?note=${encodeURIComponent(notePath)}`);
+      const routeBase = isCanvasFilePath(notePath) ? "/dashboard/canvas" : "/dashboard/recent";
+      router.push(`${routeBase}?note=${encodeURIComponent(notePath)}`);
     },
-    [flushPendingSave, router, vaultState.files],
+    [flushPendingSave, router],
   );
 
   const handleMarkdownChange = React.useCallback(
     (nextContent: string) => {
-      if (!activeFile) return;
-      const targetPath = activeFile.path;
+      const targetPath = displayedEditorPathRef.current;
+      if (!targetPath) return;
 
-      // Optimistic local state update so UI stays instant
-      setVaultState((prev) => ({
-        ...prev,
-        files: prev.files.map((f) =>
-          f.path === targetPath
-            ? { ...f, content: nextContent, updatedAt: new Date().toISOString() }
-            : f,
-        ),
-      }));
       pendingWriteRef.current = { path: targetPath, content: nextContent };
-      setSaveState("dirty");
+      setSaveState((prev) => (prev === "dirty" ? prev : "dirty"));
 
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
-      const delay = effectiveSettings.autoSaveMs || 500;
+      const delay = autoSaveMsRef.current || 500;
       saveTimerRef.current = window.setTimeout(() => {
         void flushPendingSave();
       }, delay);
     },
-    [activeFile, effectiveSettings.autoSaveMs, flushPendingSave],
+    [flushPendingSave],
   );
 
   React.useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (pendingWriteRef.current || saveState === "dirty" || saveState === "saving") {
+      if (
+        pendingWriteRef.current ||
+        saveStateRef.current === "dirty" ||
+        saveStateRef.current === "saving"
+      ) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     const onFocusSync = () => {
-      if (vaultState.status === "ready" && !pendingWriteRef.current && saveState === "saved") {
+      if (
+        vaultStatusRef.current === "ready" &&
+        !pendingWriteRef.current &&
+        saveStateRef.current === "saved"
+      ) {
         void loadVaultSnapshot().then((next) => {
           if (next.status === "ready") {
             setVaultState(next);
@@ -535,7 +622,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("focus", onFocusSync);
     };
-  }, [saveState, vaultState.status]);
+  }, []);
 
   React.useEffect(() => {
     return () => {
@@ -545,24 +632,61 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
 
   const handleOpenWikiLink = async (rawTarget: string) => {
     try {
-      const cleanTarget = normalizeVaultPath(rawTarget).replace(/\.md$/i, "");
-      const found = vaultState.files.find(
-        (f) =>
-          f.path.replace(/\.md$/i, "").toLowerCase() === cleanTarget.toLowerCase() ||
-          f.name.replace(/\.md$/i, "").toLowerCase() === cleanTarget.toLowerCase(),
-      );
+      const found = resolveVaultTarget(vaultState.files, rawTarget);
       if (found) {
         await navigateToNote(found.path);
         return;
       }
+      const isCanvasTarget = isCanvasFilePath(rawTarget);
+      const cleanStem = stripVaultExtension(normalizeVaultPath(rawTarget)) || "Untitled Note";
       await flushPendingSave();
-      const createdPath = await createVaultNote("", cleanTarget);
+      const createdPath = await createVaultNote("", cleanStem, undefined, {
+        kind: isCanvasTarget ? "canvas" : "note",
+      });
       await refreshVault();
       setWorkspaceError(null);
-      router.push(`/dashboard/recent?note=${encodeURIComponent(createdPath)}`);
+      const routeBase = isCanvasFilePath(createdPath) ? "/dashboard/canvas" : "/dashboard/recent";
+      router.push(`${routeBase}?note=${encodeURIComponent(createdPath)}`);
     } catch (err) {
       setWorkspaceError(
         err instanceof Error ? err.message : "Could not open or create linked note.",
+      );
+    }
+  };
+
+  const handleOpenOrCreateCanvas = async (sourceFile: VaultFileRecord) => {
+    try {
+      await flushPendingSave();
+      const linkedOutgoing = getOutgoingLinksForFile(vaultState.files, sourceFile).find((f) =>
+        isCanvasFilePath(f.path),
+      );
+      if (linkedOutgoing) {
+        await navigateToNote(linkedOutgoing.path);
+        return;
+      }
+      const linkedIncoming = getBacklinksForFile(vaultState.files, sourceFile.path).find((f) =>
+        isCanvasFilePath(f.path),
+      );
+      if (linkedIncoming) {
+        await navigateToNote(linkedIncoming.path);
+        return;
+      }
+
+      const createdPath = await createVaultNote(
+        sourceFile.folder,
+        `${sourceFile.title} Canvas`,
+        undefined,
+        {
+          kind: "canvas",
+          linkedTargets: [sourceFile.title],
+        },
+      );
+      await refreshVault();
+      setWorkspaceError(null);
+      router.push(`/dashboard/canvas?note=${encodeURIComponent(createdPath)}`);
+    } catch (err) {
+      setWorkspaceError(
+        err instanceof Error ? err.message : "Could not open or create linked canvas.",
       );
     }
   };
@@ -571,11 +695,17 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     e.preventDefault();
     try {
       await flushPendingSave();
-      const createdPath = await createVaultNote(newNoteModal.folder, newNoteModal.title);
-      setNewNoteModal({ open: false, folder: "", title: "" });
+      const createdPath = await createVaultNote(
+        newNoteModal.folder,
+        newNoteModal.title,
+        undefined,
+        { kind: newNoteModal.kind },
+      );
+      setNewNoteModal({ open: false, folder: "", title: "", kind: "note" });
       await refreshVault();
       setWorkspaceError(null);
-      router.push(`/dashboard/recent?note=${encodeURIComponent(createdPath)}`);
+      const routeBase = isCanvasFilePath(createdPath) ? "/dashboard/canvas" : "/dashboard/recent";
+      router.push(`${routeBase}?note=${encodeURIComponent(createdPath)}`);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not create note on disk.");
     }
@@ -612,52 +742,90 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     }
   };
 
+  const executeDeleteNote = React.useCallback(
+    async (target: VaultFileRecord) => {
+      try {
+        const targetPath = target.path;
+        if (pendingWriteRef.current?.path === targetPath) {
+          pendingWriteRef.current = null;
+        }
+        await deleteVaultNote(targetPath);
+        setDeleteTarget(null);
+        await refreshVault();
+        setWorkspaceError(null);
+        if (activeNotePath === targetPath) {
+          setSaveState("saved");
+          router.push("/dashboard/recent");
+        }
+      } catch (err) {
+        setDeleteTarget(null);
+        setWorkspaceError(err instanceof Error ? err.message : "Could not delete page from disk.");
+      }
+    },
+    [activeNotePath, refreshVault, router],
+  );
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    try {
-      const targetPath = deleteTarget.path;
-      if (pendingWriteRef.current?.path === targetPath) {
-        pendingWriteRef.current = null;
-      }
-      await deleteVaultNote(targetPath);
-      setDeleteTarget(null);
-      await refreshVault();
-      setWorkspaceError(null);
-      if (activeNotePath === targetPath) {
-        setSaveState("saved");
-        router.push("/dashboard/recent");
-      }
-    } catch (err) {
-      setDeleteTarget(null);
-      setWorkspaceError(err instanceof Error ? err.message : "Could not delete page from disk.");
-    }
+    await executeDeleteNote(deleteTarget);
   };
+
+  const executeDeleteFolder = React.useCallback(
+    async (targetFolder: string) => {
+      try {
+        if (
+          pendingWriteRef.current &&
+          pendingWriteRef.current.path.startsWith(`${targetFolder}/`)
+        ) {
+          pendingWriteRef.current = null;
+        }
+        await deleteVaultFolder(targetFolder);
+        setDeleteFolderTarget(null);
+        await refreshVault();
+        setWorkspaceError(null);
+        if (
+          activeNotePath &&
+          (activeNotePath === targetFolder || activeNotePath.startsWith(`${targetFolder}/`))
+        ) {
+          setSaveState("saved");
+          router.push("/dashboard/recent");
+        }
+      } catch (err) {
+        setDeleteFolderTarget(null);
+        setWorkspaceError(
+          err instanceof Error ? err.message : "Could not delete folder from local disk.",
+        );
+      }
+    },
+    [activeNotePath, refreshVault, router],
+  );
 
   const handleConfirmDeleteFolder = async () => {
     if (!deleteFolderTarget) return;
-    try {
-      const targetFolder = deleteFolderTarget;
-      if (pendingWriteRef.current && pendingWriteRef.current.path.startsWith(`${targetFolder}/`)) {
-        pendingWriteRef.current = null;
-      }
-      await deleteVaultFolder(targetFolder);
-      setDeleteFolderTarget(null);
-      await refreshVault();
-      setWorkspaceError(null);
-      if (
-        activeNotePath &&
-        (activeNotePath === targetFolder || activeNotePath.startsWith(`${targetFolder}/`))
-      ) {
-        setSaveState("saved");
-        router.push("/dashboard/recent");
-      }
-    } catch (err) {
-      setDeleteFolderTarget(null);
-      setWorkspaceError(
-        err instanceof Error ? err.message : "Could not delete folder from local disk.",
-      );
-    }
+    await executeDeleteFolder(deleteFolderTarget);
   };
+
+  const requestDeleteNote = React.useCallback(
+    (target: VaultFileRecord) => {
+      if (!confirmBeforeDeleteRef.current) {
+        void executeDeleteNote(target);
+        return;
+      }
+      setDeleteTarget(target);
+    },
+    [executeDeleteNote],
+  );
+
+  const requestDeleteFolder = React.useCallback(
+    (folderPath: string) => {
+      if (!confirmBeforeDeleteRef.current) {
+        void executeDeleteFolder(folderPath);
+        return;
+      }
+      setDeleteFolderTarget(folderPath);
+    },
+    [executeDeleteFolder],
+  );
 
   const handleImportFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -689,28 +857,68 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     }));
   };
 
-  if (hydrating) {
-    return <VaultWorkspaceSkeleton mode={routeMode === "overview" ? "home" : "library"} />;
-  }
+  const handleSyncDiskPermission = async () => {
+    try {
+      const next = await grantSavedVaultPermission();
+      await applyConnectedVaultState(next, false);
+    } catch (err) {
+      setWorkspaceError(
+        err instanceof Error ? err.message : "Could not grant disk access permission.",
+      );
+    }
+  };
 
-  if (vaultState.status !== "ready" || !vaultState.config) {
-    return (
-      <div className="min-h-dvh overflow-x-clip bg-background text-foreground">
-        <VaultOnboarding
-          state={vaultState}
-          onConnected={(next) => {
-            setVaultState(next);
-            if (routeMode === "overview" && next.status === "ready") {
-              router.push("/dashboard/recent");
-            }
-          }}
-        />
-      </div>
-    );
-  }
+  const applyConnectedVaultState = async (next: VaultConnectionState, resetActiveNote = false) => {
+    setVaultState(next);
+    setSaveState("saved");
+    setWorkspaceError(null);
+    setGlobalConfig(readGlobalConfig());
+    if (next.config) {
+      const eff = resolveEffectiveSettings(next.config);
+      setTheme(eff.theme);
+    }
+    const list = await listSavedVaults();
+    setSavedVaults(list);
+    setVaultSwitcherOpen(false);
+    setRevisitOnboarding(false);
+    if (resetActiveNote && noteQuery) {
+      router.push(routeMode === "overview" ? "/dashboard" : "/dashboard/recent");
+    }
+  };
 
-  const favoriteFiles = vaultState.files.filter((f) => f.pinned);
-  const handleToggleFavorite = async (target: VaultFileRecord) => {
+  const handleSwitchSavedVault = async (vaultId: string) => {
+    setVaultSwitcherBusyId(vaultId);
+    try {
+      await flushPendingSave();
+      const next = await switchSavedVault(vaultId);
+      await applyConnectedVaultState(next, true);
+    } catch (err) {
+      setWorkspaceError(
+        err instanceof Error ? err.message : "Could not switch to the selected vault.",
+      );
+    } finally {
+      setVaultSwitcherBusyId(null);
+    }
+  };
+
+  const handleCreateOrOpenVaultInWorkspace = async () => {
+    setVaultSwitcherBusyId("__NEW__");
+    try {
+      await flushPendingSave();
+      const next = await connectDiskVault();
+      await applyConnectedVaultState(next, true);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError")) {
+        setWorkspaceError(
+          err instanceof Error ? err.message : "Could not connect or create vault folder.",
+        );
+      }
+    } finally {
+      setVaultSwitcherBusyId(null);
+    }
+  };
+
+  const handleToggleFavorite = React.useCallback(async (target: VaultFileRecord) => {
     try {
       const updated = await togglePinnedNote(target.path);
       const next = await loadVaultSnapshot();
@@ -719,7 +927,71 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not update Favorites.");
     }
-  };
+  }, []);
+
+  const handleToggleFolder = React.useCallback((fp: string) => {
+    setExpandedFolders((prev) => ({ ...prev, [fp]: !(prev[fp] ?? true) }));
+  }, []);
+
+  const handleSelectNote = React.useCallback(
+    (np: string) => {
+      void navigateToNote(np);
+    },
+    [navigateToNote],
+  );
+
+  const handleNewNoteInFolder = React.useCallback((fp: string) => {
+    setNewNoteModal({ open: true, folder: fp, title: "", kind: "note" });
+  }, []);
+
+  const handleOpenRenameModal = React.useCallback((target: VaultFileRecord) => {
+    setRenameModal({ file: target, targetPath: target.path });
+  }, []);
+
+  const handleRetrySave = React.useCallback(() => {
+    void flushPendingSave();
+  }, [flushPendingSave]);
+
+  const handleOpenGraphMap = React.useCallback(() => {
+    router.push("/dashboard/map");
+  }, [router]);
+
+  const handleDownloadActiveFile = React.useCallback(() => {
+    if (!displayedEditorFile) return;
+    const latestContent =
+      pendingWriteRef.current?.path === displayedEditorFile.path
+        ? pendingWriteRef.current.content
+        : displayedEditorFile.content;
+    downloadMarkdownFile({ ...displayedEditorFile, content: latestContent });
+  }, [displayedEditorFile]);
+
+  if (hydrating) {
+    return (
+      <VaultWorkspaceSkeleton
+        mode={routeMode === "overview" ? "home" : routeMode === "recent" ? "library" : routeMode}
+      />
+    );
+  }
+
+  if (vaultState.status !== "ready" || !vaultState.config || revisitOnboarding) {
+    return (
+      <div className="min-h-dvh overflow-x-clip bg-background text-foreground">
+        <VaultOnboarding
+          state={revisitOnboarding ? { ...vaultState, status: "uninitialized" } : vaultState}
+          onCancel={revisitOnboarding ? () => setRevisitOnboarding(false) : undefined}
+          onConnected={(next) => {
+            setRevisitOnboarding(false);
+            void applyConnectedVaultState(next, false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const isCanvasActive = displayedEditorFile ? isCanvasFilePath(displayedEditorFile.path) : false;
+  const usesViewportCanvasShell = Boolean(
+    displayedEditorFile || routeMode === "map" || routeMode === "canvas",
+  );
 
   const deleteFolderStats = deleteFolderTarget
     ? {
@@ -745,20 +1017,126 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarTrigger className="size-7 shrink-0 text-muted-foreground hover:text-foreground" />
-              <Link
-                href="/dashboard"
-                className="truncate font-sans text-sm font-medium text-sidebar-foreground group-data-[collapsible=icon]:hidden"
+              <DropdownMenu
+                open={vaultSwitcherOpen}
+                onOpenChange={(open) => {
+                  setVaultSwitcherOpen(open);
+                  if (open) {
+                    void listSavedVaults().then(setSavedVaults);
+                  }
+                }}
               >
-                {vaultState.vaultName}
-              </Link>
+                <DropdownMenuTrigger
+                  aria-label={`Switch vault (current: ${vaultState.vaultName})`}
+                  title="Switch vault or add a new vault"
+                  className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:hidden"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-md bg-brand-purple text-[11px] font-semibold text-brand-purple-foreground"
+                  >
+                    {(vaultState.vaultName.trim()[0] ?? "M").toUpperCase()}
+                  </span>
+                  <span className="truncate">{vaultState.vaultName}</span>
+                  <PikaIcon
+                    icon={ChevronDownIcon}
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" sideOffset={6} className="w-60 p-1.5">
+                  <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    Vaults
+                  </div>
+                  {(savedVaults.length > 0
+                    ? savedVaults
+                    : [
+                        {
+                          id: vaultState.config?.vaultId ?? "current",
+                          vaultName: vaultState.vaultName,
+                          vaultPath: vaultState.vaultPath,
+                          lastOpenedAt: 0,
+                          permission: "granted" as const,
+                        },
+                      ]
+                  ).map((entry) => {
+                    const isCurrent =
+                      entry.id === vaultState.config?.vaultId ||
+                      (savedVaults.length === 0 && entry.vaultName === vaultState.vaultName);
+                    const busyThis = vaultSwitcherBusyId === entry.id;
+                    return (
+                      <DropdownMenuItem
+                        key={entry.id}
+                        disabled={vaultSwitcherBusyId !== null}
+                        onClick={() => {
+                          if (!isCurrent) {
+                            void handleSwitchSavedVault(entry.id);
+                          }
+                        }}
+                        className="flex cursor-pointer items-center justify-between gap-2 px-2 py-1.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={`flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold ${
+                              isCurrent
+                                ? "bg-brand-purple text-brand-purple-foreground"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {(entry.vaultName.trim()[0] ?? "V").toUpperCase()}
+                          </span>
+                          <span
+                            className={`truncate text-sm ${
+                              isCurrent ? "font-medium text-foreground" : "text-foreground/90"
+                            }`}
+                          >
+                            {busyThis ? `Opening ${entry.vaultName}...` : entry.vaultName}
+                          </span>
+                        </div>
+                        {isCurrent && (
+                          <PikaIcon
+                            icon={CheckTickCircleIcon}
+                            className="size-4 shrink-0 text-brand-purple"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={vaultSwitcherBusyId !== null}
+                    onClick={() => void handleCreateOrOpenVaultInWorkspace()}
+                    className="flex cursor-pointer items-center gap-2 px-2 py-1.5 font-medium"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-md bg-brand-purple-soft text-brand-purple"
+                    >
+                      <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+                    </span>
+                    <span className="truncate text-sm">
+                      {vaultSwitcherBusyId === "__NEW__" ? "Connecting folder..." : "Add New Vault"}
+                    </span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="New page"
-              title="New page"
-              onClick={() => setNewNoteModal({ open: true, folder: "", title: "" })}
+              aria-label="New file"
+              title="New note or canvas"
+              onClick={() =>
+                setNewNoteModal({
+                  open: true,
+                  folder: "",
+                  title: "",
+                  kind: routeMode === "canvas" ? "canvas" : "note",
+                })
+              }
               className="size-7 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden"
             >
               <PikaIcon icon={PencilEditIcon} className="size-4" aria-hidden="true" />
@@ -812,6 +1190,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={routeMode === "overview" && !activeFile}
+                    aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
                     render={<Link href="/dashboard" />}
                   >
                     <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
@@ -822,6 +1201,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={routeMode === "recent" && !activeFile}
+                    aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
                     render={<Link href="/dashboard/recent" />}
                   >
                     <PikaIcon
@@ -835,11 +1215,50 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
 
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    isActive={routeMode === "canvas" || isCanvasActive}
+                    aria-current={routeMode === "canvas" && !activeFile ? "page" : undefined}
+                    render={<Link href="/dashboard/canvas" />}
+                  >
+                    <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
+                    <span>Canvas</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={routeMode === "map" && !activeFile}
+                    aria-current={routeMode === "map" && !activeFile ? "page" : undefined}
+                    render={<Link href="/dashboard/map" />}
+                  >
+                    <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
+                    <span>Map</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                <SidebarMenuItem>
+                  <SidebarMenuButton
                     type="button"
-                    onClick={() => setNewNoteModal({ open: true, folder: "", title: "" })}
+                    onClick={() =>
+                      setNewNoteModal({
+                        open: true,
+                        folder: "",
+                        title: "",
+                        kind: routeMode === "canvas" ? "canvas" : "note",
+                      })
+                    }
                   >
                     <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
-                    <span>New page</span>
+                    <span>New file</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    type="button"
+                    onClick={() => setNewFolderModal({ open: true, name: "" })}
+                  >
+                    <PikaIcon icon={FolderIcon} className="size-4" aria-hidden="true" />
+                    <span>Create folder</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
@@ -859,10 +1278,11 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       <SidebarMenuButton
                         type="button"
                         isActive={activeNotePath === file.path}
+                        aria-current={activeNotePath === file.path ? "page" : undefined}
                         onClick={() => void navigateToNote(file.path)}
                       >
                         <PikaIcon
-                          icon={StarIcon}
+                          icon={isCanvasFilePath(file.path) ? LayerThreeIcon : StarIcon}
                           className="size-3.5 shrink-0 text-brand-purple"
                           aria-hidden="true"
                         />
@@ -871,11 +1291,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       <SidebarFileActionsMenu
                         file={file}
                         onTogglePin={handleToggleFavorite}
-                        onRenameMove={(target) =>
-                          setRenameModal({ file: target, targetPath: target.path })
-                        }
+                        onRenameMove={handleOpenRenameModal}
                         onExportFile={downloadMarkdownFile}
-                        onDeleteNote={(target) => setDeleteTarget(target)}
+                        onDeleteNote={requestDeleteNote}
                       />
                     </SidebarMenuItem>
                   ))}
@@ -913,9 +1331,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               </DropdownMenuContent>
             </DropdownMenu>
             <SidebarGroupAction
-              title="New page"
-              aria-label="New page in Private"
-              onClick={() => setNewNoteModal({ open: true, folder: "", title: "" })}
+              title="New file"
+              aria-label="New file in Private"
+              onClick={() => setNewNoteModal({ open: true, folder: "", title: "", kind: "note" })}
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
             </SidebarGroupAction>
@@ -929,18 +1347,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   nodes={vaultTree}
                   activeNotePath={activeNotePath}
                   expandedFolders={expandedFolders}
-                  onToggleFolder={(fp) =>
-                    setExpandedFolders((prev) => ({ ...prev, [fp]: !(prev[fp] ?? true) }))
-                  }
-                  onSelectNote={(np) => void navigateToNote(np)}
-                  onNewNoteInFolder={(fp) => setNewNoteModal({ open: true, folder: fp, title: "" })}
-                  onDeleteFolder={(fp) => setDeleteFolderTarget(fp)}
+                  onToggleFolder={handleToggleFolder}
+                  onSelectNote={handleSelectNote}
+                  onNewNoteInFolder={handleNewNoteInFolder}
+                  onDeleteFolder={requestDeleteFolder}
                   onTogglePin={handleToggleFavorite}
-                  onRenameMove={(target) =>
-                    setRenameModal({ file: target, targetPath: target.path })
-                  }
+                  onRenameMove={handleOpenRenameModal}
                   onExportFile={downloadMarkdownFile}
-                  onDeleteNote={(f) => setDeleteTarget(f)}
+                  onDeleteNote={requestDeleteNote}
                 />
               )}
             </SidebarGroupContent>
@@ -948,6 +1362,19 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         </SidebarContent>
 
         <SidebarFooter className="border-t border-sidebar-border/80 p-2.5 group-data-[collapsible=icon]:p-2">
+          {(vaultState.syncSource === "browser-cache" || vaultState.pendingDiskSync) && (
+            <button
+              type="button"
+              onClick={() => void handleSyncDiskPermission()}
+              title="Loaded from browser storage cache. Click to sync edits with your local disk folder."
+              className="mb-1.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-brand-purple/25 bg-brand-purple-soft/65 px-2.5 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:bg-brand-purple-soft group-data-[collapsible=icon]:hidden"
+            >
+              <span className="truncate">
+                {vaultState.pendingDiskSync ? "Pending disk sync" : "Cached in browser"}
+              </span>
+              <span className="shrink-0 font-semibold text-brand-purple">Sync</span>
+            </button>
+          )}
           <div className="flex items-center justify-between gap-1 group-data-[collapsible=icon]:flex-col">
             <div className="flex min-w-0 items-center gap-1 group-data-[collapsible=icon]:flex-col">
               <Button
@@ -981,25 +1408,6 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               >
                 <PikaIcon icon={RefreshIcon} className="size-4" aria-hidden="true" />
               </Button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await flushPendingSave();
-                  await disconnectVault();
-                  setVaultState({
-                    status: "uninitialized",
-                    storageMode: null,
-                    vaultName: "",
-                    vaultPath: "",
-                    config: null,
-                    files: [],
-                    folders: [],
-                  });
-                }}
-                className="cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
-              >
-                Switch vault
-              </button>
             </div>
             <Button
               type="button"
@@ -1018,8 +1426,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
 
       <SidebarInset
         className={`relative flex flex-col bg-background ${
-          activeFile ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"
-        }`}
+          effectiveSettings.fontStyle === "mono"
+            ? "font-mono"
+            : effectiveSettings.fontStyle === "serif"
+              ? "font-serif"
+              : "font-sans"
+        } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"}`}
       >
         {/* Mobile-Only Top Navigation Bar (<768px) */}
         <header
@@ -1029,7 +1441,15 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <SidebarTrigger className="size-9 shrink-0 rounded-lg text-foreground hover:bg-surface" />
             <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-              {activeFile ? activeFile.title : routeMode === "overview" ? "Home" : "Library"}
+              {displayedEditorFile
+                ? displayedEditorFile.title
+                : routeMode === "map"
+                  ? "Map"
+                  : routeMode === "canvas"
+                    ? "Canvas"
+                    : routeMode === "overview"
+                      ? "Home"
+                      : "Library"}
             </span>
           </div>
 
@@ -1065,20 +1485,47 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               <PikaIcon icon={LayoutGridStackLeftIcon} className="size-4" aria-hidden="true" />
             </Button>
             <Button
-              type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Search pages"
-              onClick={() => setSearchOpen(true)}
-              className="size-9 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground"
+              aria-label="Canvas"
+              aria-current={routeMode === "canvas" ? "page" : undefined}
+              nativeButton={false}
+              render={<Link href="/dashboard/canvas" />}
+              className={`size-9 rounded-lg ${
+                routeMode === "canvas" || isCanvasActive
+                  ? "bg-surface text-brand-purple"
+                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
+              }`}
             >
-              <PikaIcon icon={SearchIcon} className="size-4" aria-hidden="true" />
+              <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Vault Map"
+              aria-current={routeMode === "map" ? "page" : undefined}
+              nativeButton={false}
+              render={<Link href="/dashboard/map" />}
+              className={`size-9 rounded-lg ${
+                routeMode === "map"
+                  ? "bg-surface text-brand-purple"
+                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
+              }`}
+            >
+              <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
             </Button>
             <Button
               type="button"
               size="icon-sm"
-              aria-label="New page"
-              onClick={() => setNewNoteModal({ open: true, folder: "", title: "" })}
+              aria-label="New file"
+              onClick={() =>
+                setNewNoteModal({
+                  open: true,
+                  folder: "",
+                  title: "",
+                  kind: routeMode === "canvas" ? "canvas" : "note",
+                })
+              }
               className="size-9 rounded-lg bg-brand-purple text-brand-purple-foreground hover:bg-brand-purple/90"
             >
               <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
@@ -1099,14 +1546,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               <button
                 type="button"
                 onClick={() => void refreshVault()}
-                className="cursor-pointer font-medium underline underline-offset-2 hover:text-foreground"
+                className="min-h-7 cursor-pointer rounded px-1.5 font-medium underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
               >
                 Sync disk
               </button>
               <button
                 type="button"
                 onClick={() => setWorkspaceError(null)}
-                className="cursor-pointer font-medium text-muted-foreground hover:text-foreground"
+                className="min-h-7 cursor-pointer rounded px-1.5 font-medium text-foreground/85 hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
               >
                 Dismiss
               </button>
@@ -1114,18 +1561,88 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           </div>
         )}
 
-        {/* Route Content: Active Block Editor OR Clean Notion Home / Library */}
-        {activeFile ? (
-          <BlockEditor
-            file={activeFile}
-            settings={effectiveSettings}
-            saveState={saveState}
-            onRetrySave={() => void flushPendingSave()}
-            onChangeMarkdown={handleMarkdownChange}
-            onTogglePin={() => void handleToggleFavorite(activeFile)}
-            onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
-            onDownloadMarkdown={() => downloadMarkdownFile(activeFile)}
+        {/* Route Content: Active Canvas / Block Editor / Project Graph Map / Library */}
+        {displayedEditorFile ? (
+          isCanvasActive ? (
+            <VaultCanvasEditor
+              file={displayedEditorFile}
+              allFiles={vaultState.files}
+              saveState={saveState}
+              onRetrySave={handleRetrySave}
+              onChangeMarkdown={handleMarkdownChange}
+              onTogglePin={() => void handleToggleFavorite(displayedEditorFile)}
+              onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
+              onOpenGraphMap={handleOpenGraphMap}
+              onDownloadMarkdown={handleDownloadActiveFile}
+            />
+          ) : (
+            <BlockEditor
+              file={displayedEditorFile}
+              allFiles={vaultState.files}
+              settings={effectiveSettings}
+              saveState={saveState}
+              onRetrySave={handleRetrySave}
+              onChangeMarkdown={handleMarkdownChange}
+              onTogglePin={() => void handleToggleFavorite(displayedEditorFile)}
+              onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
+              onOpenOrCreateCanvas={(src) => void handleOpenOrCreateCanvas(src)}
+              onDownloadMarkdown={handleDownloadActiveFile}
+            />
+          )
+        ) : routeMode === "map" ? (
+          <VaultGraphMap
+            vaultName={vaultState.vaultName}
+            files={vaultState.files}
+            activeNotePath={activeNotePath}
+            onOpenFile={(path) => void navigateToNote(path)}
+            onNewPage={() => setNewNoteModal({ open: true, folder: "", title: "", kind: "note" })}
+            onNewCanvas={() =>
+              setNewNoteModal({ open: true, folder: "", title: "", kind: "canvas" })
+            }
           />
+        ) : routeMode === "canvas" ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-purple-soft text-brand-purple">
+              <PikaIcon icon={LayerThreeIcon} className="size-6" aria-hidden="true" />
+            </span>
+            <div className="max-w-md space-y-1.5">
+              <h1
+                id="workspace-content"
+                tabIndex={-1}
+                className="font-heading text-xl font-semibold tracking-tight text-foreground outline-none"
+              >
+                Excalidraw Infinite Canvas
+              </h1>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Create a visual canvas stored cleanly as an{" "}
+                <code className="font-mono text-foreground">.excalidraw.md</code> Markdown file
+                inside{" "}
+                <strong className="font-medium text-foreground">{vaultState.vaultName}</strong> and
+                link notes bidirectionally.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                onClick={() =>
+                  setNewNoteModal({ open: true, folder: "", title: "", kind: "canvas" })
+                }
+                className="gap-1.5 rounded-full bg-brand-purple px-5 text-xs text-brand-purple-foreground hover:bg-brand-purple/90"
+              >
+                <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
+                <span>Create Infinite Canvas</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.push("/dashboard/map")}
+                className="gap-1.5 text-xs"
+              >
+                <PikaIcon icon={MapIcon} className="size-4 text-brand-purple" aria-hidden="true" />
+                <span>Open Vault Map</span>
+              </Button>
+            </div>
+          </div>
         ) : (
           <VaultLibraryView
             mode={routeMode === "overview" ? "home" : "library"}
@@ -1133,7 +1650,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             folders={vaultState.folders}
             recentEntries={vaultState.config.recentFiles}
             onOpenNote={(path) => void navigateToNote(path)}
-            onNewPage={(folder = "") => setNewNoteModal({ open: true, folder, title: "" })}
+            onNewPage={(folder = "") =>
+              setNewNoteModal({ open: true, folder, title: "", kind: "note" })
+            }
             onToggleFavorite={(target) => void handleToggleFavorite(target)}
             onRenameMove={(target) => setRenameModal({ file: target, targetPath: target.path })}
             onExportFile={downloadMarkdownFile}
@@ -1143,59 +1662,117 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       </SidebarInset>
 
       {/* Quick Search Command Palette (Clean Titles & Locations, No Raw Paths) */}
-      <CommandDialog open={searchOpen} onOpenChange={setSearchOpen} title="Search Pages">
+      <CommandDialog open={searchOpen} onOpenChange={setSearchOpen} title="Search Files">
         <Command>
-          <CommandInput placeholder="Search pages by title or folder..." />
+          <CommandInput placeholder="Search pages and canvases by title or folder..." />
           <CommandList>
-            <CommandEmpty>No matching pages found.</CommandEmpty>
-            <CommandGroup heading="Pages">
-              {vaultState.files.map((file) => (
-                <CommandItem
-                  key={file.path}
-                  value={`${file.title} ${file.folder || "Private"}`}
-                  onSelect={() => {
-                    setSearchOpen(false);
-                    void navigateToNote(file.path);
-                  }}
-                >
-                  <PikaIcon
-                    icon={file.pinned ? StarIcon : File02Icon}
-                    className={`size-4 ${file.pinned ? "text-brand-purple" : "text-muted-foreground"}`}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate font-medium">{file.title}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {file.folder || "Private"}
-                  </span>
-                </CommandItem>
-              ))}
+            <CommandEmpty>No matching files found.</CommandEmpty>
+            <CommandGroup heading="Vault Files">
+              {vaultState.files.map((file) => {
+                const canvas = isCanvasFilePath(file.path);
+                return (
+                  <CommandItem
+                    key={file.path}
+                    value={`${file.title} ${file.folder || "Private"} ${canvas ? "canvas" : "page"}`}
+                    onSelect={() => {
+                      setSearchOpen(false);
+                      void navigateToNote(file.path);
+                    }}
+                  >
+                    <PikaIcon
+                      icon={canvas ? LayerThreeIcon : file.pinned ? StarIcon : File02Icon}
+                      className={`size-4 ${
+                        canvas || file.pinned ? "text-brand-purple" : "text-muted-foreground"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate font-medium">{file.title}</span>
+                    {canvas && (
+                      <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] text-brand-purple">
+                        Canvas
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {file.folder || "Private"}
+                    </span>
+                  </CommandItem>
+                );
+              })}
             </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>
 
-      {/* Create Note Modal */}
+      {/* Create Markdown Page or Excalidraw Canvas Modal */}
       <Dialog
         open={newNoteModal.open}
         onOpenChange={(open) => setNewNoteModal((prev) => ({ ...prev, open }))}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent initialFocus={newNoteTitleRef} className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-heading">New Markdown Note</DialogTitle>
+            <DialogTitle className="font-heading">
+              {newNoteModal.kind === "canvas" ? "New Infinite Canvas" : "New Markdown Page"}
+            </DialogTitle>
             <DialogDescription className="text-xs">
-              Creates a real <code className="font-mono">.md</code> file inside your local vault.
+              {newNoteModal.kind === "canvas" ? (
+                <>
+                  Creates an Excalidraw board stored as{" "}
+                  <code className="font-mono">.excalidraw.md</code> in your vault.
+                </>
+              ) : (
+                <>
+                  Creates a real <code className="font-mono">.md</code> file inside your local
+                  vault.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateNoteSubmit} className="flex flex-col gap-4">
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1.5 text-xs font-medium text-foreground">File Type</legend>
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface p-1">
+                {(
+                  [
+                    { id: "note", label: "Markdown Page", icon: File02Icon },
+                    { id: "canvas", label: "Infinite Canvas", icon: LayerThreeIcon },
+                  ] as const
+                ).map((opt) => {
+                  const active = newNoteModal.kind === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setNewNoteModal((prev) => ({ ...prev, kind: opt.id }))}
+                      className={`inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10 ${
+                        active
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <PikaIcon
+                        icon={opt.icon}
+                        className={`size-3.5 ${active ? "text-brand-purple" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note-title" className="text-xs">
-                Note Title
+                {newNoteModal.kind === "canvas" ? "Canvas Title" : "Page Title"}
               </Label>
               <Input
+                ref={newNoteTitleRef}
                 id="new-note-title"
                 name="noteTitle"
                 enterKeyHint="next"
-                placeholder="Project Ideas"
+                placeholder={
+                  newNoteModal.kind === "canvas" ? "System Architecture" : "Project Ideas"
+                }
                 value={newNoteModal.title}
                 onChange={(e) => setNewNoteModal((prev) => ({ ...prev, title: e.target.value }))}
                 required
@@ -1222,15 +1799,23 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                     folder: val === "__CUSTOM__" ? prev.folder || "Notes" : val,
                   }));
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [@media(pointer:coarse)]:min-h-11"
               >
-                <option value="">Private (Vault Root)</option>
+                <option value="" className="bg-popover text-popover-foreground">
+                  Private (Vault Root)
+                </option>
                 {vaultState.folders.map((folder) => (
-                  <option key={folder} value={folder}>
+                  <option
+                    key={folder}
+                    value={folder}
+                    className="bg-popover text-popover-foreground"
+                  >
                     {folder}
                   </option>
                 ))}
-                <option value="__CUSTOM__">Custom folder path...</option>
+                <option value="__CUSTOM__" className="bg-popover text-popover-foreground">
+                  Custom folder path...
+                </option>
               </select>
               {(newNoteModal.folder !== "" && !vaultState.folders.includes(newNoteModal.folder)) ||
               newNoteModal.folder ? (
@@ -1253,7 +1838,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setNewNoteModal({ open: false, folder: "", title: "" })}
+                onClick={() =>
+                  setNewNoteModal({ open: false, folder: "", title: "", kind: "note" })
+                }
               >
                 Cancel
               </Button>
@@ -1261,7 +1848,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 type="submit"
                 className="rounded-full bg-brand-purple text-brand-purple-foreground"
               >
-                Create Note
+                {newNoteModal.kind === "canvas" ? "Create Canvas" : "Create Page"}
               </Button>
             </DialogFooter>
           </form>
@@ -1273,7 +1860,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         open={newFolderModal.open}
         onOpenChange={(open) => setNewFolderModal((prev) => ({ ...prev, open }))}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent initialFocus={newFolderInputRef} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-heading">New Vault Folder</DialogTitle>
             <DialogDescription className="text-xs">
@@ -1286,6 +1873,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 Folder Path
               </Label>
               <Input
+                ref={newFolderInputRef}
                 id="new-folder-name"
                 name="folderPath"
                 autoCorrect="off"
@@ -1324,7 +1912,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           if (!open) setRenameModal({ file: null, targetPath: "" });
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent initialFocus={renamePathInputRef} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-heading">Rename or Move File</DialogTitle>
             <DialogDescription className="text-xs">
@@ -1337,6 +1925,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 Target Path (.md)
               </Label>
               <Input
+                ref={renamePathInputRef}
                 id="rename-path-input"
                 name="targetPath"
                 autoCorrect="off"
@@ -1377,7 +1966,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           if (!open) setDeleteTarget(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent initialFocus={deleteNoteCancelRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete &ldquo;{deleteTarget?.title}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1386,7 +1975,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel ref={deleteNoteCancelRef}>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => void handleConfirmDelete()}>
               Delete Page
             </AlertDialogAction>
@@ -1401,7 +1990,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           if (!open) setDeleteFolderTarget(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent initialFocus={deleteFolderCancelRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete folder &ldquo;{deleteFolderTarget}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1420,7 +2009,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel ref={deleteFolderCancelRef}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => void handleConfirmDeleteFolder()}
@@ -1431,12 +2020,20 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Vault Settings & Site-Managed `.modus/config.json` Overrides */}
+      {/* Vault & Global Settings (`Project .modus/config.json` vs `Browser Storage`) */}
       <VaultSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         config={vaultState.config}
+        globalConfig={globalConfig}
+        vaultState={vaultState}
         onConfigUpdated={handleConfigUpdated}
+        onGlobalConfigUpdated={setGlobalConfig}
+        onSyncDisk={() => void handleSyncDiskPermission()}
+        onOpenOnboarding={() => {
+          setSettingsOpen(false);
+          setRevisitOnboarding(true);
+        }}
       />
     </SidebarProvider>
   );

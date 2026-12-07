@@ -12,6 +12,7 @@ import {
   FilterFunnelIcon,
   FilterHorizontalIcon,
   FolderIcon,
+  LayerThreeIcon,
   LockCloseIcon,
   PencilEditIcon,
   PlusIcon,
@@ -29,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { isCanvasFilePath } from "@/lib/modus-canvas";
 import type { VaultFileRecord, VaultRecentEntry } from "@/lib/modus-vault";
 
 export type LibraryTab = "recents" | "favorites" | "private" | `folder:${string}`;
@@ -240,16 +242,31 @@ export function VaultLibraryView({
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex size-7 items-center justify-center rounded-md bg-surface text-foreground">
                     <PikaIcon
-                      icon={file.pinned ? StarIcon : File02Icon}
+                      icon={
+                        isCanvasFilePath(file.path)
+                          ? LayerThreeIcon
+                          : file.pinned
+                            ? StarIcon
+                            : File02Icon
+                      }
                       className={`size-3.5 ${
-                        file.pinned ? "text-brand-purple" : "text-muted-foreground"
+                        isCanvasFilePath(file.path) || file.pinned
+                          ? "text-brand-purple"
+                          : "text-muted-foreground"
                       }`}
                       aria-hidden="true"
                     />
                   </span>
-                  <span className="tabular-nums text-[11px] text-muted-foreground">
-                    {formatNotionRelativeTime(file.visitedAt)}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {isCanvasFilePath(file.path) && (
+                      <span className="rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
+                        Canvas
+                      </span>
+                    )}
+                    <span className="tabular-nums text-[11px] text-muted-foreground">
+                      {formatNotionRelativeTime(file.visitedAt)}
+                    </span>
+                  </div>
                 </div>
                 <span className="truncate text-sm font-medium text-foreground group-hover:text-brand-purple">
                   {file.title}
@@ -270,6 +287,9 @@ export function VaultLibraryView({
 
       {/* Notion Library Filter Tabs + Clean Icon Controls */}
       <section aria-labelledby="library-table-heading" className="flex flex-col gap-2">
+        <h2 id="library-table-heading" className="sr-only">
+          {mode === "home" ? "Home pages library" : "Vault pages library"}
+        </h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <fieldset className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
             <legend className="sr-only">Library sections</legend>
@@ -480,9 +500,9 @@ export function VaultLibraryView({
             )}
           </div>
         ) : (
-          <section aria-labelledby="library-table-heading" className="overflow-x-auto rounded-lg">
+          <div className="overflow-x-auto rounded-lg">
             <table className="w-full min-w-[540px] table-fixed border-collapse text-left text-sm">
-              <caption id="library-table-heading" className="sr-only">
+              <caption className="sr-only">
                 {mode === "home" ? "Home pages library" : "Vault pages library"}
               </caption>
               <thead>
@@ -603,9 +623,15 @@ export function VaultLibraryView({
                         className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded py-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-10"
                       >
                         <PikaIcon
-                          icon={file.pinned ? StarIcon : File02Icon}
+                          icon={
+                            isCanvasFilePath(file.path)
+                              ? LayerThreeIcon
+                              : file.pinned
+                                ? StarIcon
+                                : File02Icon
+                          }
                           className={`size-4 shrink-0 ${
-                            file.pinned
+                            isCanvasFilePath(file.path) || file.pinned
                               ? "text-brand-purple"
                               : "text-muted-foreground group-hover:text-foreground"
                           }`}
@@ -614,6 +640,11 @@ export function VaultLibraryView({
                         <span className="min-w-0 flex-1 truncate font-medium text-foreground group-hover:text-brand-purple">
                           {file.title}
                         </span>
+                        {isCanvasFilePath(file.path) && (
+                          <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
+                            Canvas
+                          </span>
+                        )}
                       </button>
                     </td>
 
@@ -622,7 +653,7 @@ export function VaultLibraryView({
                       <span className="inline-flex max-w-full items-center gap-1.5 truncate">
                         <PikaIcon
                           icon={file.folder ? FolderIcon : LockCloseIcon}
-                          className="size-3.5 shrink-0 text-muted-foreground/80"
+                          className="size-3.5 shrink-0 text-muted-foreground"
                           aria-hidden="true"
                         />
                         <span className="truncate">{file.locationLabel}</span>
@@ -718,7 +749,7 @@ export function VaultLibraryView({
                 ))}
               </tbody>
             </table>
-          </section>
+          </div>
         )}
       </section>
     </div>

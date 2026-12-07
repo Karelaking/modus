@@ -63,9 +63,15 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
-            render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
+            render={
+              <Button
+                variant="ghost"
+                className="absolute top-3 right-3 [@media(pointer:coarse)]:size-10"
+                size="icon-sm"
+              />
+            }
           >
-            <PikaIcon icon={MultipleCrossCancelIcon} />
+            <PikaIcon icon={MultipleCrossCancelIcon} aria-hidden="true" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}

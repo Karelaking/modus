@@ -15,7 +15,8 @@ import { BlockNoteView } from "@blocknote/shadcn";
 
 import "@blocknote/shadcn/style.css";
 
-import type { VaultFontSize, VaultFontStyle } from "@/lib/modus-vault";
+import { isCanvasFilePath } from "@/lib/modus-canvas";
+import type { VaultFileRecord, VaultFontSize, VaultFontStyle } from "@/lib/modus-vault";
 
 export interface BlockNoteSurfaceProps {
   /** Markdown body (without YAML frontmatter) to load into BlockNote */
@@ -24,12 +25,17 @@ export interface BlockNoteSurfaceProps {
   externalRevision: number;
   fontStyle: VaultFontStyle;
   fontSize: VaultFontSize;
+  /** Live vault files for reactive `[[` link autocomplete without manual re-indexing */
+  vaultFiles: VaultFileRecord[];
+  currentFilePath: string;
   /** Triggered on user edits inside BlockNote, returning serialized Markdown */
   onChangeBody: (nextMarkdownBody: string) => void;
   /** Callback ref allowing the parent Document Outline sidebar to jump to a heading */
   scrollHandlerRef?: React.MutableRefObject<((headingIndex: number, text: string) => void) | null>;
   /** Callback ref allowing toolbar Insert button to open the `/` command palette */
   openSlashMenuRef?: React.MutableRefObject<(() => void) | null>;
+  /** Callback ref allowing parent toolbar to insert linked `[[File]]` lines into BlockNote */
+  insertLinksTextRef?: React.MutableRefObject<((targets: VaultFileRecord[]) => void) | null>;
 }
 
 const SLASH_SHORT_TAGS: Record<string, string> = {
@@ -156,11 +162,10 @@ function ModusSlashMenu({
                       key={`${section.label}:${item.title}`}
                       type="button"
                       aria-current={isSelected ? "true" : undefined}
-                      aria-pressed={isSelected}
                       data-slash-index={index}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => onItemClick?.(item)}
-                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors ${
+                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
                         isSelected
                           ? "bg-brand-purple-soft text-foreground ring-1 ring-brand-purple/35 backdrop-blur-xs"
                           : "hover:bg-foreground/[0.05] dark:hover:bg-white/[0.06]"
@@ -214,14 +219,17 @@ function ModusSlashMenu({
  * Client-only BlockNote editor surface styled with Modus monochrome & brand-purple tokens.
  * Loaded dynamically via `next/dynamic(..., { ssr: false })` inside `BlockEditor`.
  */
-export function BlockNoteSurface({
+export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   markdownBody,
   externalRevision,
   fontStyle,
   fontSize,
+  vaultFiles,
+  currentFilePath,
   onChangeBody,
   scrollHandlerRef,
   openSlashMenuRef,
+  insertLinksTextRef,
 }: BlockNoteSurfaceProps) {
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote();
@@ -258,7 +266,13 @@ export function BlockNoteSurface({
         headings.find((el) => el.textContent?.trim() === text.trim()) ??
         null;
       if (target instanceof HTMLElement) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "center",
+        });
       }
     };
     return () => {
@@ -281,23 +295,81 @@ export function BlockNoteSurface({
     };
   }, [editor, openSlashMenuRef]);
 
+  // Expose multi-file link insertion helper from toolbar Link Files dialog
+  React.useEffect(() => {
+    if (!insertLinksTextRef) return;
+    insertLinksTextRef.current = (targets: VaultFileRecord[]) => {
+      if (targets.length === 0) return;
+      editor.focus();
+      const inlineLinks = targets.flatMap((file, index) => [
+        ...(index > 0 ? [{ type: "text" as const, text: " · ", styles: {} }] : []),
+        { type: "text" as const, text: `[[${file.title}]]`, styles: {} },
+      ]);
+      const lastBlock = editor.document[editor.document.length - 1];
+      if (lastBlock) {
+        editor.insertBlocks([{ type: "paragraph", content: inlineLinks }], lastBlock, "after");
+      } else {
+        editor.insertInlineContent(inlineLinks);
+      }
+    };
+    return () => {
+      insertLinksTextRef.current = null;
+    };
+  }, [editor, insertLinksTextRef]);
+
   const getAllSlashItems = React.useCallback(
     async (query: string): Promise<DefaultReactSuggestionItem[]> => {
       const defaults = getDefaultReactSlashMenuItems(editor);
 
       const wikiLinkItem: DefaultReactSuggestionItem = {
         title: "Link Vault Note",
-        subtext: "Reference another note with [[WikiLinks]]",
-        aliases: ["link", "wikilink", "note", "backlink", "[["],
+        subtext: "Suggest existing notes & canvases via [[WikiLinks]]",
+        aliases: ["link", "wikilink", "note", "canvas", "backlink", "[["],
         group: "Vault",
         onItemClick: () => {
-          editor.insertInlineContent([{ type: "text", text: "[[Note Title]]", styles: {} }]);
+          editor.getExtension(SuggestionMenu)?.openSuggestionMenu("[", {
+            deleteTriggerCharacter: false,
+            ignoreQueryLength: true,
+          });
         },
       };
 
       return filterSuggestionItems([...defaults, wikiLinkItem], query);
     },
     [editor],
+  );
+
+  // Reactive autocomplete for `[` or `[[` powered automatically by `vaultFiles`
+  const getWikiLinkItems = React.useCallback(
+    async (query: string): Promise<DefaultReactSuggestionItem[]> => {
+      const clean = query.replace(/^\[+/, "").trim().toLowerCase();
+      return vaultFiles
+        .filter((file) => file.path !== currentFilePath)
+        .filter((file) => {
+          if (!clean) return true;
+          return (
+            file.title.toLowerCase().includes(clean) ||
+            file.path.toLowerCase().includes(clean) ||
+            file.folder.toLowerCase().includes(clean)
+          );
+        })
+        .slice(0, 24)
+        .map((file) => {
+          const isCanvas = isCanvasFilePath(file.path);
+          return {
+            title: file.title,
+            subtext: `${isCanvas ? "Canvas" : "Page"} · ${file.folder || "Private"}`,
+            badge: isCanvas ? "CANVAS" : "PAGE",
+            group: isCanvas ? "Canvases" : "Pages",
+            onItemClick: () => {
+              editor.insertInlineContent([
+                { type: "text", text: `[[${file.title}]] `, styles: {} },
+              ]);
+            },
+          };
+        });
+    },
+    [editor, vaultFiles, currentFilePath],
   );
 
   const fontClass =
@@ -327,7 +399,12 @@ export function BlockNoteSurface({
           getItems={getAllSlashItems}
           suggestionMenuComponent={ModusSlashMenu}
         />
+        <SuggestionMenuController
+          triggerCharacter="["
+          getItems={getWikiLinkItems}
+          suggestionMenuComponent={ModusSlashMenu}
+        />
       </BlockNoteView>
     </div>
   );
-}
+});
