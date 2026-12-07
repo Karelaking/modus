@@ -1,12 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { MotionConfig } from "motion/react";
+import dynamic from "next/dynamic";
 
 import { ThemeProvider, type ThemeProviderProps } from "@/components/theme-provider";
 import { DirectionProvider } from "@/components/ui/direction";
-import { Toaster } from "@/components/ui/toast";
+import type { Toaster as ToasterType } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+
+const LazyToaster = dynamic(() => import("@/components/ui/toast").then((m) => m.Toaster), {
+  ssr: false,
+});
 
 type ProviderSlot = (children: React.ReactNode) => React.ReactNode;
 
@@ -32,7 +36,7 @@ export interface ProviderProps {
   theme?: Omit<ThemeProviderProps, "children"> | false;
   direction?: React.ComponentProps<typeof DirectionProvider>["direction"];
   tooltip?: Omit<React.ComponentProps<typeof TooltipProvider>, "children"> | false;
-  toaster?: Omit<React.ComponentProps<typeof Toaster>, "children"> | false;
+  toaster?: Omit<React.ComponentProps<typeof ToasterType>, "children"> | false;
 }
 
 /**
@@ -46,7 +50,7 @@ export function Provider({
   tooltip,
   toaster,
 }: ProviderProps): React.ReactNode {
-  const providers: ProviderSlot[] = [withProvider(MotionConfig, { reducedMotion: "user" })];
+  const providers: ProviderSlot[] = [];
 
   if (theme !== false) {
     providers.push(withProvider(ThemeProvider, theme));
@@ -61,7 +65,7 @@ export function Provider({
   }
 
   if (toaster !== false) {
-    providers.push(withProvider(Toaster, toaster));
+    providers.push(withProvider(LazyToaster, toaster));
   }
 
   return composeProviders(providers, children);

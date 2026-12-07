@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import { PikaIcon } from "@pikaicons/react";
 import {
   BulbOnIcon,
@@ -29,7 +30,12 @@ import {
 } from "@/components/ui/accordion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { WorkflowShowcase } from "@/components/workflow-showcase";
+
+const WorkflowShowcase = dynamic(() =>
+  import("@/components/workflow-showcase").then((mod) => mod.WorkflowShowcase),
+);
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 
 const WORKFLOW_STEPS = [
   {
@@ -135,9 +141,64 @@ const FAQ_ITEMS = [
   },
 ] as const;
 
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "Modus",
+      url: SITE_URL,
+      description:
+        "A calm, portable workspace unifying plain Markdown (.md) files, modular Notion-style blocks, spatial Excalidraw sketching, and a vault knowledge graph.",
+      inLanguage: "en",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}/#software`,
+      name: "Modus",
+      applicationCategory: "ProductivityApplication",
+      operatingSystem: "Web, Windows, macOS, Linux",
+      url: SITE_URL,
+      isAccessibleForFree: true,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+      featureList: [
+        "Local-first plain Markdown (.md) vault via File System Access API",
+        "Modular Notion-style block editor powered by BlockNote",
+        "Infinite spatial sketching canvas powered by Excalidraw",
+        "Interactive bidirectional [[WikiLink]] knowledge graph",
+      ],
+      sameAs: ["https://github.com/Karelaking/modus"],
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${SITE_URL}/#faq`,
+      mainEntity: FAQ_ITEMS.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      })),
+    },
+  ],
+};
+
 export default function Home() {
   return (
     <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-background text-foreground">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c"),
+        }}
+      />
+
       <a
         href="#top"
         className="sr-only fixed top-3 left-3 z-50 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:outline-none focus:ring-3 focus:ring-ring"
@@ -149,7 +210,7 @@ export default function Home() {
       <FloatingNavbar />
 
       <main id="top" className="flex-1">
-        {/* 2. Unbounded Full-Viewport Notion-Style Hero */}
+        {/* 2. Unbounded Full-Viewport Notion-Style Hero (Never apply content-visibility here) */}
         <section className="relative flex min-h-dvh w-full flex-col justify-between gap-4 overflow-hidden border-b border-border pt-20 pb-0 sm:gap-8 sm:pt-28">
           <div
             aria-hidden="true"
@@ -187,15 +248,18 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 3. Motion-Powered Interactive Workflow Showcase */}
-        <section id="how-it-works" className="site-section scroll-mt-16">
+        {/* 3. Interactive Workflow Showcase (code-split client boundary, off-screen deferred paint) */}
+        <section
+          id="how-it-works"
+          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_560px]"
+        >
           <div className="site-container">
             <WorkflowShowcase />
           </div>
         </section>
 
         {/* 4. Structured 3-Step Product Flow */}
-        <section className="site-section-compact bg-surface">
+        <section className="site-section-compact bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_460px]">
           <div className="site-container">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-col gap-1.5">
@@ -214,7 +278,7 @@ export default function Home() {
               {WORKFLOW_STEPS.map((item) => (
                 <div
                   key={item.step}
-                  className="flex flex-col gap-3.5 p-5 transition-colors hover:bg-surface/60 sm:p-6"
+                  className="group/step flex flex-col gap-3.5 p-5 transition-colors hover:bg-surface/60 sm:p-6"
                 >
                   <StepVisualIllustration step={item.step} />
                   <div className="flex items-center justify-between gap-2">
@@ -234,7 +298,10 @@ export default function Home() {
         </section>
 
         {/* 5. Core Capabilities Bento */}
-        <section id="capabilities" className="site-section scroll-mt-16">
+        <section
+          id="capabilities"
+          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_380px]"
+        >
           <div className="site-container">
             <div className="mb-8 flex flex-col gap-2">
               <span className="type-eyebrow text-brand-purple">Architecture</span>
@@ -294,7 +361,10 @@ export default function Home() {
         </section>
 
         {/* 6. Audience Workflows */}
-        <section id="use-cases" className="site-section scroll-mt-16 bg-surface">
+        <section
+          id="use-cases"
+          className="site-section scroll-mt-16 bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+        >
           <div className="site-container">
             <div className="mb-8 flex flex-col gap-2">
               <span className="type-eyebrow text-brand-purple">For every mind</span>
@@ -330,7 +400,7 @@ export default function Home() {
                         {useCase.highlights.map((point) => (
                           <li
                             key={point}
-                            className="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3.5 text-sm text-foreground"
+                            className="flex items-start gap-2.5 rounded-lg bg-surface/65 p-3 text-sm text-foreground"
                           >
                             <PikaIcon
                               icon={CheckTickCircleIcon}
@@ -352,7 +422,7 @@ export default function Home() {
         {/* 7. FAQ + Full-Screen CTA */}
         <section
           id="faq"
-          className="relative flex min-h-[30rem] scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-[33rem] sm:py-20 lg:min-h-[36rem]"
+          className="relative flex min-h-[30rem] scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-[33rem] sm:py-20 lg:min-h-[36rem] [content-visibility:auto] [contain-intrinsic-size:auto_540px]"
         >
           <div
             aria-hidden="true"
@@ -381,8 +451,8 @@ export default function Home() {
                       <AccordionTrigger className="py-4 text-sm font-medium text-foreground sm:text-[15px]">
                         {item.question}
                       </AccordionTrigger>
-                      <AccordionContent className="type-body-sm measure-prose text-muted-foreground">
-                        {item.answer}
+                      <AccordionContent className="type-body-sm max-w-[54ch] text-muted-foreground">
+                        <p className="max-w-[54ch]">{item.answer}</p>
                       </AccordionContent>
                     </AccordionItem>
                   ))}
@@ -392,7 +462,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="relative overflow-hidden bg-surface py-24 text-center sm:py-32 lg:py-36">
+        <section className="relative overflow-hidden bg-surface py-24 text-center sm:py-32 lg:py-36 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
           <div
             aria-hidden="true"
             className="notion-grid-corner pointer-events-none absolute inset-0 opacity-45 [mask-image:radial-gradient(ellipse_74%_68%_at_50%_50%,black_20%,transparent_80%)]"
