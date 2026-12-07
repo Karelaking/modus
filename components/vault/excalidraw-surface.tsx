@@ -34,7 +34,9 @@ function computeSceneFingerprint(
     nonceXor ^= el.versionNonce ?? 0;
   }
   const fileCount = files ? Object.keys(files).length : 0;
-  return `${elements.length}:${versionSum}:${nonceXor}:${fileCount}:${String(viewBackgroundColor ?? "")}:${String(gridSize ?? "")}`;
+  const bgColor = typeof viewBackgroundColor === "string" ? viewBackgroundColor : "";
+  const grid = typeof gridSize === "number" ? String(gridSize) : "";
+  return `${elements.length}:${versionSum}:${nonceXor}:${fileCount}:${bgColor}:${grid}`;
 }
 
 /**
