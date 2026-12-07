@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
 import {
   BurgerMenuThreeIcon,
@@ -26,20 +25,24 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 /**
  * Coalescing liquid water-droplet swap between ThemeToggle and GitHub inside Pill 3.
- * Uses an SVG metaball goo filter behind crisp foreground controls so the two capsules
- * melt together in the middle on hover and emerge cleanly in swapped positions.
+ * Driven by CSS transitions + SVG metaball filter for zero JS animation-frame overhead,
+ * while respecting `prefers-reduced-motion: reduce`.
  */
 function LiquidActionPair() {
   const [swapped, setSwapped] = React.useState(false);
-  const [hasInteracted, setHasInteracted] = React.useState(false);
   const [isCoalescing, setIsCoalescing] = React.useState(false);
   const swappedRef = React.useRef(false);
   const timerRef = React.useRef<number | null>(null);
 
   const triggerSwap = (nextSwapped: boolean) => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
     if (swappedRef.current === nextSwapped) return;
     swappedRef.current = nextSwapped;
-    setHasInteracted(true);
     setSwapped(nextSwapped);
     setIsCoalescing(true);
     if (timerRef.current !== null) {
@@ -47,7 +50,7 @@ function LiquidActionPair() {
     }
     timerRef.current = window.setTimeout(() => {
       setIsCoalescing(false);
-    }, 740);
+    }, 700);
   };
 
   React.useEffect(() => {
@@ -57,18 +60,6 @@ function LiquidActionPair() {
       }
     };
   }, []);
-
-  const liquidTransition = {
-    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
-    scaleX: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-    scaleY: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-  };
-
-  const dissolveTransition = {
-    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
-    opacity: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-    filter: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-  };
 
   return (
     <div className="relative flex items-center gap-2" onMouseLeave={() => triggerSwap(false)}>
@@ -86,62 +77,46 @@ function LiquidActionPair() {
         </defs>
       </svg>
 
-      {/* Layer A: Liquid metaball droplet backgrounds (crisp at rest, fused in motion) */}
+      {/* Layer A: Liquid metaball droplet backgrounds */}
       <div
         aria-hidden="true"
         style={{ filter: isCoalescing ? "url(#nav-liquid-goo)" : "none" }}
         className="pointer-events-none absolute inset-0 flex items-center gap-2"
       >
-        <motion.div
-          animate={{
-            x: swapped ? 112 : 0,
-            scaleX: hasInteracted ? (swapped ? [1, 1.32, 1.001] : [1.001, 1.32, 1]) : 1,
-            scaleY: hasInteracted ? (swapped ? [1, 0.84, 1.001] : [1.001, 0.84, 1]) : 1,
+        <div
+          style={{
+            transform: swapped ? "translateX(112px)" : "translateX(0px)",
           }}
-          transition={liquidTransition}
-          className="h-9 w-9 shrink-0 rounded-full bg-secondary"
+          className={`h-9 w-9 shrink-0 rounded-full bg-secondary transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
+            isCoalescing ? "scale-x-125 scale-y-85" : "scale-100"
+          }`}
         />
-        <motion.div
-          animate={{
-            x: swapped ? -44 : 0,
-            scaleX: hasInteracted ? (swapped ? [1, 1.18, 1.001] : [1.001, 1.18, 1]) : 1,
-            scaleY: hasInteracted ? (swapped ? [1, 0.88, 1.001] : [1.001, 0.88, 1]) : 1,
+        <div
+          style={{
+            transform: swapped ? "translateX(-44px)" : "translateX(0px)",
           }}
-          transition={liquidTransition}
-          className="h-9 w-[104px] shrink-0 rounded-full bg-primary"
+          className={`h-9 w-[104px] shrink-0 rounded-full bg-primary transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
+            isCoalescing ? "scale-x-115 scale-y-90" : "scale-100"
+          }`}
         />
       </div>
 
-      {/* Layer B: Crisp foreground ThemeToggle + GitHub controls dissolving cleanly through swap */}
-      <motion.div
-        animate={{
-          x: swapped ? 112 : 0,
-          opacity: hasInteracted ? (swapped ? [1, 0.25, 0.999] : [0.999, 0.25, 1]) : 1,
-          filter: hasInteracted
-            ? swapped
-              ? ["blur(0px)", "blur(2px)", "blur(0.01px)"]
-              : ["blur(0.01px)", "blur(2px)", "blur(0px)"]
-            : "blur(0px)",
-        }}
-        transition={dissolveTransition}
-        className="relative z-10 flex size-9 shrink-0 items-center justify-center [&_button]:size-9 [&_button]:hover:bg-transparent"
+      {/* Layer B: Crisp foreground ThemeToggle + GitHub controls */}
+      <div
+        style={{ transform: swapped ? "translateX(112px)" : "translateX(0px)" }}
+        className={`relative z-10 flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none [&_button]:size-9 [&_button]:hover:bg-transparent ${
+          isCoalescing ? "opacity-65" : "opacity-100"
+        }`}
       >
         <ThemeToggle />
-      </motion.div>
+      </div>
 
-      <motion.div
+      <div
         onMouseEnter={() => triggerSwap(true)}
-        animate={{
-          x: swapped ? -44 : 0,
-          opacity: hasInteracted ? (swapped ? [1, 0.25, 0.999] : [0.999, 0.25, 1]) : 1,
-          filter: hasInteracted
-            ? swapped
-              ? ["blur(0px)", "blur(2px)", "blur(0.01px)"]
-              : ["blur(0.01px)", "blur(2px)", "blur(0px)"]
-            : "blur(0px)",
-        }}
-        transition={dissolveTransition}
-        className="relative z-10 w-[104px] shrink-0"
+        style={{ transform: swapped ? "translateX(-44px)" : "translateX(0px)" }}
+        className={`relative z-10 w-[104px] shrink-0 transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
+          isCoalescing ? "opacity-65" : "opacity-100"
+        }`}
       >
         <Button
           nativeButton={false}
@@ -150,15 +125,15 @@ function LiquidActionPair() {
               href="https://github.com/Karelaking/modus"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Open GitHub repository"
             />
           }
           className="h-9 w-[104px] justify-center gap-2 rounded-full bg-transparent px-4 text-sm font-medium text-primary-foreground shadow-none hover:bg-transparent"
         >
           <PikaIcon icon={GithubIcon} className="size-4 shrink-0" aria-hidden="true" />
           <span>GitHub</span>
+          <span className="sr-only"> repository (opens in a new tab)</span>
         </Button>
-      </motion.div>
+      </div>
     </div>
   );
 }

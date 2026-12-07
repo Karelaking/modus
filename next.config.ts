@@ -1,10 +1,39 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} 'wasm-unsafe-eval' blob:`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com https://esm.sh",
+  `connect-src 'self' https://esm.sh https://unpkg.com${isDev ? " ws: wss:" : ""}`,
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
+const AGENT_DISCOVERY_LINKS = [
+  '</llms.txt>; rel="llms-txt"; type="text/plain"',
+  '</llms-full.txt>; rel="alternate"; type="text/markdown"',
+  '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
+  '</.well-known/agent-card.json>; rel="agent-card"; type="application/json"',
+  '</.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"',
+].join(", ");
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.2.244"],
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  poweredByHeader: false,
+  compress: true,
+  experimental: {
+    optimizePackageImports: ["@pikaicons/core-free", "@pikaicons/react", "@base-ui/react"],
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +41,55 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-DNS-Prefetch-Control", value: "on" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+          },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
+        ],
+      },
+      {
+        source: "/",
+        headers: [
+          { key: "Link", value: AGENT_DISCOVERY_LINKS },
+          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+        ],
+      },
+      {
+        source: "/dashboard/:path*",
+        headers: [
+          { key: "Link", value: AGENT_DISCOVERY_LINKS },
+          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+        ],
+      },
+      {
+        source: "/:path*.svg",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/",
+          has: [{ type: "header", key: "accept", value: ".*text/markdown.*" }],
+          missing: [{ type: "header", key: "accept", value: ".*text/html.*" }],
+          destination: "/llms-full.txt",
+        },
+      ],
+    };
   },
 };
 

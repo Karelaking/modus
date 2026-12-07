@@ -1,22 +1,15 @@
-"use client";
-
 import * as React from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { PikaIcon } from "@pikaicons/react";
 import {
   ArrowRightIcon,
-  ArrowUpIcon,
   File02Icon,
   GithubIcon,
   GridDashboard02Icon,
   LayerThreeIcon,
 } from "@pikaicons/core-free";
 
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-
-const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+import "./landing-animations.css";
+import { BackToTopLaunchButton, FooterLiquidActionPair } from "@/components/site-footer-client";
 
 type ProductSlug = "modus" | "fakeapi" | "schemaflow" | "tscollection";
 
@@ -75,14 +68,9 @@ function FooterWordDoodle({
   variant: "underline" | "loop";
   children: React.ReactNode;
 }) {
-  const prefersReduced = useReducedMotion();
-
   if (variant === "underline") {
     return (
-      <motion.span
-        whileHover={prefersReduced ? undefined : "hovered"}
-        className="relative inline-block text-brand-purple"
-      >
+      <span className="group/doodle relative inline-block text-brand-purple">
         <span className="relative z-10">{children}</span>
         <svg
           aria-hidden="true"
@@ -92,38 +80,29 @@ function FooterWordDoodle({
           xmlns="http://www.w3.org/2000/svg"
           className="pointer-events-none absolute -bottom-[0.06em] left-0 h-[0.2em] w-full overflow-visible"
         >
-          <motion.path
+          <path
             d="M2 7 C36 2.5, 84 3, 118 6.5"
-            className="stroke-brand-purple"
+            pathLength={1}
+            className="modus-doodle-draw stroke-brand-purple"
             strokeWidth="2.2"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
-            initial={{ pathLength: 1 }}
-            variants={{
-              hovered: { pathLength: [0.2, 1], transition: { duration: 0.45, ease: EASE_OUT } },
-            }}
           />
-          <motion.path
+          <path
             d="M14 12 C44 9.5, 78 9.5, 108 11.5"
-            className="stroke-brand-purple/55"
+            pathLength={1}
+            className="modus-doodle-draw stroke-brand-purple/55"
             strokeWidth="1.4"
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
-            initial={{ pathLength: 1 }}
-            variants={{
-              hovered: { pathLength: [0.2, 1], transition: { duration: 0.5, ease: EASE_OUT } },
-            }}
           />
         </svg>
-      </motion.span>
+      </span>
     );
   }
 
   return (
-    <motion.span
-      whileHover={prefersReduced ? undefined : "hovered"}
-      className="relative inline-block text-brand-purple"
-    >
+    <span className="group/doodle relative inline-block text-brand-purple">
       <span className="relative z-10">{children}</span>
       <svg
         aria-hidden="true"
@@ -133,36 +112,26 @@ function FooterWordDoodle({
         xmlns="http://www.w3.org/2000/svg"
         className="pointer-events-none absolute -inset-x-[0.16em] -inset-y-[0.06em] h-[calc(100%+0.12em)] w-[calc(100%+0.32em)] overflow-visible"
       >
-        <motion.path
+        <path
           d="M16 14 C62 4, 132 6, 150 22 C160 35, 138 50, 82 52 C28 53, 4 42, 8 27 C12 16, 36 11, 64 11"
-          className="stroke-brand-purple/70"
+          pathLength={1}
+          className="modus-doodle-draw stroke-brand-purple/70"
           strokeWidth="1.9"
           strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
-          initial={{ pathLength: 1 }}
-          variants={{
-            hovered: { pathLength: [0.25, 1], transition: { duration: 0.55, ease: EASE_OUT } },
-          }}
         />
       </svg>
-    </motion.span>
+    </span>
   );
 }
 
 /**
  * Full-container, centered Notion-style footer illustration anchored flush at the
- * bottom horizon (y=95.2), echoing the hero's paper glider smoke loop, open notebook,
- * steaming coffee mug, stacked books, and swaying potted plants.
+ * bottom horizon (y=95.2), rendered purely with CSS compositor animations (zero JS ticks).
  */
 export function FooterHeroEchoDoodle() {
-  const prefersReduced = useReducedMotion();
-
   return (
-    <motion.div
-      aria-hidden="true"
-      whileHover={prefersReduced ? undefined : "hovered"}
-      className="relative mx-auto mt-4 w-full overflow-hidden select-none"
-    >
+    <div aria-hidden="true" className="relative mx-auto mt-4 w-full overflow-hidden select-none">
       <svg
         aria-hidden="true"
         viewBox="0 0 1280 96"
@@ -210,10 +179,7 @@ export function FooterHeroEchoDoodle() {
         </g>
 
         {/* Subtle mid-left floating .md note chip */}
-        <motion.g
-          animate={prefersReduced ? undefined : { y: [0, -2.5, 0] }}
-          transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}
-        >
+        <g className="modus-anim-float-gentle">
           <rect
             x="306"
             y="34"
@@ -230,37 +196,20 @@ export function FooterHeroEchoDoodle() {
             strokeWidth="1.6"
             strokeLinecap="round"
           />
-        </motion.g>
+        </g>
 
-        {/* Center Focal Scene (centered cleanly around cx=640 across desktop & mobile) */}
-        {/* Animated 360° smoke-trail loop starting cleanly within mobile frame */}
-        <motion.path
+        {/* Center Focal Scene */}
+        <path
           d="M422 51 C446 55, 466 54, 484 44 C498 34, 490 17, 476 20 C462 23, 464 43, 490 47 C518 52, 546 38, 566 32"
-          className="stroke-brand-purple/65"
+          className="modus-anim-dash stroke-brand-purple/65"
           strokeWidth="1.55"
           strokeDasharray="4.5 4.5"
           strokeLinecap="round"
-          animate={prefersReduced ? undefined : { strokeDashoffset: [0, -18] }}
-          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-          variants={{
-            hovered: { strokeOpacity: 1, strokeWidth: 1.9 },
-          }}
         />
 
         {/* Folded paper glider poised cleanly above center */}
         <g transform="translate(581, 33)">
-          <motion.g
-            animate={prefersReduced ? undefined : { y: [0, -2.5, 0], rotate: [0, -2, 0] }}
-            transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
-            variants={{
-              hovered: {
-                x: [0, 8, 2],
-                y: [0, -5.5, -2.5],
-                rotate: [0, -7, -3],
-                transition: { duration: 0.75, ease: EASE_OUT },
-              },
-            }}
-          >
+          <g className="modus-anim-float-gentle" style={{ animationDuration: "4.2s" }}>
             <g transform="translate(-581, -33)">
               <path
                 d="M566 28 L597 34 L571 37 Z"
@@ -275,7 +224,7 @@ export function FooterHeroEchoDoodle() {
                 strokeLinejoin="round"
               />
             </g>
-          </motion.g>
+          </g>
         </g>
 
         {/* Center Open Markdown Notebook resting flat on y=95.2 (cx=640) */}
@@ -308,36 +257,29 @@ export function FooterHeroEchoDoodle() {
             strokeWidth="1.3"
             strokeLinecap="round"
           />
-          <motion.path
+          <path
             d="M647 85 C654 83.8, 661 85.8, 669 84.5"
-            className="stroke-brand-purple"
+            pathLength={1}
+            className="modus-anim-ink-line stroke-brand-purple"
             strokeWidth="1.55"
             strokeLinecap="round"
-            initial={{ pathLength: prefersReduced ? 1 : 0.2 }}
-            animate={prefersReduced ? { pathLength: 1 } : { pathLength: [0.2, 1, 1, 0.2] }}
-            transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
           />
         </g>
 
         {/* Center-right Steaming Ceramic Coffee Mug resting flat on y=95.2 */}
         <g>
-          <motion.path
+          <path
             d="M718 58 C715 51, 722 45, 719 38"
-            className="stroke-muted-foreground/80"
+            className="modus-anim-steam-sm stroke-muted-foreground/80"
             strokeWidth="1.4"
             strokeLinecap="round"
-            initial={{ y: 0, opacity: prefersReduced ? 0.5 : 0 }}
-            animate={prefersReduced ? undefined : { y: [2, -5, -12], opacity: [0, 0.85, 0] }}
-            transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
           />
-          <motion.path
+          <path
             d="M725 57 C729 50, 722 44, 726 36"
-            className="stroke-brand-purple/60"
+            style={{ animationDelay: "0.9s", animationDuration: "3.1s" }}
+            className="modus-anim-steam-sm stroke-brand-purple/60"
             strokeWidth="1.3"
             strokeLinecap="round"
-            initial={{ y: 0, opacity: prefersReduced ? 0.45 : 0 }}
-            animate={prefersReduced ? undefined : { y: [2, -6, -13], opacity: [0, 0.78, 0] }}
-            transition={{ duration: 3.1, delay: 0.9, repeat: Infinity, ease: "easeInOut" }}
           />
           <rect
             x="707"
@@ -365,13 +307,7 @@ export function FooterHeroEchoDoodle() {
         {/* Center-right Potted Plant grounded flat on y=95.2 */}
         <g>
           <g transform="translate(776, 62)">
-            <motion.g
-              animate={prefersReduced ? undefined : { rotate: [-1.4, 1.4, -1.4] }}
-              transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}
-              variants={{
-                hovered: { rotate: [0, 5, -3, 0], transition: { duration: 0.9 } },
-              }}
-            >
+            <g className="modus-anim-sway" style={{ animationDuration: "5.2s" }}>
               <g transform="translate(-776, -62)">
                 <path
                   d="M776 62 C776 52, 775 44, 776 37"
@@ -392,7 +328,7 @@ export function FooterHeroEchoDoodle() {
                   strokeLinejoin="round"
                 />
               </g>
-            </motion.g>
+            </g>
           </g>
           <path
             d="M764 68 H788 L785 92.5 C784.5 94.2, 783 95.2, 781 95.2 H771 C769 95.2, 767.5 94.2, 767 92.5 Z"
@@ -411,10 +347,10 @@ export function FooterHeroEchoDoodle() {
           />
         </g>
 
-        {/* Right wing floating mini Canvas node + books + companion succulent flat on y=95.2 */}
-        <motion.g
-          animate={prefersReduced ? undefined : { y: [0, -2.5, 0] }}
-          transition={{ duration: 5.8, delay: 0.6, repeat: Infinity, ease: "easeInOut" }}
+        {/* Right wing floating mini Canvas node + books + companion succulent */}
+        <g
+          className="modus-anim-float-gentle"
+          style={{ animationDelay: "0.6s", animationDuration: "5.8s" }}
         >
           <rect
             x="890"
@@ -448,7 +384,7 @@ export function FooterHeroEchoDoodle() {
             className="fill-brand-purple-soft stroke-brand-purple"
             strokeWidth="1.1"
           />
-        </motion.g>
+        </g>
 
         <g>
           <rect
@@ -470,7 +406,6 @@ export function FooterHeroEchoDoodle() {
             strokeWidth="1.5"
           />
           <rect x="1096" y="74.5" width="20" height="3" rx="1.5" className="fill-brand-purple/85" />
-          {/* Tiny companion succulent */}
           <path
             d="M1168 72 C1163 62, 1164 52, 1168 48 C1172 52, 1173 62, 1168 72 Z"
             className="fill-[var(--ink-figure)] stroke-foreground/80 dark:fill-[oklch(0.28_0.006_280)]"
@@ -505,162 +440,12 @@ export function FooterHeroEchoDoodle() {
           strokeLinecap="round"
         />
       </svg>
-    </motion.div>
-  );
-}
-
-/**
- * Interactive liquid-droplet morph capsule matching the top navigation bar:
- * hovering GitHub Open Source triggers metaball coalescence and swaps smoothly with ThemeToggle.
- */
-function FooterLiquidActionPair() {
-  const prefersReduced = useReducedMotion();
-  const gooFilterId = `footer-goo-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [swapped, setSwapped] = React.useState(false);
-  const [hasInteracted, setHasInteracted] = React.useState(false);
-  const [isCoalescing, setIsCoalescing] = React.useState(false);
-  const swappedRef = React.useRef(false);
-  const timerRef = React.useRef<number | null>(null);
-
-  const triggerSwap = (nextSwapped: boolean) => {
-    if (prefersReduced || swappedRef.current === nextSwapped) return;
-    swappedRef.current = nextSwapped;
-    setHasInteracted(true);
-    setSwapped(nextSwapped);
-    setIsCoalescing(true);
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    timerRef.current = window.setTimeout(() => {
-      setIsCoalescing(false);
-    }, 740);
-  };
-
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const liquidTransition = {
-    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
-    scaleX: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-    scaleY: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-  };
-
-  const dissolveTransition = {
-    x: { duration: 0.72, ease: [0.32, 0.08, 0.24, 1] as const },
-    opacity: { duration: 0.72, times: [0, 0.45, 1], ease: "easeInOut" as const },
-  };
-
-  const toggleShiftX = swapped ? 166 : 0;
-  const githubShiftX = swapped ? -44 : 0;
-
-  return (
-    <div className="macos-glass mt-4 inline-flex h-12 items-center rounded-full p-1.5">
-      <div className="relative flex items-center gap-2" onMouseLeave={() => triggerSwap(false)}>
-        <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
-          <defs>
-            <filter id={gooFilterId} x="-20%" y="-40%" width="140%" height="180%">
-              <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
-              <feColorMatrix
-                in="blur"
-                mode="matrix"
-                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
-              />
-            </filter>
-          </defs>
-        </svg>
-
-        {/* Layer A: Liquid metaball droplet backgrounds (crisp at rest, fused in motion) */}
-        <div
-          aria-hidden="true"
-          style={{ filter: isCoalescing && !prefersReduced ? `url(#${gooFilterId})` : "none" }}
-          className="pointer-events-none absolute inset-0 flex items-center gap-2"
-        >
-          <motion.div
-            animate={
-              prefersReduced
-                ? { x: 0, scaleX: 1, scaleY: 1 }
-                : {
-                    x: toggleShiftX,
-                    scaleX: hasInteracted ? (swapped ? [1, 1.32, 1.001] : [1.001, 1.32, 1]) : 1,
-                    scaleY: hasInteracted ? (swapped ? [1, 0.84, 1.001] : [1.001, 0.84, 1]) : 1,
-                  }
-            }
-            transition={liquidTransition}
-            className="size-9 shrink-0 rounded-full bg-secondary"
-          />
-          <motion.div
-            animate={
-              prefersReduced
-                ? { x: 0, scaleX: 1, scaleY: 1 }
-                : {
-                    x: githubShiftX,
-                    scaleX: hasInteracted ? (swapped ? [1, 1.18, 1.001] : [1.001, 1.18, 1]) : 1,
-                    scaleY: hasInteracted ? (swapped ? [1, 0.88, 1.001] : [1.001, 0.88, 1]) : 1,
-                  }
-            }
-            transition={liquidTransition}
-            className="h-9 w-[158px] shrink-0 rounded-full bg-brand-purple"
-          />
-        </div>
-
-        {/* Layer B: Crisp foreground ThemeToggle + GitHub controls */}
-        <motion.div
-          animate={
-            prefersReduced
-              ? { x: 0, opacity: 1 }
-              : {
-                  x: toggleShiftX,
-                  opacity: hasInteracted ? (swapped ? [1, 0.2, 0.999] : [0.999, 0.2, 1]) : 1,
-                }
-          }
-          transition={dissolveTransition}
-          className="relative z-10 flex size-9 shrink-0 items-center justify-center [&_button]:size-9 [&_button]:hover:bg-transparent"
-        >
-          <ThemeToggle />
-        </motion.div>
-
-        <motion.div
-          onMouseEnter={() => triggerSwap(true)}
-          animate={
-            prefersReduced
-              ? { x: 0, opacity: 1 }
-              : {
-                  x: githubShiftX,
-                  opacity: hasInteracted ? (swapped ? [1, 0.2, 0.999] : [0.999, 0.2, 1]) : 1,
-                }
-          }
-          transition={dissolveTransition}
-          className="relative z-10 w-[158px] shrink-0"
-        >
-          <Button
-            nativeButton={false}
-            render={
-              <a
-                href="https://github.com/Karelaking"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Explore Karelaking open-source projects on GitHub"
-              />
-            }
-            className="h-9 w-[158px] justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium text-brand-purple-foreground shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <PikaIcon icon={GithubIcon} className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>GitHub Open Source</span>
-            <span className="sr-only"> (opens in a new tab)</span>
-          </Button>
-        </motion.div>
-      </div>
     </div>
   );
 }
 
 /**
- * Compact inline animated micro-SVG glyph for each Product link item.
+ * Compact inline micro-SVG glyph for each Product link item.
  */
 function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
   if (slug === "modus") {
@@ -681,15 +466,14 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
           className="fill-surface stroke-foreground/75"
           strokeWidth="1.3"
         />
-        <motion.rect
+        <rect
           x="10"
           y="7"
           width="8"
           height="8"
           rx="2"
-          className="fill-brand-purple-soft stroke-brand-purple"
+          className="fill-brand-purple-soft stroke-brand-purple transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
           strokeWidth="1.2"
-          variants={{ hovered: { x: 1.5, y: -1, transition: { duration: 0.25 } } }}
         />
       </svg>
     );
@@ -722,12 +506,11 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
           className="fill-brand-purple-soft stroke-brand-purple"
           strokeWidth="1.3"
         />
-        <motion.path
+        <path
           d="M8 10 H12"
           className="stroke-brand-purple"
           strokeWidth="1.5"
           strokeLinecap="round"
-          variants={{ hovered: { pathLength: [0.3, 1], transition: { duration: 0.3 } } }}
         />
       </svg>
     );
@@ -769,12 +552,11 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
           className="fill-brand-purple-soft stroke-brand-purple"
           strokeWidth="1.2"
         />
-        <motion.path
+        <path
           d="M5 8 C5 10.5, 9 10.5, 9 12 M15 8 C15 10.5, 11 10.5, 11 12"
           className="stroke-brand-purple"
           strokeWidth="1.25"
           strokeLinecap="round"
-          variants={{ hovered: { pathLength: [0.3, 1], transition: { duration: 0.4 } } }}
         />
       </svg>
     );
@@ -788,15 +570,14 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
       xmlns="http://www.w3.org/2000/svg"
       className="size-4 shrink-0 overflow-visible"
     >
-      <motion.rect
+      <rect
         x="4"
         y="3"
         width="12"
         height="3.5"
         rx="1.2"
-        className="fill-brand-purple-soft stroke-brand-purple"
+        className="fill-brand-purple-soft stroke-brand-purple transition-transform duration-200 group-hover:-translate-y-0.5 motion-reduce:transition-none"
         strokeWidth="1.2"
-        variants={{ hovered: { y: -1, transition: { duration: 0.25 } } }}
       />
       <rect
         x="3"
@@ -807,195 +588,29 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
         className="fill-card stroke-foreground/75"
         strokeWidth="1.2"
       />
-      <motion.rect
+      <rect
         x="2"
         y="13.5"
         width="16"
         height="3.5"
         rx="1.2"
-        className="fill-surface stroke-foreground/75"
+        className="fill-surface stroke-foreground/75 transition-transform duration-200 group-hover:translate-y-0.5 motion-reduce:transition-none"
         strokeWidth="1.2"
-        variants={{ hovered: { y: 1, transition: { duration: 0.25 } } }}
       />
     </svg>
   );
 }
 
 /**
- * Icon-only Back-to-top launch button with liquid-glass morphing droplet backdrop:
- * hovering coalesces the glass capsule smoothly while igniting compact exhaust puffs.
- */
-function BackToTopLaunchButton() {
-  const prefersReduced = useReducedMotion();
-  const topFilterId = `footer-top-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [hovered, setHovered] = React.useState(false);
-
-  const animateHover = hovered && !prefersReduced;
-
-  return (
-    <div className="relative inline-flex items-center justify-center overflow-visible">
-      <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
-        <defs>
-          <filter id={topFilterId} x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
-            <feColorMatrix
-              in="blur"
-              mode="matrix"
-              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -8"
-            />
-          </filter>
-        </defs>
-      </svg>
-
-      {/* Subtle liquid-glass morphing aura droplet under the Back-to-top button */}
-      <div
-        aria-hidden="true"
-        style={{ filter: animateHover ? `url(#${topFilterId})` : "none" }}
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
-      >
-        <motion.span
-          animate={
-            animateHover
-              ? {
-                  scaleX: [1, 1.22, 0.96, 1.1],
-                  scaleY: [1, 0.88, 1.14, 1.04],
-                }
-              : { scaleX: 1, scaleY: 1 }
-          }
-          transition={{ duration: 0.7, ease: [0.32, 0.08, 0.24, 1] }}
-          className="size-11 rounded-full bg-brand-purple/45"
-        />
-      </div>
-
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon"
-              aria-label="Scroll back to top"
-              onMouseEnter={() => setHovered(true)}
-              onMouseLeave={() => setHovered(false)}
-              onFocus={() => setHovered(true)}
-              onBlur={() => setHovered(false)}
-              onClick={() =>
-                window.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" })
-              }
-              className="relative z-10 size-11 rounded-full border border-brand-purple-foreground/35 bg-brand-purple/90 text-brand-purple-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_-6px_color-mix(in_oklab,var(--brand-purple)_55%,transparent)] backdrop-blur-md transition-colors hover:bg-brand-purple focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <motion.span
-                className="inline-flex items-center justify-center"
-                animate={
-                  animateHover
-                    ? {
-                        y: [-1, -3, -1.5, -3.2, -1],
-                        x: [-0.4, 0.4, -0.3, 0.3, 0],
-                      }
-                    : { y: 0, x: 0 }
-                }
-                transition={
-                  animateHover
-                    ? { duration: 0.42, repeat: Infinity, ease: "easeInOut" }
-                    : { duration: 0.2 }
-                }
-              >
-                <PikaIcon icon={ArrowUpIcon} className="size-4" aria-hidden="true" />
-              </motion.span>
-            </Button>
-          }
-        />
-        <TooltipContent side="left" sideOffset={8}>
-          Back to top
-        </TooltipContent>
-      </Tooltip>
-
-      {/* Compact downward thruster jet & smoke puffs inside reserved margin */}
-      {animateHover && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 40 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="pointer-events-none absolute top-full left-1/2 h-6 w-10 -translate-x-1/2 overflow-visible"
-        >
-          <motion.path
-            d="M17 0 V10"
-            className="stroke-brand-purple/80"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            animate={{ pathLength: [0.3, 1, 0.4], opacity: [0.5, 1, 0.4] }}
-            transition={{ duration: 0.4, repeat: Infinity, ease: "easeOut" }}
-          />
-          <motion.path
-            d="M23 0 V10"
-            className="stroke-brand-purple/80"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            animate={{ pathLength: [0.4, 1, 0.3], opacity: [0.4, 1, 0.5] }}
-            transition={{ duration: 0.4, delay: 0.14, repeat: Infinity, ease: "easeOut" }}
-          />
-          <motion.path
-            d="M20 0 V13"
-            className="stroke-foreground/75"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            animate={{ pathLength: [0.35, 1, 0.35], opacity: [0.45, 0.95, 0.4] }}
-            transition={{ duration: 0.36, delay: 0.08, repeat: Infinity, ease: "easeOut" }}
-          />
-
-          <motion.circle
-            cx="20"
-            cy="3"
-            r="2.6"
-            className="fill-brand-purple/50"
-            animate={{ cy: [3, 11, 20], r: [2, 3.8, 5], opacity: [0, 0.85, 0] }}
-            transition={{ duration: 0.72, repeat: Infinity, ease: "easeOut" }}
-          />
-          <motion.circle
-            cx="15"
-            cy="4"
-            r="2.2"
-            className="fill-muted-foreground/55"
-            animate={{
-              cx: [17, 12, 9],
-              cy: [3, 11, 19],
-              r: [1.8, 3.4, 4.4],
-              opacity: [0, 0.75, 0],
-            }}
-            transition={{ duration: 0.78, delay: 0.18, repeat: Infinity, ease: "easeOut" }}
-          />
-          <motion.circle
-            cx="25"
-            cy="4"
-            r="2.2"
-            className="fill-muted-foreground/55"
-            animate={{
-              cx: [23, 28, 31],
-              cy: [3, 11, 19],
-              r: [1.8, 3.4, 4.4],
-              opacity: [0, 0.75, 0],
-            }}
-            transition={{ duration: 0.78, delay: 0.34, repeat: Infinity, ease: "easeOut" }}
-          />
-        </svg>
-      )}
-    </div>
-  );
-}
-
-/**
  * Clean, structured multi-column footer matching the Hero atmospheric theme,
- * interactive SVG doodles, navbar liquid morph pill, and card-free Products link list.
+ * SSR SVG doodles, navbar liquid morph pill, and card-free Products link list.
  */
 export function SiteFooter() {
-  const prefersReduced = useReducedMotion();
-
   return (
     <footer
       id="site-footer"
-      className="relative w-full overflow-hidden border-t border-border bg-background text-foreground"
+      className="relative w-full overflow-hidden border-t border-border bg-background text-foreground [content-visibility:auto] [contain-intrinsic-size:auto_420px]"
     >
-      {/* Subtle Hero atmosphere + liquid glass top hairline seam */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-purple/45 to-transparent"
@@ -1011,7 +626,6 @@ export function SiteFooter() {
 
       <div className="site-container relative pt-10 pb-0 sm:pt-12 sm:pb-0">
         <div className="grid gap-10 md:grid-cols-12 md:items-start md:gap-8">
-          {/* Left Brand Column + Hero Word Doodles + Navbar Liquid Pill */}
           <div className="flex flex-col items-start md:col-span-5">
             <a
               href="#top"
@@ -1035,9 +649,7 @@ export function SiteFooter() {
             <FooterLiquidActionPair />
           </div>
 
-          {/* Right Side: Products, Workspace & Open Source categories aligned in the same row */}
           <div className="grid grid-cols-1 gap-7 sm:grid-cols-3 sm:gap-8 md:col-span-7">
-            {/* Products Category */}
             <div>
               <h2 className="flex items-center gap-2 border-b border-border/80 pb-2 font-heading text-base font-semibold tracking-tight text-foreground">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-purple-soft text-brand-purple">
@@ -1049,11 +661,10 @@ export function SiteFooter() {
                 <ul className="flex flex-col gap-1">
                   {FOOTER_PRODUCTS.map((product) => (
                     <li key={product.name}>
-                      <motion.a
+                      <a
                         href={product.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        whileHover={prefersReduced ? undefined : "hovered"}
                         className="group inline-flex min-h-11 items-center gap-2 rounded-md px-1 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none sm:min-h-9"
                       >
                         <ProductInlineMicroSvg slug={product.slug} />
@@ -1062,18 +673,17 @@ export function SiteFooter() {
                         </span>
                         <PikaIcon
                           icon={ArrowRightIcon}
-                          className="size-3 shrink-0 -rotate-45 opacity-55 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                          className="size-3 shrink-0 -rotate-45 opacity-55 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none"
                           aria-hidden="true"
                         />
                         <span className="sr-only"> (opens in a new tab)</span>
-                      </motion.a>
+                      </a>
                     </li>
                   ))}
                 </ul>
               </nav>
             </div>
 
-            {/* Workspace Category */}
             <div>
               <h2 className="flex items-center gap-2 border-b border-border/80 pb-2 font-heading text-base font-semibold tracking-tight text-foreground">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-purple-soft text-brand-purple">
@@ -1097,7 +707,6 @@ export function SiteFooter() {
               </nav>
             </div>
 
-            {/* Open Source Category */}
             <div>
               <h2 className="flex items-center gap-2 border-b border-border/80 pb-2 font-heading text-base font-semibold tracking-tight text-foreground">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-purple-soft text-brand-purple">
@@ -1128,7 +737,7 @@ export function SiteFooter() {
                           <>
                             <PikaIcon
                               icon={ArrowRightIcon}
-                              className="size-3 shrink-0 -rotate-45 opacity-55 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                              className="size-3 shrink-0 -rotate-45 opacity-55 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none"
                               aria-hidden="true"
                             />
                             <span className="sr-only"> (opens in a new tab)</span>
@@ -1143,12 +752,10 @@ export function SiteFooter() {
           </div>
         </div>
 
-        {/* Back-to-top Launch Button pinned cleanly to the bottom right */}
         <div className="relative z-10 mt-6 mb-2 flex justify-end">
           <BackToTopLaunchButton />
         </div>
 
-        {/* Full-container, centered Hero-echo SVG anchored flush along the footer bottom */}
         <FooterHeroEchoDoodle />
       </div>
     </footer>

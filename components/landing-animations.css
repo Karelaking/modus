@@ -1,0 +1,328 @@
+/* Scoped GPU-friendly CSS animations for Modus landing visuals & interactive pills */
+
+@keyframes modus-dash-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes modus-dash-flow-wide {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes modus-float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+@keyframes modus-float-y-gentle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes modus-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  92% {
+    transform: scaleY(0.12);
+  }
+  96% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes modus-steam-rise {
+  0% {
+    transform: translate(0, 4px);
+    opacity: 0;
+  }
+  45% {
+    transform: translate(2.5px, -9px);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-2px, -22px);
+    opacity: 0;
+  }
+}
+
+@keyframes modus-steam-rise-sm {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(-5px);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+
+@keyframes modus-pen-write {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-2.8deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+  75% {
+    transform: rotate(-2.2deg);
+  }
+}
+
+@keyframes modus-plant-sway {
+  0%,
+  100% {
+    transform: rotate(-1.1deg);
+  }
+  50% {
+    transform: rotate(1.1deg);
+  }
+}
+
+@keyframes modus-plant-sway-alt {
+  0%,
+  100% {
+    transform: rotate(1deg);
+  }
+  50% {
+    transform: rotate(-1deg);
+  }
+}
+
+@keyframes modus-sparkle-pulse {
+  0%,
+  100% {
+    transform: scale(0.92) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.16) rotate(10deg);
+  }
+}
+
+@keyframes modus-stroke-draw {
+  from {
+    stroke-dashoffset: var(--modus-dash-len, 1);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes modus-ink-line {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  58%,
+  86% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes modus-plane-fly {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes modus-smoke-puff {
+  0% {
+    transform: translate(0, 0) scale(0.8);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate(-26px, -11px) scale(1.7);
+    opacity: 0;
+  }
+}
+
+@keyframes modus-jet-flicker {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes modus-rocket-shake {
+  0%,
+  100% {
+    transform: translate(0, -1px);
+  }
+  25% {
+    transform: translate(0.4px, -3px);
+  }
+  50% {
+    transform: translate(-0.3px, -1.5px);
+  }
+  75% {
+    transform: translate(0.3px, -3.2px);
+  }
+}
+
+@keyframes modus-dot-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+}
+
+.modus-anim-dash {
+  animation: modus-dash-flow 2.8s linear infinite;
+}
+
+.modus-anim-dash-wide {
+  animation: modus-dash-flow-wide 1.5s linear infinite;
+}
+
+.modus-anim-float {
+  animation: modus-float-y 5.4s ease-in-out infinite;
+}
+
+.modus-anim-float-gentle {
+  animation: modus-float-y-gentle 5.2s ease-in-out infinite;
+}
+
+.modus-anim-blink {
+  animation: modus-blink 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.modus-anim-steam {
+  animation: modus-steam-rise 3s ease-in-out infinite;
+}
+
+.modus-anim-steam-sm {
+  animation: modus-steam-rise-sm 2.8s ease-in-out infinite;
+}
+
+.modus-anim-pen {
+  animation: modus-pen-write 3.6s ease-in-out infinite;
+}
+
+.modus-anim-sway {
+  animation: modus-plant-sway 6s ease-in-out infinite;
+}
+
+.modus-anim-sway-alt {
+  animation: modus-plant-sway-alt 4.8s ease-in-out infinite;
+}
+
+.modus-anim-sparkle {
+  animation: modus-sparkle-pulse 3.2s ease-in-out infinite;
+}
+
+.modus-anim-ink-line {
+  stroke-dasharray: 1;
+  animation: modus-ink-line 3.6s ease-in-out infinite;
+}
+
+.modus-anim-dot-pulse {
+  animation: modus-dot-pulse 2.2s ease-in-out infinite;
+}
+
+.modus-doodle-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group\/doodle:hover .modus-doodle-draw,
+.group\/doodle:focus-visible .modus-doodle-draw {
+  animation: modus-stroke-draw 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modus-plane-flight {
+  animation: modus-plane-fly 2.55s cubic-bezier(0.22, 1, 0.36, 1) var(--plane-delay, 0.12s) both;
+}
+
+.modus-smoke-puff {
+  animation: modus-smoke-puff 0.95s ease-out infinite;
+}
+
+.modus-jet-flicker {
+  transform-origin: top center;
+  animation: modus-jet-flicker 0.4s ease-out infinite;
+}
+
+.modus-rocket-shake {
+  animation: modus-rocket-shake 0.42s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modus-anim-dash,
+  .modus-anim-dash-wide,
+  .modus-anim-float,
+  .modus-anim-float-gentle,
+  .modus-anim-blink,
+  .modus-anim-steam,
+  .modus-anim-steam-sm,
+  .modus-anim-pen,
+  .modus-anim-sway,
+  .modus-anim-sway-alt,
+  .modus-anim-sparkle,
+  .modus-anim-ink-line,
+  .modus-anim-dot-pulse,
+  .modus-doodle-draw,
+  .modus-plane-flight,
+  .modus-smoke-puff,
+  .modus-jet-flicker,
+  .modus-rocket-shake {
+    animation: none !important;
+    transition: none !important;
+  }
+  .modus-anim-ink-line,
+  .modus-doodle-draw {
+    stroke-dashoffset: 0 !important;
+  }
+  .modus-plane-flight {
+    offset-distance: 100% !important;
+  }
+}

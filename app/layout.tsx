@@ -1,28 +1,84 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
+import { Bricolage_Grotesque, DM_Sans, Geist_Mono } from "next/font/google";
 import Provider from "@/components/provider";
 import "./globals.css";
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 
 const bricolageGrotesque = Bricolage_Grotesque({
   variable: "--font-display",
   subsets: ["latin"],
   weight: ["500", "600", "700"],
+  display: "swap",
 });
 
-const geistSans = Geist({
+const dmSans = DM_Sans({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    template: "%s | Modus",
+  },
   description:
-    "A calm, portable workspace unifying plain Markdown files, modular blocks, and spatial sketching.",
+    "A calm, portable local-first workspace unifying plain Markdown (.md) files, modular Notion-style blocks, spatial Excalidraw sketching, and a vault knowledge graph.",
+  applicationName: "Modus",
+  category: "Productivity",
+  keywords: [
+    "Markdown",
+    "local-first notes",
+    "BlockNote",
+    "Excalidraw",
+    "infinite canvas",
+    "knowledge graph",
+    "WikiLinks",
+    "personal knowledge management",
+  ],
+  authors: [{ name: "Karelaking", url: "https://github.com/Karelaking" }],
+  creator: "Karelaking",
+  alternates: {
+    canonical: "/",
+    types: {
+      "text/markdown": "/llms-full.txt",
+      "text/plain": "/llms.txt",
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "/",
+    siteName: "Modus",
+    title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    description:
+      "Write in plain Markdown. Organize into modular blocks. Sketch on an infinite canvas—stored locally with zero vendor lock-in.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    description:
+      "A calm, portable workspace unifying plain Markdown files, modular blocks, and spatial sketching.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-snippet": -1,
+      "max-image-preview": "large",
+      "max-video-preview": -1,
+    },
+  },
 };
 
 export const viewport: Viewport = {
@@ -41,7 +97,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${bricolageGrotesque.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${bricolageGrotesque.variable} ${dmSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Provider>{children}</Provider>
