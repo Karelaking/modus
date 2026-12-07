@@ -125,6 +125,7 @@ function LiquidActionPair() {
               href="https://github.com/Karelaking/modus"
               target="_blank"
               rel="noopener noreferrer"
+              aria-label="GitHub repository (opens in a new tab)"
             />
           }
           className="h-9 w-[104px] justify-center gap-2 rounded-full bg-transparent px-4 text-sm font-medium text-primary-foreground shadow-none hover:bg-transparent"

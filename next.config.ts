@@ -83,6 +83,10 @@ const nextConfig: NextConfig = {
     return {
       beforeFiles: [
         {
+          source: "/.well-known/:path*",
+          destination: "/well-known/:path*",
+        },
+        {
           source: "/",
           has: [{ type: "header", key: "accept", value: ".*text/markdown.*" }],
           missing: [{ type: "header", key: "accept", value: ".*text/html.*" }],

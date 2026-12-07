@@ -105,7 +105,12 @@ export function FooterLiquidActionPair() {
           <Button
             nativeButton={false}
             render={
-              <a href="https://github.com/Karelaking" target="_blank" rel="noopener noreferrer" />
+              <a
+                href="https://github.com/Karelaking"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub Open Source by Karelaking (opens in a new tab)"
+              />
             }
             className="h-9 w-[158px] justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium text-brand-purple-foreground shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >

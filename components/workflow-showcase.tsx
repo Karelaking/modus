@@ -204,7 +204,6 @@ export function WorkflowShowcase(): React.ReactNode {
             </CardHeader>
             <CardContent className="grid gap-6 pt-4 md:grid-cols-12 md:items-center">
               <pre
-                tabIndex={0}
                 aria-label="Example Modus Markdown file"
                 className="overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-6 text-foreground md:col-span-7"
               >

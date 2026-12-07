@@ -255,7 +255,7 @@ export function HeroCtaWithPlanes() {
         <Button
           size="lg"
           nativeButton={false}
-          render={<a href="#how-it-works" />}
+          render={<a href="#how-it-works" aria-label="Explore live workflow" />}
           className="relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base"
         >
           <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
@@ -278,7 +278,7 @@ export function HeroCtaWithPlanes() {
           variant="outline"
           size="lg"
           nativeButton={false}
-          render={<a href="#use-cases" />}
+          render={<a href="#use-cases" aria-label="See who it's for" />}
           className="relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base"
         >
           <span>See who it&apos;s for</span>
@@ -357,7 +357,7 @@ export function ClosingCtaButton() {
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
       onClick={() => setEngaged(false)}
-      render={<a ref={anchorRef} href="#how-it-works" />}
+      render={<a ref={anchorRef} href="#how-it-works" aria-label="Try the interactive flow" />}
       className="relative h-auto min-h-12 max-w-full gap-3 overflow-hidden rounded-full bg-brand-purple py-1.5 ps-6 pe-1.5 text-sm font-medium whitespace-normal text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] transition-colors hover:bg-brand-purple/92 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base sm:whitespace-nowrap"
     >
       <span
