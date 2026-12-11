@@ -135,13 +135,15 @@ function LiquidActionPair({ compact }: { compact: boolean }) {
             />
           }
           className={`relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
-            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4"
+            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4 max-sm:gap-0 max-sm:px-0"
           }`}
         >
           <PikaIcon icon={GithubIcon} className="size-6 shrink-0" aria-hidden="true" />
           <span
             className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] [text-box:trim-both_cap_alphabetic] ${NAV_MOTION} ${
-              compact ? "max-w-0 opacity-0" : "max-w-[52px] opacity-100"
+              compact
+                ? "max-w-0 opacity-0"
+                : "max-w-[52px] opacity-100 max-sm:max-w-0 max-sm:opacity-0"
             }`}
           >
             GitHub
