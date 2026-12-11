@@ -251,7 +251,7 @@ export default function Home() {
         {/* 3. Interactive Workflow Showcase (code-split client boundary, off-screen deferred paint) */}
         <section
           id="how-it-works"
-          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_560px]"
+          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
         >
           <div className="site-container">
             <WorkflowShowcase />
