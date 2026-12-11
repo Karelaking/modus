@@ -135,15 +135,13 @@ function LiquidActionPair({ compact }: { compact: boolean }) {
             />
           }
           className={`relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
-            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4 max-sm:gap-0 max-sm:px-0"
+            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4"
           }`}
         >
           <PikaIcon icon={GithubIcon} className="size-6 shrink-0" aria-hidden="true" />
           <span
             className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] [text-box:trim-both_cap_alphabetic] ${NAV_MOTION} ${
-              compact
-                ? "max-w-0 opacity-0"
-                : "max-w-[52px] opacity-100 max-sm:max-w-0 max-sm:opacity-0"
+              compact ? "max-w-0 opacity-0" : "max-w-[52px] opacity-100"
             }`}
           >
             GitHub
@@ -202,7 +200,7 @@ export function FloatingNavbar() {
             data-liquid-glass-surface
             aria-label="Modus — back to top"
             className={`macos-glass flex items-center rounded-full p-2 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${NAV_MOTION} ${
-              compact ? "gap-0" : "gap-2.5 max-sm:gap-0"
+              compact ? "gap-0" : "gap-2.5 max-md:gap-0"
             }`}
           >
             <span className="flex size-[42px] shrink-0 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
@@ -213,7 +211,7 @@ export function FloatingNavbar() {
               className={`grid min-w-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
                 compact
                   ? "grid-cols-[0fr] opacity-0"
-                  : "grid-cols-[1fr] opacity-100 max-sm:grid-cols-[0fr] max-sm:opacity-0"
+                  : "grid-cols-[1fr] opacity-100 max-md:grid-cols-[0fr] max-md:opacity-0"
               }`}
             >
               <span className="min-w-0 overflow-hidden whitespace-nowrap [text-box:trim-both_cap_alphabetic]">
@@ -357,7 +355,8 @@ export function FloatingNavbar() {
 
           {/* Mobile/tablet section menu: the center pill only fits at lg (1024px) and up,
               where its expanded labels would otherwise clip — so below that, navigation
-              lives here. On small phones the logo/GitHub labels stay icon-only (max-sm). */}
+              lives here. On mobile (<md) the logo is icon-only, which also keeps the
+              expanded bar narrow enough to fit small phones with the GitHub label visible. */}
           <div className="lg:hidden">
             <Popover>
               <PopoverTrigger

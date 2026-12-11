@@ -379,6 +379,12 @@ export function WebGlLiquidGlass({
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
+      const actionFocus = target.closest("[data-liquid-action]");
+      if (mode === "surfaces" && actionFocus) {
+        hasFocus = false;
+        requestDraw();
+        return;
+      }
       const bounds = target.getBoundingClientRect();
       const rootBounds = container.getBoundingClientRect();
       pointerX = Math.min(
