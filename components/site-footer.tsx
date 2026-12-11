@@ -655,9 +655,9 @@ export function SiteFooter() {
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-purple-soft text-brand-purple">
                   <PikaIcon icon={LayerThreeIcon} className="size-3.5" aria-hidden="true" />
                 </span>
-                <span>Products</span>
+                <span>Other projects</span>
               </h2>
-              <nav aria-label="Footer products navigation" className="mt-3">
+              <nav aria-label="Footer other projects" className="mt-3">
                 <ul className="flex flex-col gap-1">
                   {FOOTER_PRODUCTS.map((product) => (
                     <li key={product.name}>

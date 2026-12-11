@@ -1,16 +1,11 @@
 "use client";
 
 import * as React from "react";
-import dynamic from "next/dynamic";
 
 import { ThemeProvider, type ThemeProviderProps } from "@/components/theme-provider";
 import { DirectionProvider } from "@/components/ui/direction";
-import type { Toaster as ToasterType } from "@/components/ui/toast";
+import { Toaster, type Toaster as ToasterType } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
-
-const LazyToaster = dynamic(() => import("@/components/ui/toast").then((m) => m.Toaster), {
-  ssr: false,
-});
 
 type ProviderSlot = (children: React.ReactNode) => React.ReactNode;
 
@@ -65,7 +60,7 @@ export function Provider({
   }
 
   if (toaster !== false) {
-    providers.push(withProvider(LazyToaster, toaster));
+    providers.push(withProvider(Toaster, toaster));
   }
 
   return composeProviders(providers, children);

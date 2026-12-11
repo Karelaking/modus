@@ -18,6 +18,13 @@ import { CtaUnderlineWord, VaultOnboardingIllustration } from "@/components/noti
 import { FooterHeroEchoDoodle } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -69,6 +76,89 @@ function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
         </Button>
       )}
     </header>
+  );
+}
+
+const SAMPLE_VAULT_FILES = [
+  {
+    path: "Welcome to Modus.md",
+    title: "Welcome to Modus",
+    content: `# Welcome to Modus\n\nA small sample vault to explore how Modus turns portable Markdown into editable blocks.\n\n## Try it out\n\n- Type [[ to link a related note\n- Use / on a new line to insert a block\n- Your real notes stay in the local folder you choose`,
+  },
+  {
+    path: "Planning/Weekly Roadmap.md",
+    title: "Weekly Roadmap",
+    content: `# Weekly Roadmap\n\n## This week\n\n- [ ] Gather project ideas\n- [ ] Turn the best idea into a short outline\n- [x] Keep the plan in plain Markdown\n\nRelated: [[Welcome to Modus]]`,
+  },
+  {
+    path: "Ideas/Canvas & Blocks.md",
+    title: "Canvas & Blocks",
+    content: `# Canvas & Blocks\n\nBreak a big idea into smaller pieces, then connect related notes with [[Welcome to Modus]].\n\n> [!TIP]\n> Markdown remains readable and portable outside Modus, too.`,
+  },
+] as const;
+
+function SampleVaultPreview() {
+  const [open, setOpen] = React.useState(false);
+  const [activePath, setActivePath] = React.useState<(typeof SAMPLE_VAULT_FILES)[number]["path"]>(
+    SAMPLE_VAULT_FILES[0].path,
+  );
+  const activeFile = SAMPLE_VAULT_FILES.find((file) => file.path === activePath)!;
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        onClick={() => setOpen(true)}
+        className="min-h-11 w-full rounded-full border-border/80 bg-surface/50"
+      >
+        <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
+        <span>Preview a sample vault</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[min(42rem,calc(100dvh-2rem))] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Explore a sample vault</DialogTitle>
+            <DialogDescription>
+              Browse a few example Markdown files. This preview is read-only and does not need
+              folder access.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid min-h-0 gap-4 md:grid-cols-[minmax(12rem,0.8fr)_minmax(0,1.6fr)]">
+            <nav aria-label="Sample vault files" className="flex flex-col gap-1">
+              {SAMPLE_VAULT_FILES.map((file) => (
+                <button
+                  key={file.path}
+                  type="button"
+                  aria-pressed={activePath === file.path}
+                  onClick={() => setActivePath(file.path)}
+                  className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                    activePath === file.path
+                      ? "bg-brand-purple-soft font-medium text-brand-purple"
+                      : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  <PikaIcon icon={File02Icon} className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{file.path}</span>
+                </button>
+              ))}
+            </nav>
+            <article className="min-w-0 rounded-xl border border-border bg-background p-4">
+              <p className="mb-3 truncate font-mono text-[11px] text-muted-foreground">
+                {activeFile.path}
+              </p>
+              <h3 className="mb-3 font-heading text-lg font-semibold text-foreground">
+                {activeFile.title}
+              </h3>
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/85">
+                {activeFile.content}
+              </pre>
+            </article>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -238,6 +328,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 >
                   <span>Choose another folder</span>
                 </Button>
+                <SampleVaultPreview />
               </div>
             </CardContent>
           </Card>
@@ -423,6 +514,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                   <PikaIcon icon={ArrowRightIcon} className="size-4" />
                 </span>
               </Button>
+              <SampleVaultPreview />
               {savedVaults.length > 0 && (
                 <div className="flex flex-col gap-1.5 border-t border-border/70 pt-2">
                   <span className="text-xs font-medium text-muted-foreground">Existing Vaults</span>

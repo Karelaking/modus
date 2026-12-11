@@ -15,6 +15,7 @@ import {
   File02Icon,
   FolderIcon,
   HomeSimpleIcon,
+  InformationCircleIcon,
   LayerThreeIcon,
   LayoutGridStackLeftIcon,
   MapIcon,
@@ -66,6 +67,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Sidebar,
   SidebarContent,
@@ -1013,8 +1015,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       </a>
       <Sidebar collapsible="icon">
         <SidebarHeader className="gap-2 p-2.5">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className="flex items-center justify-between gap-2 px-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:px-0">
+            <div className="flex min-w-0 items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <SidebarTrigger className="size-7 shrink-0 text-muted-foreground hover:text-foreground" />
               <DropdownMenu
                 open={vaultSwitcherOpen}
@@ -1028,7 +1030,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 <DropdownMenuTrigger
                   aria-label={`Switch vault (current: ${vaultState.vaultName})`}
                   title="Switch vault or add a new vault"
-                  className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:hidden"
+                  className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
                   <span
                     aria-hidden="true"
@@ -1036,10 +1038,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   >
                     {(vaultState.vaultName.trim()[0] ?? "M").toUpperCase()}
                   </span>
-                  <span className="truncate">{vaultState.vaultName}</span>
+                  <span className="truncate group-data-[collapsible=icon]:hidden">
+                    {vaultState.vaultName}
+                  </span>
                   <PikaIcon
                     icon={ChevronDownIcon}
-                    className="size-3.5 shrink-0 text-muted-foreground"
+                    className="size-3.5 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
                     aria-hidden="true"
                   />
                 </DropdownMenuTrigger>
@@ -1136,7 +1140,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   kind: routeMode === "canvas" ? "canvas" : "note",
                 })
               }
-              className="size-7 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden"
+              className="hidden size-8 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:flex"
             >
               <PikaIcon icon={PencilEditIcon} className="size-4" aria-hidden="true" />
             </Button>
@@ -1234,7 +1238,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 
-                <SidebarMenuItem>
+                <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
                   <SidebarMenuButton
                     type="button"
                     onClick={() =>
@@ -1408,16 +1412,87 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 <PikaIcon icon={RefreshIcon} className="size-4" aria-hidden="true" />
               </Button>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open Vault Settings"
-              title="Vault Settings"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <PikaIcon icon={Settings01Icon} className="size-4" aria-hidden="true" />
-            </Button>
+            <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Help and keyboard shortcuts"
+                      title="Help and keyboard shortcuts"
+                      className="size-8 [@media(pointer:coarse)]:size-11"
+                    />
+                  }
+                >
+                  <PikaIcon icon={InformationCircleIcon} className="size-4" aria-hidden="true" />
+                </PopoverTrigger>
+                <PopoverContent
+                  side="right"
+                  align="end"
+                  sideOffset={8}
+                  className="w-[min(20rem,calc(100vw-2rem))] gap-3 p-4"
+                >
+                  <div className="space-y-1">
+                    <h2 className="font-heading text-sm font-semibold text-foreground">
+                      Workspace help
+                    </h2>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Quick ways to search, link, and edit your local notes.
+                    </p>
+                  </div>
+                  <div className="space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-foreground">Search pages</p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          Find notes and canvases across this vault.
+                        </p>
+                      </div>
+                      <kbd className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        Ctrl / ⌘ K
+                      </kbd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-foreground">Toggle the sidebar</p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          Collapse it for more writing space.
+                        </p>
+                      </div>
+                      <kbd className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        Ctrl / ⌘ B
+                      </kbd>
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">Link related notes</p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        Type <code className="rounded bg-surface px-1 font-mono">[[</code> in an
+                        editor to find another vault note.
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">Reorder blocks</p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        Use the block handle to drag, or press Alt + ↑ / ↓ to move a block.
+                      </p>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Open Vault Settings"
+                title="Vault Settings"
+                onClick={() => setSettingsOpen(true)}
+                className="size-8 [@media(pointer:coarse)]:size-11"
+              >
+                <PikaIcon icon={Settings01Icon} className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         </SidebarFooter>
         <SidebarRail />
