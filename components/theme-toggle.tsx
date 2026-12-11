@@ -9,9 +9,14 @@ import { Button } from "@/components/ui/button";
 
 interface ThemeToggleProps {
   onThemeChange?: (nextTheme: "light" | "dark") => void;
+  /** Size class for the sun/moon glyph (defaults to the standard size-4). */
+  iconClassName?: string;
 }
 
-export function ThemeToggle({ onThemeChange }: ThemeToggleProps = {}): React.ReactNode {
+export function ThemeToggle({
+  onThemeChange,
+  iconClassName = "size-4",
+}: ThemeToggleProps = {}): React.ReactNode {
   const { resolvedTheme, setTheme } = useTheme();
 
   return (
@@ -27,8 +32,16 @@ export function ThemeToggle({ onThemeChange }: ThemeToggleProps = {}): React.Rea
       }}
       className="size-10 rounded-full text-foreground/80 hover:bg-foreground/8 hover:text-foreground md:size-9"
     >
-      <PikaIcon icon={SunIcon} className="hidden size-4 dark:block" aria-hidden="true" />
-      <PikaIcon icon={MoonIcon} className="block size-4 dark:hidden" aria-hidden="true" />
+      <PikaIcon
+        icon={SunIcon}
+        className={`hidden ${iconClassName} dark:block`}
+        aria-hidden="true"
+      />
+      <PikaIcon
+        icon={MoonIcon}
+        className={`block ${iconClassName} dark:hidden`}
+        aria-hidden="true"
+      />
     </Button>
   );
 }

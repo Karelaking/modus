@@ -4,11 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { PikaIcon } from "@pikaicons/react";
 import {
+  BulbOnIcon,
   BurgerMenuThreeIcon,
   File02Icon,
+  FolderIcon,
   GithubIcon,
   GridDashboard02Icon,
+  LockOpenIcon,
   PaintBrushIcon,
+  QuestionMarkCircleIcon,
 } from "@pikaicons/core-free";
 
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -22,102 +26,104 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { WebGlLiquidGlass } from "@/components/webgl-liquid-glass";
 
 /**
- * Coalescing liquid water-droplet swap between ThemeToggle and GitHub inside Pill 3.
- * Driven by CSS transitions + SVG metaball filter for zero JS animation-frame overhead,
- * while respecting `prefers-reduced-motion: reduce`.
+ * Keep action hit areas stationary; a local WebGL layer animates between the fixed capsule
+ * fills while the button icons and labels stay above it.
  */
-function LiquidActionPair() {
-  const [swapped, setSwapped] = React.useState(false);
-  const [isCoalescing, setIsCoalescing] = React.useState(false);
-  const swappedRef = React.useRef(false);
-  const timerRef = React.useRef<number | null>(null);
+type NavIcon = React.ComponentProps<typeof PikaIcon>["icon"];
 
-  const triggerSwap = (nextSwapped: boolean) => {
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    if (swappedRef.current === nextSwapped) return;
-    swappedRef.current = nextSwapped;
-    setSwapped(nextSwapped);
-    setIsCoalescing(true);
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    timerRef.current = window.setTimeout(() => {
-      setIsCoalescing(false);
-    }, 700);
-  };
+/**
+ * One shared motion curve for every shrink/expand property (width, height,
+ * padding, gap, grid columns, opacity) so all pieces move together instead
+ * of finishing at different times — mismatched timings read as "harsh".
+ */
+const NAV_MOTION =
+  "duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
+/**
+ * Icon + text label that cross-fades between the two navbar states: expanded
+ * shows the text, compact (scrolled down) collapses the text and reveals the
+ * icon instead. Width animates via grid-template-columns (0fr <-> 1fr), which
+ * tracks the real rendered width — unlike max-width, which sits idle until
+ * it crosses the content width and then clips abruptly. The text stays in
+ * the accessibility tree either way, so icon-only links keep their name.
+ */
+function NavLabel({
+  compact,
+  icon,
+  label,
+  withGap = true,
+}: {
+  compact: boolean;
+  icon: NavIcon;
+  label: string;
+  /** Gap between icon and label in compact state. Vault opts out so its
+   *  icon sits with equal padding on all four sides. */
+  withGap?: boolean;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center transition-[gap] ${NAV_MOTION} ${
+        withGap && compact ? "gap-2" : "gap-0"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`grid shrink-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
+          compact ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0"
+        }`}
+      >
+        <span className="flex min-w-0 items-center overflow-hidden">
+          <PikaIcon icon={icon} className="size-6 shrink-0" aria-hidden="true" />
+        </span>
+      </span>
+      <span
+        className={`grid min-w-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
+          compact ? "grid-cols-[0fr] opacity-0" : "grid-cols-[1fr] opacity-100"
+        }`}
+      >
+        <span className="min-w-0 overflow-hidden whitespace-nowrap [text-box:trim-both_cap_alphabetic]">
+          {label}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function LiquidActionPair({ compact }: { compact: boolean }) {
+  const actionPairRef = React.useRef<HTMLDivElement>(null);
 
   return (
-    <div className="relative flex items-center gap-2" onMouseLeave={() => triggerSwap(false)}>
-      {/* Inline SVG metaball filter for liquid droplet coalescence */}
-      <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
-        <defs>
-          <filter id="nav-liquid-goo">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
-            <feColorMatrix
-              in="blur"
-              mode="matrix"
-              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
-            />
-          </filter>
-        </defs>
-      </svg>
-
-      {/* Layer A: Liquid metaball droplet backgrounds */}
+    <div
+      ref={actionPairRef}
+      className={`relative isolate flex h-[54px] shrink-0 items-center gap-1.5 transition-[width] ${NAV_MOTION} ${
+        compact ? "w-[114px]" : "w-[176px]"
+      }`}
+    >
+      <WebGlLiquidGlass containerRef={actionPairRef} mode="actions" />
       <div
-        aria-hidden="true"
-        style={{ filter: isCoalescing ? "url(#nav-liquid-goo)" : "none" }}
-        className="pointer-events-none absolute inset-0 flex items-center gap-2"
+        data-liquid-action
+        className="group/theme-action relative flex size-[54px] shrink-0 items-center justify-center [&_button]:relative [&_button]:z-30 [&_button]:size-[54px]"
       >
-        <div
-          style={{
-            transform: swapped ? "translateX(112px)" : "translateX(0px)",
-          }}
-          className={`h-9 w-9 shrink-0 rounded-full bg-secondary transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-            isCoalescing ? "scale-x-125 scale-y-85" : "scale-100"
-          }`}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-full bg-secondary transition-colors group-hover/theme-action:bg-secondary/80 group-focus-within/theme-action:bg-secondary/80 motion-reduce:transition-none"
         />
-        <div
-          style={{
-            transform: swapped ? "translateX(-44px)" : "translateX(0px)",
-          }}
-          className={`h-9 w-[104px] shrink-0 rounded-full bg-primary transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-            isCoalescing ? "scale-x-115 scale-y-90" : "scale-100"
-          }`}
-        />
-      </div>
-
-      {/* Layer B: Crisp foreground ThemeToggle + GitHub controls */}
-      <div
-        style={{ transform: swapped ? "translateX(112px)" : "translateX(0px)" }}
-        className={`relative z-10 flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none [&_button]:size-9 [&_button]:hover:bg-transparent ${
-          isCoalescing ? "opacity-65" : "opacity-100"
-        }`}
-      >
-        <ThemeToggle />
+        <ThemeToggle iconClassName="size-6" />
       </div>
 
       <div
-        onMouseEnter={() => triggerSwap(true)}
-        style={{ transform: swapped ? "translateX(-44px)" : "translateX(0px)" }}
-        className={`relative z-10 w-[104px] shrink-0 transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-          isCoalescing ? "opacity-65" : "opacity-100"
+        data-liquid-action
+        className={`group/github-action relative h-[54px] shrink-0 transition-[width] ${NAV_MOTION} ${
+          compact ? "w-[54px]" : "w-[116px]"
         }`}
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-full bg-primary transition-colors group-hover/github-action:bg-primary/90 group-focus-within/github-action:bg-primary/90 motion-reduce:transition-none"
+        />
         <Button
           nativeButton={false}
           render={
@@ -128,11 +134,18 @@ function LiquidActionPair() {
               aria-label="GitHub repository (opens in a new tab)"
             />
           }
-          className="h-9 w-[104px] justify-center gap-2 rounded-full bg-transparent px-4 text-sm font-medium text-primary-foreground shadow-none hover:bg-transparent"
+          className={`relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
+            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4"
+          }`}
         >
-          <PikaIcon icon={GithubIcon} className="size-4 shrink-0" aria-hidden="true" />
-          <span>GitHub</span>
-          <span className="sr-only"> repository (opens in a new tab)</span>
+          <PikaIcon icon={GithubIcon} className="size-6 shrink-0" aria-hidden="true" />
+          <span
+            className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] [text-box:trim-both_cap_alphabetic] ${NAV_MOTION} ${
+              compact ? "max-w-0 opacity-0" : "max-w-[52px] opacity-100"
+            }`}
+          >
+            GitHub
+          </span>
         </Button>
       </div>
     </div>
@@ -147,29 +160,83 @@ function LiquidActionPair() {
  * Scaled cleanly with cohesive tight spacing between pills.
  */
 export function FloatingNavbar() {
+  const navRef = React.useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = React.useState(false);
+
+  // Scrolling down past a small threshold collapses the bar to icons;
+  // scrolling up (or returning near the top) expands the labels again.
+  // Hysteresis on direction changes keeps it from flickering mid-gesture.
+  React.useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y <= 8) {
+        setCompact(false);
+      } else if (y > lastY + 6 && y > 140) {
+        setCompact(true);
+      } else if (y < lastY - 6) {
+        setCompact(false);
+      }
+      lastY = y;
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
     <header className="pointer-events-none fixed inset-x-0 top-3.5 z-40 px-4 sm:top-5 sm:px-6">
-      <div className="mx-auto flex w-fit max-w-full items-center justify-center gap-2.5 sm:gap-4">
+      <div
+        ref={navRef}
+        data-liquid-glass-nav
+        className={`relative mx-auto flex w-fit max-w-full items-center justify-center gap-2.5 sm:gap-4`}
+      >
+        <WebGlLiquidGlass containerRef={navRef} mode="surfaces" />
+
         {/* 1. Scaled Floating Logo Capsule */}
-        <div className="pointer-events-auto shrink-0">
+        <div className="pointer-events-auto relative z-20 shrink-0">
           <a
             href="#top"
-            className="macos-glass flex h-12 items-center gap-2.5 rounded-full px-4 font-heading text-base font-semibold tracking-tight text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:px-5"
+            data-liquid-glass-surface
+            aria-label="Modus — back to top"
+            className={`macos-glass flex h-[58px] items-center rounded-full px-4 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:px-5 ${NAV_MOTION} ${
+              compact ? "gap-0" : "gap-2.5"
+            }`}
           >
-            <span className="flex size-7 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
-              <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
+            <span className="flex size-[42px] shrink-0 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
+              <PikaIcon icon={File02Icon} className="size-6" aria-hidden="true" />
             </span>
-            <span>Modus</span>
+            <span
+              aria-hidden="true"
+              className={`grid min-w-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
+                compact ? "grid-cols-[0fr] opacity-0" : "grid-cols-[1fr] opacity-100"
+              }`}
+            >
+              <span className="min-w-0 overflow-hidden whitespace-nowrap [text-box:trim-both_cap_alphabetic]">
+                Modus
+              </span>
+            </span>
+            <span className="sr-only">Modus</span>
           </a>
         </div>
 
         {/* 2. Scaled Floating Center NavigationMenu Capsule */}
-        <div className="macos-glass pointer-events-auto hidden h-12 items-center rounded-full px-2.5 md:flex">
+        <div
+          data-liquid-glass-surface
+          className="macos-glass pointer-events-auto relative z-20 hidden h-[58px] items-center rounded-full px-2.5 md:flex"
+        >
           <NavigationMenu align="center">
             <NavigationMenuList className="gap-1">
               <NavigationMenuItem>
-                <NavigationMenuTrigger className="h-9 rounded-full bg-transparent px-3.5 text-sm font-medium text-foreground/90 hover:bg-foreground/8 data-open:bg-foreground/8 data-popup-open:bg-foreground/8">
-                  Workspace
+                <NavigationMenuTrigger
+                  aria-label="Workspace"
+                  className={`h-[54px] rounded-full bg-transparent text-sm font-medium text-foreground/90 transition-[padding] hover:bg-foreground/8 data-open:bg-foreground/8 data-popup-open:bg-foreground/8 [&>svg:last-of-type]:transition-[max-width,opacity,margin] [&>svg:last-of-type]:duration-[450ms] [&>svg:last-of-type]:ease-[cubic-bezier(0.22,1,0.36,1)] [&>svg:last-of-type]:motion-reduce:transition-none ${NAV_MOTION} ${
+                    compact
+                      ? "pl-[22px] pr-3.5 [&>svg:last-of-type]:ml-0 [&>svg:last-of-type]:max-w-0 [&>svg:last-of-type]:opacity-0"
+                      : "px-3.5 [&>svg:last-of-type]:ml-1 [&>svg:last-of-type]:max-w-4 [&>svg:last-of-type]:opacity-100"
+                  }`}
+                >
+                  <NavLabel compact={compact} icon={GridDashboard02Icon} label="Workspace" />
                 </NavigationMenuTrigger>
                 <NavigationMenuContent className="w-72 p-1.5">
                   <div className="grid gap-1">
@@ -219,45 +286,58 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#capabilities"
-                  className="h-9 rounded-full px-3.5 py-2 text-sm font-medium text-foreground/80 hover:bg-foreground/8 hover:text-foreground"
+                  className={`h-[54px] gap-0 rounded-full py-2 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
+                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  }`}
                 >
-                  Capabilities
+                  <NavLabel compact={compact} icon={BulbOnIcon} label="Capabilities" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
 
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#use-cases"
-                  className="h-9 rounded-full px-3.5 py-2 text-sm font-medium text-foreground/80 hover:bg-foreground/8 hover:text-foreground"
+                  className={`h-[54px] gap-0 rounded-full py-2 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
+                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  }`}
                 >
-                  Use cases
+                  <NavLabel compact={compact} icon={PaintBrushIcon} label="Use cases" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
 
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#faq"
-                  className="h-9 rounded-full px-3.5 py-2 text-sm font-medium text-foreground/80 hover:bg-foreground/8 hover:text-foreground"
+                  className={`h-[54px] gap-0 rounded-full py-2 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
+                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  }`}
                 >
-                  FAQ
+                  <NavLabel compact={compact} icon={QuestionMarkCircleIcon} label="FAQ" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
 
               <NavigationMenuItem>
                 <NavigationMenuLink
                   render={<Link href="/dashboard/recent" />}
-                  className="h-9 rounded-full px-3.5 py-2 text-sm font-medium text-foreground/80 hover:bg-foreground/8 hover:text-foreground"
+                  className={`h-[54px] gap-0 rounded-full py-2 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
+                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  }`}
                 >
-                  Library
+                  <NavLabel compact={compact} icon={FolderIcon} label="Library" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
 
               <NavigationMenuItem>
                 <NavigationMenuLink
                   render={<Link href="/dashboard" />}
-                  className="h-9 rounded-full bg-brand-purple-soft px-3.5 py-2 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
+                  className="gap-0 rounded-full bg-brand-purple-soft p-3.5 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
                 >
-                  Open vault
+                  <NavLabel
+                    compact={compact}
+                    icon={LockOpenIcon}
+                    label="Open vault"
+                    withGap={false}
+                  />
                 </NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
@@ -265,8 +345,11 @@ export function FloatingNavbar() {
         </div>
 
         {/* 3. Scaled Floating Utility, CTA & Mobile Menu Capsule */}
-        <div className="macos-glass pointer-events-auto flex h-12 shrink-0 items-center gap-1.5 rounded-full p-1.5">
-          <LiquidActionPair />
+        <div
+          data-liquid-glass-surface
+          className="macos-glass pointer-events-auto relative z-20 flex h-[58px] shrink-0 items-center gap-1.5 rounded-full p-0.5"
+        >
+          <LiquidActionPair compact={compact} />
 
           {/* Compact mobile section menu so < 768px visitors retain full page navigation */}
           <div className="md:hidden">
