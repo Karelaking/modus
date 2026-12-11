@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
   ArrowRightIcon,
   CheckTickCircleIcon,
+  File02Icon,
   FolderIcon,
   LockCloseIcon,
   RefreshIcon,
@@ -38,11 +40,44 @@ interface VaultOnboardingProps {
 const EMPTY_SUBSCRIBE = () => () => {};
 
 /**
+ * Minimal top bar for first-run onboarding: gives every state a real way back to the
+ * marketing site (the vault gate previously had no escape hatch) and keeps the workspace
+ * return action in one predictable place.
+ */
+function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
+  return (
+    <header className="site-container relative z-10 flex w-full items-center justify-between gap-3 pt-1">
+      <Link
+        href="/"
+        aria-label="Modus — back to the landing page"
+        className="macos-glass flex h-10 items-center gap-2 rounded-full px-3.5 font-heading text-sm font-semibold tracking-tight text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <span className="flex size-6 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
+          <PikaIcon icon={File02Icon} className="size-3.5" aria-hidden="true" />
+        </span>
+        <span>Modus</span>
+      </Link>
+      {onCancel && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onCancel}
+          className="h-9 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground"
+        >
+          Back to workspace
+        </Button>
+      )}
+    </header>
+  );
+}
+
+/**
  * Obsidian-like Vault onboarding view: connects a real local drive folder via the File System
  * Access API and initializes the site-managed `.modus/config.json` file on disk.
  */
 export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardingProps) {
-  const [vaultPathLabel, setVaultPathLabel] = React.useState("~/Documents/Modus-Vault");
+  const [vaultPathLabel, setVaultPathLabel] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [savedVaults, setSavedVaults] = React.useState<SavedVaultSummary[]>([]);
@@ -113,12 +148,13 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
           aria-hidden="true"
           className="notion-grid-corner pointer-events-none fixed inset-0 opacity-65"
         />
+        <OnboardingTopBar />
         <main className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-4 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
           <div className="flex flex-col items-center justify-center gap-3 text-center lg:col-span-7 lg:items-start lg:gap-4 lg:text-left">
             <h1 className="font-heading text-3xl leading-[1.08] font-bold tracking-[-0.03em] text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
               <CtaUnderlineWord variant="underline">Reconnect</CtaUnderlineWord> your vault.
             </h1>
-            <p className="type-body hidden max-w-lg text-muted-foreground lg:block">
+            <p className="type-body max-w-lg text-muted-foreground">
               Browser security requires a quick confirmation to resume reading and writing{" "}
               <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
                 .md
@@ -222,6 +258,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
         className="notion-grid-corner pointer-events-none fixed inset-0 opacity-65"
       />
       <div aria-hidden="true" className="faq-ellipse-glow pointer-events-none fixed inset-0" />
+      <OnboardingTopBar onCancel={onCancel} />
 
       <main className="site-container relative z-10 my-auto grid min-h-0 w-full items-stretch gap-3.5 py-2 lg:grid-cols-12 lg:gap-12 lg:py-4">
         {/* Left Side: Bold Heading on all devices; subtext & bullet points on desktop */}
@@ -231,7 +268,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
               Open your <CtaUnderlineWord variant="underline">local</CtaUnderlineWord> Modus{" "}
               <CtaUnderlineWord variant="loop">vault</CtaUnderlineWord>.
             </h1>
-            <p className="type-body hidden max-w-lg text-muted-foreground lg:block">
+            <p className="type-body max-w-lg text-muted-foreground">
               Just like Obsidian, every{" "}
               <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
                 .md
@@ -305,17 +342,6 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 Select Local Vault Folder
               </h2>
               <div className="flex items-center gap-2">
-                {onCancel && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={onCancel}
-                    className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:min-h-10"
-                  >
-                    Back to workspace
-                  </Button>
-                )}
                 <PikaIcon
                   icon={FolderIcon}
                   className="size-4 text-brand-purple"
@@ -337,7 +363,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="disk-path-label" className="text-xs text-muted-foreground">
-                Vault display label (optional)
+                Vault path label (optional)
               </Label>
               <Input
                 id="disk-path-label"
@@ -347,9 +373,22 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 spellCheck={false}
                 value={vaultPathLabel}
                 onChange={(e) => setVaultPathLabel(e.target.value)}
-                placeholder="~/Documents/Modus-Vault"
-                className="h-9 bg-surface/60 font-mono text-xs"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && supportsDiskApi && !busy) {
+                    e.preventDefault();
+                    void handleOpenDiskVault();
+                  }
+                }}
+                placeholder="e.g. Course notes"
+                aria-describedby="disk-path-label-help"
+                className="h-9 bg-surface/60 text-xs"
               />
+              <p
+                id="disk-path-label-help"
+                className="text-[11px] leading-relaxed text-muted-foreground"
+              >
+                A friendly label shown in your workspace. You pick the real folder next.
+              </p>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -357,6 +396,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 type="button"
                 size="lg"
                 disabled={busy || !supportsDiskApi}
+                aria-describedby={!supportsDiskApi ? "vault-picker-unavailable" : undefined}
                 onClick={handleOpenDiskVault}
                 className="group/vault-cta relative flex h-12 w-full cursor-pointer items-center justify-between gap-3 overflow-hidden rounded-full border border-brand-purple/20 bg-brand-purple p-1.5 ps-4 text-sm font-medium text-brand-purple-foreground shadow-[0_14px_34px_-12px_color-mix(in_oklab,var(--brand-purple)_70%,transparent),inset_0_1px_0_color-mix(in_oklab,white_28%,transparent)] transition-all duration-200 hover:bg-brand-purple/94 hover:shadow-[0_18px_40px_-12px_color-mix(in_oklab,var(--brand-purple)_82%,transparent),inset_0_1px_0_color-mix(in_oklab,white_35%,transparent)] active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-55"
               >
@@ -373,7 +413,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                       ? busy
                         ? "Connecting folder..."
                         : "Choose Local Vault Folder"
-                      : "Folder Picker Unavailable"}
+                      : "Folder picker unavailable"}
                   </span>
                 </span>
                 <span
@@ -414,7 +454,10 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
               )}
 
               {!supportsDiskApi && (
-                <p className="text-xs leading-relaxed text-destructive">
+                <p
+                  id="vault-picker-unavailable"
+                  className="text-xs leading-relaxed text-destructive"
+                >
                   Your current browser environment does not expose the File System Access directory
                   picker (<code>showDirectoryPicker</code>). Open Modus in a Chromium desktop
                   browser (Chrome or Edge) over localhost or HTTPS to connect your local drive

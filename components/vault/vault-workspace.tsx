@@ -695,12 +695,10 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     e.preventDefault();
     try {
       await flushPendingSave();
-      const createdPath = await createVaultNote(
-        newNoteModal.folder,
-        newNoteModal.title,
-        undefined,
-        { kind: newNoteModal.kind },
-      );
+      const targetFolder = newNoteModal.folder === "__CUSTOM__" ? "" : newNoteModal.folder;
+      const createdPath = await createVaultNote(targetFolder, newNoteModal.title, undefined, {
+        kind: newNoteModal.kind,
+      });
       setNewNoteModal({ open: false, folder: "", title: "", kind: "note" });
       await refreshVault();
       setWorkspaceError(null);
@@ -735,7 +733,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       await refreshVault();
       setWorkspaceError(null);
       if (activeNotePath === oldPath) {
-        router.push(`/dashboard/recent?note=${encodeURIComponent(nextPath)}`);
+        const routeBase = isCanvasFilePath(nextPath) ? "/dashboard/canvas" : "/dashboard/recent";
+        router.push(`${routeBase}?note=${encodeURIComponent(nextPath)}`);
       }
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not rename or move page.");
@@ -1302,14 +1301,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </SidebarGroup>
           )}
 
-          {/* Private Vault Folder Tree */}
+          {/* Vault root folder tree */}
           <SidebarGroup className="py-1.5 group-data-[collapsible=icon]:hidden">
             <SidebarGroupLabel className="text-[11px] font-medium text-muted-foreground">
-              Private
+              Vault root
             </SidebarGroupLabel>
             <DropdownMenu>
               <DropdownMenuTrigger
-                aria-label="Private folder options"
+                aria-label="Vault root folder options"
                 title="Create folder or import notes"
                 className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-2.5 right-8 flex size-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden focus-visible:ring-2 group-data-[collapsible=icon]:hidden"
               >
@@ -1332,7 +1331,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </DropdownMenu>
             <SidebarGroupAction
               title="New file"
-              aria-label="New file in Private"
+              aria-label="New file in vault root"
               onClick={() => setNewNoteModal({ open: true, folder: "", title: "", kind: "note" })}
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
@@ -1673,7 +1672,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 return (
                   <CommandItem
                     key={file.path}
-                    value={`${file.title} ${file.folder || "Private"} ${canvas ? "canvas" : "page"}`}
+                    value={`${file.title} ${file.folder || "Vault root"} ${canvas ? "canvas" : "page"}`}
                     onSelect={() => {
                       setSearchOpen(false);
                       void navigateToNote(file.path);
@@ -1693,7 +1692,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       </span>
                     )}
                     <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {file.folder || "Private"}
+                      {file.folder || "Vault root"}
                     </span>
                   </CommandItem>
                 );
@@ -1786,23 +1785,24 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 id="new-note-folder-select"
                 name="noteFolderLocation"
                 value={
-                  newNoteModal.folder === ""
-                    ? ""
-                    : vaultState.folders.includes(newNoteModal.folder)
-                      ? newNoteModal.folder
-                      : "__CUSTOM__"
+                  newNoteModal.folder === "__CUSTOM__"
+                    ? "__CUSTOM__"
+                    : newNoteModal.folder !== "" &&
+                        !vaultState.folders.includes(newNoteModal.folder)
+                      ? "__CUSTOM__"
+                      : newNoteModal.folder
                 }
                 onChange={(e) => {
                   const val = e.target.value;
                   setNewNoteModal((prev) => ({
                     ...prev,
-                    folder: val === "__CUSTOM__" ? prev.folder || "Notes" : val,
+                    folder: val,
                   }));
                 }}
                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [@media(pointer:coarse)]:min-h-11"
               >
                 <option value="" className="bg-popover text-popover-foreground">
-                  Private (Vault Root)
+                  Vault root
                 </option>
                 {vaultState.folders.map((folder) => (
                   <option
@@ -1817,8 +1817,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   Custom folder path...
                 </option>
               </select>
-              {(newNoteModal.folder !== "" && !vaultState.folders.includes(newNoteModal.folder)) ||
-              newNoteModal.folder ? (
+              {newNoteModal.folder === "__CUSTOM__" ||
+              (newNoteModal.folder !== "" && !vaultState.folders.includes(newNoteModal.folder)) ? (
                 <Input
                   id="new-note-folder"
                   name="noteFolder"
@@ -1826,10 +1826,15 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="done"
-                  aria-label="Folder path"
-                  placeholder="Planning (leave empty for root)"
-                  value={newNoteModal.folder}
-                  onChange={(e) => setNewNoteModal((prev) => ({ ...prev, folder: e.target.value }))}
+                  aria-label="Custom folder path"
+                  placeholder="e.g. Planning/Week 1 (leave empty for vault root)"
+                  value={newNoteModal.folder === "__CUSTOM__" ? "" : newNoteModal.folder}
+                  onChange={(e) =>
+                    setNewNoteModal((prev) => ({
+                      ...prev,
+                      folder: e.target.value === "" ? "__CUSTOM__" : e.target.value,
+                    }))
+                  }
                   className="text-xs"
                 />
               ) : null}

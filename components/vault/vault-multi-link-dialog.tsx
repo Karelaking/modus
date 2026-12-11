@@ -217,7 +217,7 @@ export function VaultMultiLinkDialog({
                               )}
                             </div>
                             <div className="truncate text-[11px] text-muted-foreground">
-                              {file.folder || "Private"}
+                              {file.folder || "Vault root"}
                             </div>
                           </div>
                         </div>

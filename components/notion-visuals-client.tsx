@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { PikaIcon } from "@pikaicons/react";
-import { ArrowRightIcon, LayerThreeIcon } from "@pikaicons/core-free";
+import { ArrowRightIcon, FolderIcon, LayerThreeIcon } from "@pikaicons/core-free";
 
 import { Button } from "@/components/ui/button";
 
@@ -255,11 +256,11 @@ export function HeroCtaWithPlanes() {
         <Button
           size="lg"
           nativeButton={false}
-          render={<a href="#how-it-works" aria-label="Explore live workflow" />}
+          render={<Link href="/dashboard" aria-label="Open your local vault" />}
           className="relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base"
         >
-          <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
-          <span>Explore live workflow</span>
+          <PikaIcon icon={FolderIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <span>Open your local vault</span>
         </Button>
       </div>
 
@@ -278,11 +279,11 @@ export function HeroCtaWithPlanes() {
           variant="outline"
           size="lg"
           nativeButton={false}
-          render={<a href="#use-cases" aria-label="See who it's for" />}
+          render={<a href="#how-it-works" aria-label="See how the workspace works" />}
           className="relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base"
         >
-          <span>See who it&apos;s for</span>
-          <PikaIcon icon={ArrowRightIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <span>See how it works</span>
         </Button>
       </div>
     </div>
@@ -357,7 +358,7 @@ export function ClosingCtaButton() {
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
       onClick={() => setEngaged(false)}
-      render={<a ref={anchorRef} href="#how-it-works" aria-label="Try the interactive flow" />}
+      render={<Link ref={anchorRef} href="/dashboard" aria-label="Open your local vault" />}
       className="relative h-auto min-h-12 max-w-full gap-3 overflow-hidden rounded-full bg-brand-purple py-1.5 ps-6 pe-1.5 text-sm font-medium whitespace-normal text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] transition-colors hover:bg-brand-purple/92 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base sm:whitespace-nowrap"
     >
       <span
@@ -365,7 +366,7 @@ export function ClosingCtaButton() {
         style={{ transform: engaged ? `translateX(${layoutMetrics.text}px)` : "translateX(0px)" }}
         className="inline-block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
       >
-        Try the interactive flow
+        Open your local vault
       </span>
       <span
         ref={circleRef}

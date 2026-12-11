@@ -29,6 +29,18 @@ type WorkflowStage = "markdown" | "blocks" | "canvas";
 
 const STAGES: readonly WorkflowStage[] = ["markdown", "blocks", "canvas"];
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function getReducedMotion() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
 const STAGE_META: Record<
   WorkflowStage,
   {
@@ -85,6 +97,13 @@ export function WorkflowShowcase(): React.ReactNode {
   const [inView, setInView] = React.useState(false);
   const [tasks, setTasks] = React.useState(INITIAL_TASKS);
 
+  const reducedMotion = React.useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false,
+  );
+  const tourRunning = autoPlay && !reducedMotion;
+
   React.useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -102,13 +121,7 @@ export function WorkflowShowcase(): React.ReactNode {
   }, []);
 
   React.useEffect(() => {
-    if (!autoPlay || !inView) return;
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
+    if (!tourRunning || !inView) return;
 
     const id = window.setInterval(() => {
       if (document.hidden) return;
@@ -119,7 +132,7 @@ export function WorkflowShowcase(): React.ReactNode {
     }, 4200);
 
     return () => window.clearInterval(id);
-  }, [autoPlay, inView]);
+  }, [tourRunning, inView]);
 
   const toggleTask = (taskId: string) => {
     setAutoPlay(false);
@@ -147,15 +160,21 @@ export function WorkflowShowcase(): React.ReactNode {
           type="button"
           variant="ghost"
           size="sm"
+          disabled={reducedMotion}
+          aria-pressed={tourRunning}
           onClick={() => setAutoPlay((prev) => !prev)}
           className="text-muted-foreground hover:text-foreground"
         >
           <PikaIcon
-            icon={autoPlay ? PauseCircleIcon : PlayCircleIcon}
+            icon={tourRunning ? PauseCircleIcon : PlayCircleIcon}
             data-icon="inline-start"
             aria-hidden="true"
           />
-          {autoPlay ? "Pause tour" : "Auto-play tour"}
+          {reducedMotion
+            ? "Auto-play off (reduced motion)"
+            : tourRunning
+              ? "Pause tour"
+              : "Auto-play tour"}
         </Button>
       </div>
 

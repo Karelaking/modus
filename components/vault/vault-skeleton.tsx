@@ -46,7 +46,7 @@ export function VaultWorkspaceSkeleton({ mode = "library" }: VaultWorkspaceSkele
             <Skeleton className="h-6 w-3/4 rounded-md" />
           </div>
 
-          {/* Private section */}
+          {/* Vault root section */}
           <div className="flex flex-col gap-2 px-1">
             <Skeleton className="h-3 w-14 rounded" />
             <Skeleton className="h-6 w-full rounded-md" />

@@ -358,7 +358,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
           const isCanvas = isCanvasFilePath(file.path);
           return {
             title: file.title,
-            subtext: `${isCanvas ? "Canvas" : "Page"} · ${file.folder || "Private"}`,
+            subtext: `${isCanvas ? "Canvas" : "Page"} · ${file.folder || "Vault root"}`,
             badge: isCanvas ? "CANVAS" : "PAGE",
             group: isCanvas ? "Canvases" : "Pages",
             onItemClick: () => {

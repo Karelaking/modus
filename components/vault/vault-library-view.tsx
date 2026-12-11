@@ -13,7 +13,6 @@ import {
   FilterHorizontalIcon,
   FolderIcon,
   LayerThreeIcon,
-  LockCloseIcon,
   PencilEditIcon,
   PlusIcon,
   SearchIcon,
@@ -72,13 +71,13 @@ export function formatNotionRelativeTime(iso: string): string {
 }
 
 function getFolderDisplayName(folder: string): string {
-  if (!folder) return "Private";
+  if (!folder) return "Vault root";
   const segments = folder.split("/");
   return segments[segments.length - 1] || folder;
 }
 
 /**
- * Clean Notion-style Library & Home workspace table with Favorites, Private, and folder tabs.
+ * Clean Notion-style Library & Home workspace table with Favorites, Vault root, and folder tabs.
  */
 export function VaultLibraryView({
   mode,
@@ -113,7 +112,7 @@ export function VaultLibraryView({
     return files.map((file) => ({
       ...file,
       visitedAt: visitedMap.get(file.path) ?? file.updatedAt,
-      locationLabel: file.folder ? getFolderDisplayName(file.folder) : "Private",
+      locationLabel: file.folder ? getFolderDisplayName(file.folder) : "Vault root",
     }));
   }, [files, visitedMap]);
 
@@ -272,11 +271,7 @@ export function VaultLibraryView({
                   {file.title}
                 </span>
                 <span className="inline-flex items-center gap-1 truncate text-[11px] text-muted-foreground">
-                  <PikaIcon
-                    icon={file.folder ? FolderIcon : LockCloseIcon}
-                    className="size-3 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <PikaIcon icon={FolderIcon} className="size-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{file.locationLabel}</span>
                 </span>
               </button>
@@ -297,7 +292,7 @@ export function VaultLibraryView({
               [
                 { id: "recents" as const, label: "Recents", icon: ClockIcon },
                 { id: "favorites" as const, label: "Favorites", icon: StarIcon },
-                { id: "private" as const, label: "Private", icon: LockCloseIcon },
+                { id: "private" as const, label: "Vault root", icon: FolderIcon },
                 ...quickFolders.map((folder) => ({
                   id: `folder:${folder}` as const,
                   label: getFolderDisplayName(folder),
@@ -378,8 +373,8 @@ export function VaultLibraryView({
                   )}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setFolderScope("PRIVATE")}>
-                  <PikaIcon icon={LockCloseIcon} className="size-3.5" aria-hidden="true" />
-                  <span className="flex-1">Private</span>
+                  <PikaIcon icon={FolderIcon} className="size-3.5" aria-hidden="true" />
+                  <span className="flex-1">Vault root</span>
                   {folderScope === "PRIVATE" && (
                     <span aria-hidden="true" className="text-brand-purple">
                       ✓
@@ -501,7 +496,7 @@ export function VaultLibraryView({
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg">
-            <table className="w-full min-w-[540px] table-fixed border-collapse text-left text-sm">
+            <table className="w-full border-collapse text-left text-sm sm:min-w-[560px] sm:table-fixed">
               <caption className="sr-only">
                 {mode === "home" ? "Home pages library" : "Vault pages library"}
               </caption>
@@ -510,7 +505,7 @@ export function VaultLibraryView({
                   <th
                     scope="col"
                     aria-sort={sortKey === "title" ? sortDir : undefined}
-                    className="w-[46%] py-2 pr-3 font-medium"
+                    className="w-[58%] py-2 pr-3 font-medium sm:w-[46%]"
                   >
                     <button
                       type="button"
@@ -536,7 +531,7 @@ export function VaultLibraryView({
                   <th
                     scope="col"
                     aria-sort={sortKey === "location" ? sortDir : undefined}
-                    className="w-[22%] py-2 pr-3 font-medium"
+                    className="hidden py-2 pr-3 font-medium sm:table-cell sm:w-[22%]"
                   >
                     <button
                       type="button"
@@ -584,7 +579,7 @@ export function VaultLibraryView({
                   <th
                     scope="col"
                     aria-sort={sortKey === "visited" ? sortDir : undefined}
-                    className="w-[14%] py-2 pr-2 font-medium"
+                    className="hidden py-2 pr-2 font-medium md:table-cell md:w-[14%]"
                   >
                     <button
                       type="button"
@@ -637,8 +632,13 @@ export function VaultLibraryView({
                           }`}
                           aria-hidden="true"
                         />
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground group-hover:text-brand-purple">
-                          {file.title}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium text-foreground group-hover:text-brand-purple">
+                            {file.title}
+                          </span>
+                          <span className="truncate text-[11px] text-muted-foreground sm:hidden">
+                            {file.locationLabel}
+                          </span>
                         </span>
                         {isCanvasFilePath(file.path) && (
                           <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
@@ -648,11 +648,11 @@ export function VaultLibraryView({
                       </button>
                     </td>
 
-                    {/* Location Cell (Private or Folder Name) */}
-                    <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+                    {/* Location Cell (Vault root or Folder Name) */}
+                    <td className="hidden py-2.5 pr-3 text-xs text-muted-foreground sm:table-cell">
                       <span className="inline-flex max-w-full items-center gap-1.5 truncate">
                         <PikaIcon
-                          icon={file.folder ? FolderIcon : LockCloseIcon}
+                          icon={FolderIcon}
                           className="size-3.5 shrink-0 text-muted-foreground"
                           aria-hidden="true"
                         />
@@ -668,7 +668,7 @@ export function VaultLibraryView({
                     </td>
 
                     {/* Last Visited Time */}
-                    <td className="py-2.5 pr-2 text-xs text-muted-foreground">
+                    <td className="hidden py-2.5 pr-2 text-xs text-muted-foreground md:table-cell">
                       <time dateTime={file.visitedAt} className="tabular-nums whitespace-nowrap">
                         {formatNotionRelativeTime(file.visitedAt)}
                       </time>

@@ -474,8 +474,14 @@ export default function Home() {
                 , finally in one <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord>{" "}
                 space.
               </h2>
-              <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
                 <ClosingCtaButton />
+                <a
+                  href="#how-it-works"
+                  className="inline-flex min-h-6 items-center text-sm font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple"
+                >
+                  See the interactive demo
+                </a>
               </div>
             </div>
           </div>

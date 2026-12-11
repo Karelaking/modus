@@ -245,10 +245,19 @@ export function FloatingNavbar() {
 
               <NavigationMenuItem>
                 <NavigationMenuLink
+                  render={<Link href="/dashboard/recent" />}
+                  className="h-9 rounded-full px-3.5 py-2 text-sm font-medium text-foreground/80 hover:bg-foreground/8 hover:text-foreground"
+                >
+                  Library
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+
+              <NavigationMenuItem>
+                <NavigationMenuLink
                   render={<Link href="/dashboard" />}
                   className="h-9 rounded-full bg-brand-purple-soft px-3.5 py-2 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
                 >
-                  Dashboard
+                  Open vault
                 </NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
@@ -309,13 +318,13 @@ export function FloatingNavbar() {
                     href="/dashboard"
                     className="rounded-xl bg-brand-purple-soft px-3 py-2.5 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
                   >
-                    Dashboard
+                    Open vault
                   </Link>
                   <Link
                     href="/dashboard/recent"
                     className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
                   >
-                    Recent &amp; Files
+                    Library
                   </Link>
                 </nav>
               </PopoverContent>
