@@ -268,11 +268,14 @@ export function WebGlLiquidGlass({
         if (mergeStartedAt === 0) {
           mergeProgress = mergeTarget;
         } else {
-          const duration = mergeTarget === 1 ? 560 : 360;
+          const duration = mergeTarget === 1 ? 650 : 360;
           const elapsed = Math.max(0, Math.min(1, (timestamp - mergeStartedAt) / duration));
-          const ease = 1 - Math.pow(1 - elapsed, 3);
-          const settle = mergeTarget === 1 ? Math.sin(Math.PI * elapsed) * 0.18 : 0;
-          const progress = Math.min(1.12, ease + settle);
+          const ease = elapsed * elapsed * (3 - 2 * elapsed);
+          const bounce =
+            mergeTarget === 1 && elapsed >= 0.72
+              ? Math.sin(((elapsed - 0.72) / 0.28) * Math.PI) * 0.12
+              : 0;
+          const progress = Math.min(1.12, ease + bounce);
           mergeProgress = mergeFrom + (mergeTarget - mergeFrom) * progress;
           if (elapsed >= 1) mergeStartedAt = 0;
         }
