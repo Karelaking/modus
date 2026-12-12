@@ -16,7 +16,7 @@ import {
 } from "@pikaicons/core-free";
 
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/navigation-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { WebGlLiquidGlass } from "@/components/webgl-liquid-glass";
+import { cn } from "cn";
 
 /**
  * Keep action hit areas stationary; a local WebGL layer animates between the fixed capsule
@@ -50,25 +51,9 @@ const NAV_MOTION =
  * it crosses the content width and then clips abruptly. The text stays in
  * the accessibility tree either way, so icon-only links keep their name.
  */
-function NavLabel({
-  compact,
-  icon,
-  label,
-  withGap = true,
-}: {
-  compact: boolean;
-  icon: NavIcon;
-  label: string;
-  /** Gap between icon and label in compact state. Vault opts out so its
-   *  icon sits with equal padding on all four sides. */
-  withGap?: boolean;
-}) {
+function NavLabel({ compact, icon, label }: { compact: boolean; icon: NavIcon; label: string }) {
   return (
-    <span
-      className={`inline-flex items-center transition-[gap] ${NAV_MOTION} ${
-        withGap && compact ? "gap-2" : "gap-0"
-      }`}
-    >
+    <span className="inline-flex items-center">
       <span
         aria-hidden="true"
         className={`grid shrink-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
@@ -124,19 +109,17 @@ function LiquidActionPair({ compact }: { compact: boolean }) {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 rounded-full bg-primary transition-colors group-hover/github-action:bg-primary/90 group-focus-within/github-action:bg-primary/90 motion-reduce:transition-none"
         />
-        <Button
-          nativeButton={false}
-          render={
-            <a
-              href="https://github.com/Karelaking/modus"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="GitHub repository (opens in a new tab)"
-            />
-          }
-          className={`relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
-            compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4 max-sm:gap-0 max-sm:px-0"
-          }`}
+        <a
+          href="https://github.com/Karelaking/modus"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="GitHub repository (opens in a new tab)"
+          className={cn(
+            buttonVariants({ variant: "ghost" }),
+            `relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 focus-visible:ring-ring/70 dark:hover:bg-transparent [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
+              compact ? "h-[54px] gap-0 px-0" : "h-[54px] gap-2 px-4 max-sm:gap-0 max-sm:px-0"
+            }`,
+          )}
         >
           <PikaIcon icon={GithubIcon} className="size-6 shrink-0" aria-hidden="true" />
           <span
@@ -148,7 +131,7 @@ function LiquidActionPair({ compact }: { compact: boolean }) {
           >
             GitHub
           </span>
-        </Button>
+        </a>
       </div>
     </div>
   );
@@ -201,7 +184,7 @@ export function FloatingNavbar() {
             href="#top"
             data-liquid-glass-surface
             aria-label="Modus — back to top"
-            className={`macos-glass flex items-center rounded-full p-2 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${NAV_MOTION} ${
+            className={`macos-glass flex items-center rounded-full p-2 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none ${NAV_MOTION} ${
               compact ? "gap-0" : "gap-2.5 max-md:gap-0"
             }`}
           >
@@ -220,7 +203,6 @@ export function FloatingNavbar() {
                 Modus
               </span>
             </span>
-            <span className="sr-only">Modus</span>
           </a>
         </div>
 
@@ -234,9 +216,9 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuTrigger
                   aria-label="Workspace"
-                  className={`h-[54px] rounded-full bg-transparent py-0 text-sm font-medium text-foreground/90 transition-[padding] hover:bg-foreground/8 data-open:bg-foreground/8 data-popup-open:bg-foreground/8 [&>svg:last-of-type]:transition-[max-width,opacity,margin] [&>svg:last-of-type]:duration-[450ms] [&>svg:last-of-type]:ease-[cubic-bezier(0.22,1,0.36,1)] [&>svg:last-of-type]:motion-reduce:transition-none ${NAV_MOTION} ${
+                  className={`h-[54px] rounded-full bg-transparent py-0 text-sm font-medium text-foreground/90 transition-[padding] hover:bg-foreground/8 data-open:bg-foreground/8 data-popup-open:bg-foreground/8 focus-visible:ring-ring/70 [&>svg:last-of-type]:transition-[max-width,opacity,margin] [&>svg:last-of-type]:duration-[450ms] [&>svg:last-of-type]:ease-[cubic-bezier(0.22,1,0.36,1)] [&>svg:last-of-type]:motion-reduce:transition-none ${NAV_MOTION} ${
                     compact
-                      ? "pl-[22px] pr-3.5 [&>svg:last-of-type]:ml-0 [&>svg:last-of-type]:max-w-0 [&>svg:last-of-type]:opacity-0"
+                      ? "px-[15px] [&>svg:last-of-type]:ml-0 [&>svg:last-of-type]:max-w-0 [&>svg:last-of-type]:opacity-0"
                       : "px-3.5 [&>svg:last-of-type]:ml-1 [&>svg:last-of-type]:max-w-4 [&>svg:last-of-type]:opacity-100"
                   }`}
                 >
@@ -290,8 +272,8 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#capabilities"
-                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
-                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 ${NAV_MOTION} ${
+                    compact ? "px-[15px]" : "px-3.5"
                   }`}
                 >
                   <NavLabel compact={compact} icon={BulbOnIcon} label="Capabilities" />
@@ -301,8 +283,8 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#use-cases"
-                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
-                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 ${NAV_MOTION} ${
+                    compact ? "px-[15px]" : "px-3.5"
                   }`}
                 >
                   <NavLabel compact={compact} icon={PaintBrushIcon} label="Use cases" />
@@ -312,8 +294,8 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   href="#faq"
-                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
-                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 ${NAV_MOTION} ${
+                    compact ? "px-[15px]" : "px-3.5"
                   }`}
                 >
                   <NavLabel compact={compact} icon={QuestionMarkCircleIcon} label="FAQ" />
@@ -323,8 +305,8 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   render={<Link href="/dashboard/recent" />}
-                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground ${NAV_MOTION} ${
-                    compact ? "pl-[22px] pr-3.5" : "px-3.5"
+                  className={`h-[54px] gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 ${NAV_MOTION} ${
+                    compact ? "px-[15px]" : "px-3.5"
                   }`}
                 >
                   <NavLabel compact={compact} icon={FolderIcon} label="Library" />
@@ -334,14 +316,9 @@ export function FloatingNavbar() {
               <NavigationMenuItem>
                 <NavigationMenuLink
                   render={<Link href="/dashboard" />}
-                  className="gap-0 rounded-full bg-brand-purple-soft p-[15px] text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
+                  className="h-[54px] gap-0 rounded-full bg-brand-purple-soft p-[15px] text-sm font-medium text-brand-purple transition-[padding] hover:bg-brand-purple/20 focus-visible:ring-ring/70"
                 >
-                  <NavLabel
-                    compact={compact}
-                    icon={LockOpenIcon}
-                    label="Open vault"
-                    withGap={false}
-                  />
+                  <NavLabel compact={compact} icon={LockOpenIcon} label="Open vault" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
@@ -368,11 +345,11 @@ export function FloatingNavbar() {
                     variant="ghost"
                     size="icon"
                     aria-label="Open section menu"
-                    className="size-10 rounded-full text-foreground/85 hover:bg-foreground/8"
+                    className="size-11 rounded-full text-foreground/85 hover:bg-foreground/8 focus-visible:ring-ring/70"
                   />
                 }
               >
-                <PikaIcon icon={BurgerMenuThreeIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon icon={BurgerMenuThreeIcon} className="size-5" aria-hidden="true" />
               </PopoverTrigger>
               <PopoverContent
                 align="end"
@@ -382,37 +359,37 @@ export function FloatingNavbar() {
                 <nav aria-label="Mobile section navigation" className="grid gap-1">
                   <a
                     href="#how-it-works"
-                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                    className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Interactive workflow
                   </a>
                   <a
                     href="#capabilities"
-                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                    className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Capabilities
                   </a>
                   <a
                     href="#use-cases"
-                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                    className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Use cases
                   </a>
                   <a
                     href="#faq"
-                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                    className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     FAQ
                   </a>
                   <Link
                     href="/dashboard"
-                    className="rounded-xl bg-brand-purple-soft px-3 py-2.5 text-sm font-medium text-brand-purple hover:bg-brand-purple/20"
+                    className="rounded-xl bg-brand-purple-soft px-3 py-3 text-sm font-medium text-brand-purple hover:bg-brand-purple/20 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Open vault
                   </Link>
                   <Link
                     href="/dashboard/recent"
-                    className="rounded-xl px-3 py-2.5 text-sm font-medium text-foreground hover:bg-foreground/8"
+                    className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Library
                   </Link>

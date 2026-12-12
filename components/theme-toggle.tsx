@@ -24,13 +24,13 @@ export function ThemeToggle({
       type="button"
       variant="ghost"
       size="icon"
-      aria-label="Toggle color theme"
+      aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
       onClick={() => {
         const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
         setTheme(nextTheme);
         onThemeChange?.(nextTheme);
       }}
-      className="size-10 rounded-full text-foreground/80 hover:bg-foreground/8 hover:text-foreground md:size-9"
+      className="size-10 rounded-full text-foreground/80 hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 md:size-9"
     >
       <PikaIcon
         icon={SunIcon}
