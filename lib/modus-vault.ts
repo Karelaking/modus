@@ -818,7 +818,7 @@ function computeVaultFileStats(
         /(```(?:excalidraw-json|excalidraw|json)\s*\r?\n)[\s\S]*?(\r?\n```)/gi,
         "$1{}\n$2",
       )
-    : isDatabaseFilePath(relPath)
+    : isDatabaseFilePath(relPath) || content.includes("```modus-db")
       ? content.replace(/(```modus-db\s*\r?\n)[\s\S]*?(\r?\n```)/gi, "$1{}\n$2")
       : content;
   const parsed = parseMarkdownToDocument(contentForStats);

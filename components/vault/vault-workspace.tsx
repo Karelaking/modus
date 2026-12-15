@@ -1737,6 +1737,15 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               onOpenOrCreateCanvas={(src) => void handleOpenOrCreateCanvas(src)}
               onDownloadMarkdown={handleDownloadActiveFile}
+              onCreateStandaloneNote={async (title, body, folder) => {
+                try {
+                  const created = await createVaultNote(folder, title, body, { kind: "note" });
+                  await refreshVault();
+                  return created;
+                } catch {
+                  return null;
+                }
+              }}
             />
           )
         ) : routeMode === "map" ? (

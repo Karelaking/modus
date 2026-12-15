@@ -716,3 +716,53 @@
     content-visibility: visible;
   }
 }
+
+/* ==========================================================================
+   9. Notion-Style Semantic Color Palette for Database Pills, Cards & Bars
+   ========================================================================== */
+
+:root {
+  --notion-t-default: oklch(0.32 0.006 280);
+  --notion-b-default: oklch(0.955 0.004 280);
+  --notion-t-gray: #6b6a67;
+  --notion-b-gray: #f1f1ef;
+  --notion-t-brown: #8f5c45;
+  --notion-b-brown: #f4eeee;
+  --notion-t-orange: #c96209;
+  --notion-b-orange: #fbecdd;
+  --notion-t-yellow: #b07c1a;
+  --notion-b-yellow: #fbf3db;
+  --notion-t-green: #2f7a53;
+  --notion-b-green: #eaf3ec;
+  --notion-t-blue: #276fa0;
+  --notion-b-blue: #e5f2fa;
+  --notion-t-purple: #7c4da8;
+  --notion-b-purple: #f4eefb;
+  --notion-t-pink: #b5407b;
+  --notion-b-pink: #faeff5;
+  --notion-t-red: #c93b37;
+  --notion-b-red: #fdebec;
+}
+
+.dark {
+  --notion-t-default: oklch(0.84 0.006 280);
+  --notion-b-default: oklch(0.27 0.006 280);
+  --notion-t-gray: #a5a5a2;
+  --notion-b-gray: #2f2f2e;
+  --notion-t-brown: #c8927b;
+  --notion-b-brown: #422d24;
+  --notion-t-orange: #e08d4f;
+  --notion-b-orange: #50331e;
+  --notion-t-yellow: #dfb156;
+  --notion-b-yellow: #4b3a20;
+  --notion-t-green: #61b888;
+  --notion-b-green: #1e372b;
+  --notion-t-blue: #6aa2e0;
+  --notion-b-blue: #163348;
+  --notion-t-purple: #b484e4;
+  --notion-b-purple: #342544;
+  --notion-t-pink: #df6ba6;
+  --notion-b-pink: #472536;
+  --notion-t-red: #ec6c69;
+  --notion-b-red: #4a2623;
+}

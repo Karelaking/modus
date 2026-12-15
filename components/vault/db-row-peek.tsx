@@ -8,9 +8,8 @@ import { ArrowDownIcon, ArrowUpIcon, DeleteDustbin01Icon, File02Icon } from "@pi
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { DbCellValue } from "@/components/vault/db-cell-renderer";
+import { DbCellValue, DbPropTypeIcon } from "@/components/vault/db-cell-renderer";
 import {
-  DB_PROP_LABELS,
   type DbOptionColor,
   type DbPropValue,
   type DbRow,
@@ -47,6 +46,7 @@ export interface DbRowPeekProps {
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onUpdateRowBody: (rowId: string, nextBody: string) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
+  onChangeOptionColor: (propId: string, optionId: string, color: DbOptionColor) => void;
   onDeleteRow: (rowId: string) => void;
   onPromoteToNote: (row: DbRow) => void;
   onOpenVaultNote: (target: string) => void;
@@ -66,6 +66,7 @@ export function DbRowPeek({
   onUpdateValue,
   onUpdateRowBody,
   onAddOption,
+  onChangeOptionColor,
   onDeleteRow,
   onPromoteToNote,
   onOpenVaultNote,
@@ -189,26 +190,27 @@ export function DbRowPeek({
 
             {/* Scrollable Body: Title + Properties + Rich BlockNote Editor */}
             <div className="flex-1 overflow-y-auto px-6 py-6">
-              <Input
-                value={row.title}
-                onChange={(e) => onUpdateRowTitle(row.id, e.target.value)}
-                placeholder="Untitled"
-                aria-label="Row title"
-                className="mb-5 h-auto border-0 bg-transparent px-0 font-heading text-2xl font-semibold tracking-tight shadow-none focus-visible:ring-0"
-              />
+              <div className="mb-5 flex items-center gap-2.5">
+                {row.icon && <span className="text-2xl">{row.icon}</span>}
+                <Input
+                  value={row.title}
+                  onChange={(e) => onUpdateRowTitle(row.id, e.target.value)}
+                  placeholder="Untitled"
+                  aria-label="Row title"
+                  className="h-auto flex-1 border-0 bg-transparent px-0 font-heading text-2xl font-semibold tracking-tight shadow-none focus-visible:ring-0"
+                />
+              </div>
 
               {/* Property Table */}
               <div className="mb-6 divide-y divide-border/50 rounded-xl border border-border/75 bg-surface/40">
                 {nonTitleProps.map((prop) => (
                   <div
                     key={prop.id}
-                    className="grid grid-cols-[9rem_1fr] items-center gap-3 px-3.5 py-2"
+                    className="grid grid-cols-[9.5rem_1fr] items-center gap-3 px-3.5 py-2"
                   >
                     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <DbPropTypeIcon type={prop.type} className="size-3.5 shrink-0 opacity-80" />
                       <span className="truncate font-medium">{prop.name}</span>
-                      <span className="shrink-0 text-[10px] opacity-65">
-                        {DB_PROP_LABELS[prop.type]}
-                      </span>
                     </div>
                     <div className="min-w-0">
                       <DbCellValue
@@ -219,6 +221,7 @@ export function DbRowPeek({
                         vaultFiles={vaultFiles}
                         onUpdateValue={onUpdateValue}
                         onAddOption={onAddOption}
+                        onChangeOptionColor={onChangeOptionColor}
                         onOpenVaultNote={onOpenVaultNote}
                       />
                     </div>

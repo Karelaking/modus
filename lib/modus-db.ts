@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import { evaluateFormula, type FxValue } from "@/lib/modus-db-formula";
 import { safeJsonParseObject, sanitizeVaultUrl } from "@/lib/utils";
 
@@ -20,8 +21,27 @@ export type DbPropType =
   | "last_edited_time"
   | "unique_id";
 
-export type DbViewType = "table" | "board" | "list" | "gallery" | "calendar";
-export type DbOptionColor = "default" | "purple" | "blue" | "green" | "amber" | "red" | "pink";
+export type DbViewType =
+  | "table"
+  | "board"
+  | "timeline"
+  | "chart"
+  | "calendar"
+  | "gallery"
+  | "list"
+  | "form"
+  | "feed";
+export type DbOptionColor =
+  | "default"
+  | "gray"
+  | "brown"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "blue"
+  | "purple"
+  | "pink"
+  | "red";
 export type DbStatusGroup = "todo" | "doing" | "done";
 export type DbNumberFormat = "number" | "comma" | "percent" | "usd" | "inr";
 export type DbCalcFn =
@@ -77,6 +97,49 @@ export interface DbSortRule {
   desc?: boolean;
 }
 
+export interface DbTimelineConfig {
+  unit: "day" | "week" | "month" | "quarter" | "year";
+  showTable?: boolean;
+}
+
+export interface DbChartConfig {
+  kind: "bar" | "hbar" | "line" | "donut";
+  xProp?: string;
+  yProp?: string;
+  agg: "count" | "sum" | "avg" | "min" | "max";
+}
+
+export interface DbFormField {
+  prop: string;
+  label?: string;
+  required?: boolean;
+}
+
+export interface DbFormConfig {
+  title?: string;
+  description?: string;
+  fields?: DbFormField[];
+}
+
+export interface DbFeedConfig {
+  showBody?: boolean;
+}
+
+export interface DbAutomationAction {
+  prop: string;
+  value?: DbPropValue;
+  now?: boolean;
+  clear?: boolean;
+}
+
+export interface DbAutomation {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: { type: "add" } | { type: "edit"; prop: string; to?: string };
+  actions: DbAutomationAction[];
+}
+
 export interface DbView {
   id: string;
   name: string;
@@ -95,6 +158,10 @@ export interface DbView {
   cardSize?: "small" | "medium" | "large";
   openMode?: "side" | "center";
   calc?: Record<string, DbCalcFn>;
+  timeline?: DbTimelineConfig;
+  chart?: DbChartConfig;
+  form?: DbFormConfig;
+  feed?: DbFeedConfig;
 }
 
 export type DbPropValue = string | number | boolean | string[] | null | undefined;
@@ -117,17 +184,34 @@ export interface ModusDatabaseDoc {
   props: DbProperty[];
   views: DbView[];
   rows: DbRow[];
+  automations?: DbAutomation[];
 }
 
 export const DB_OPTION_COLORS: readonly DbOptionColor[] = [
   "default",
-  "purple",
-  "blue",
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
   "green",
-  "amber",
-  "red",
+  "blue",
+  "purple",
   "pink",
+  "red",
 ] as const;
+
+export const DB_COLOR_LABELS: Record<DbOptionColor, string> = {
+  default: "Default",
+  gray: "Gray",
+  brown: "Brown",
+  orange: "Orange",
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  purple: "Purple",
+  pink: "Pink",
+  red: "Red",
+};
 
 export const DB_PROP_LABELS: Record<DbPropType, string> = {
   title: "Title",
@@ -150,9 +234,13 @@ export const DB_PROP_LABELS: Record<DbPropType, string> = {
 export const DB_VIEW_LABELS: Record<DbViewType, string> = {
   table: "Table",
   board: "Board",
-  list: "List",
-  gallery: "Gallery",
+  timeline: "Timeline",
+  chart: "Chart",
   calendar: "Calendar",
+  gallery: "Gallery",
+  list: "List",
+  feed: "Feed",
+  form: "Form",
 };
 
 export const DB_STATUS_GROUP_LABELS: Record<DbStatusGroup, string> = {
@@ -327,10 +415,11 @@ export function normalizeDatabaseDoc(
           let oid = typeof o.id === "string" && o.id.trim() ? o.id.trim() : `${id}_o${idx}`;
           while (seenOptIds.has(oid)) oid = `${oid}_`;
           seenOptIds.add(oid);
-          const color =
-            typeof o.color === "string" && VALID_COLORS.has(o.color as DbOptionColor)
-              ? (o.color as DbOptionColor)
-              : "default";
+          const rawColor =
+            typeof o.color === "string" ? (o.color === "amber" ? "orange" : o.color) : "default";
+          const color = VALID_COLORS.has(rawColor as DbOptionColor)
+            ? (rawColor as DbOptionColor)
+            : "default";
           const opt: DbSelectOption = {
             id: oid,
             name: typeof o.name === "string" ? o.name : `Option ${idx + 1}`,
@@ -462,13 +551,67 @@ export function normalizeDatabaseDoc(
           : "medium",
       openMode: v.openMode === "center" ? "center" : "side",
       calc,
+      ...(v.timeline && typeof v.timeline === "object" && !Array.isArray(v.timeline)
+        ? {
+            timeline: {
+              unit: ["day", "week", "month", "quarter", "year"].includes(
+                String((v.timeline as Record<string, unknown>).unit),
+              )
+                ? ((v.timeline as Record<string, unknown>).unit as DbTimelineConfig["unit"])
+                : "month",
+              showTable: (v.timeline as Record<string, unknown>).showTable !== false,
+            },
+          }
+        : {}),
+      ...(v.chart && typeof v.chart === "object" && !Array.isArray(v.chart)
+        ? {
+            chart: {
+              kind: ["bar", "hbar", "line", "donut"].includes(
+                String((v.chart as Record<string, unknown>).kind),
+              )
+                ? ((v.chart as Record<string, unknown>).kind as DbChartConfig["kind"])
+                : "bar",
+              xProp:
+                typeof (v.chart as Record<string, unknown>).xProp === "string" &&
+                propIds.has((v.chart as Record<string, unknown>).xProp as string)
+                  ? ((v.chart as Record<string, unknown>).xProp as string)
+                  : undefined,
+              yProp:
+                typeof (v.chart as Record<string, unknown>).yProp === "string"
+                  ? ((v.chart as Record<string, unknown>).yProp as string)
+                  : "count",
+              agg: ["count", "sum", "avg", "min", "max"].includes(
+                String((v.chart as Record<string, unknown>).agg),
+              )
+                ? ((v.chart as Record<string, unknown>).agg as DbChartConfig["agg"])
+                : "count",
+            },
+          }
+        : {}),
+      ...(v.form && typeof v.form === "object" && !Array.isArray(v.form)
+        ? { form: v.form as DbFormConfig }
+        : {}),
+      ...(v.feed && typeof v.feed === "object" && !Array.isArray(v.feed)
+        ? { feed: v.feed as DbFeedConfig }
+        : {}),
     };
 
     if (type === "board" && !view.group) {
       view.group = props.find((p) => p.type === "status" || p.type === "select")?.id;
     }
-    if (type === "calendar" && !view.dateProp) {
+    if ((type === "calendar" || type === "timeline") && !view.dateProp) {
       view.dateProp = props.find((p) => p.type === "date")?.id;
+    }
+    if (type === "timeline" && !view.timeline) {
+      view.timeline = { unit: "month", showTable: true };
+    }
+    if (type === "chart" && !view.chart) {
+      view.chart = {
+        kind: "bar",
+        xProp: props.find((p) => p.type === "status" || p.type === "select")?.id ?? props[0]?.id,
+        yProp: "count",
+        agg: "count",
+      };
     }
     views.push(view);
   }
@@ -519,6 +662,48 @@ export function normalizeDatabaseDoc(
     });
   }
 
+  const rawAutomations = Array.isArray(obj.automations) ? obj.automations : [];
+  const automations: DbAutomation[] = rawAutomations
+    .filter(
+      (a): a is Record<string, unknown> => Boolean(a) && typeof a === "object" && !Array.isArray(a),
+    )
+    .map((a, idx) => {
+      const trig =
+        a.trigger && typeof a.trigger === "object" && !Array.isArray(a.trigger)
+          ? (a.trigger as Record<string, unknown>)
+          : {};
+      const trigger: DbAutomation["trigger"] =
+        trig.type === "edit" && typeof trig.prop === "string" && propIds.has(trig.prop)
+          ? {
+              type: "edit",
+              prop: trig.prop,
+              ...(typeof trig.to === "string" ? { to: trig.to } : {}),
+            }
+          : { type: "add" };
+      const actions = (Array.isArray(a.actions) ? a.actions : [])
+        .filter(
+          (x): x is Record<string, unknown> =>
+            Boolean(x) && typeof x === "object" && !Array.isArray(x),
+        )
+        .filter((x) => typeof x.prop === "string" && propIds.has(x.prop))
+        .map((x) => ({
+          prop: x.prop as string,
+          ...(x.now
+            ? { now: true }
+            : x.clear
+              ? { clear: true }
+              : { value: x.value as DbPropValue }),
+        }));
+      return {
+        id: typeof a.id === "string" && a.id ? a.id : `auto_${idx}`,
+        name: typeof a.name === "string" && a.name ? a.name : "Automation",
+        enabled: a.enabled !== false,
+        trigger,
+        actions,
+      };
+    })
+    .filter((a) => a.actions.length > 0);
+
   return {
     schemaVersion: 1,
     title,
@@ -526,6 +711,7 @@ export function normalizeDatabaseDoc(
     props,
     views,
     rows,
+    ...(automations.length > 0 ? { automations } : {}),
   };
 }
 
@@ -551,10 +737,36 @@ export function makeDatabaseView(
   if (type === "board") {
     view.group = props.find((p) => p.type === "status" || p.type === "select")?.id;
   }
-  if (type === "calendar") {
+  if (type === "calendar" || type === "timeline") {
     view.dateProp = props.find((p) => p.type === "date")?.id;
   }
+  if (type === "timeline") {
+    view.timeline = { unit: "month", showTable: true };
+  }
+  if (type === "chart") {
+    view.chart = {
+      kind: "bar",
+      xProp: props.find((p) => p.type === "status" || p.type === "select")?.id ?? props[0]?.id,
+      yProp: "count",
+      agg: "count",
+    };
+  }
   return view;
+}
+
+export function parseDatabaseJson(
+  rawJson: string,
+  fallbackTitle = "Inline Database",
+): ModusDatabaseDoc {
+  const parsed = safeJsonParseObject(rawJson);
+  if (parsed) {
+    return normalizeDatabaseDoc(parsed, fallbackTitle);
+  }
+  return createStarterDatabaseDoc(fallbackTitle);
+}
+
+export function serializeDatabaseJson(doc: ModusDatabaseDoc): string {
+  return JSON.stringify(normalizeDatabaseDoc(doc, doc.title));
 }
 
 export function parseDatabaseMarkdown(
@@ -582,7 +794,10 @@ export function serializeDatabaseMarkdown(doc: ModusDatabaseDoc): string {
   return lines.join("\n");
 }
 
-export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
+export function createStarterDatabaseDoc(
+  title: string,
+  initialView?: DbViewType,
+): ModusDatabaseDoc {
   const statusId = "p_status";
   const priorityId = "p_priority";
   const dueId = "p_due";
@@ -605,7 +820,7 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
       type: "select",
       options: [
         { id: "pr_high", name: "High", color: "red" },
-        { id: "pr_med", name: "Medium", color: "amber" },
+        { id: "pr_med", name: "Medium", color: "orange" },
         { id: "pr_low", name: "Low", color: "blue" },
       ],
     },
@@ -618,6 +833,7 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
         { id: "tg_docs", name: "Docs", color: "purple" },
         { id: "tg_plan", name: "Planning", color: "blue" },
         { id: "tg_design", name: "Design", color: "pink" },
+        { id: "tg_ship", name: "Release", color: "green" },
       ],
     },
     { id: pointsId, name: "Estimate", type: "number", format: "comma" },
@@ -627,14 +843,15 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
   const today = formatYmd(new Date());
   const plus2 = addDaysToYmd(today, 2);
   const plus5 = addDaysToYmd(today, 5);
+  const plus8 = addDaysToYmd(today, 8);
   const now = new Date().toISOString();
 
-  return normalizeDatabaseDoc(
+  const doc = normalizeDatabaseDoc(
     {
       schemaVersion: 1,
       title,
       description:
-        "Portable Markdown database supporting Table, Board, List, Gallery, and Calendar views.",
+        "Portable Markdown database supporting Table, Board, Timeline, Chart, Calendar, Gallery, List, Feed, and Form views.",
       props,
       views: [
         {
@@ -646,7 +863,7 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
           sorts: [],
           hidden: [],
           order: props.map((p) => p.id),
-          widths: { title: 260, [statusId]: 145, [priorityId]: 125, [dueId]: 175 },
+          widths: { title: 260, [statusId]: 145, [priorityId]: 125, [dueId]: 195 },
           calc: { title: "count_all", [pointsId]: "sum", [doneId]: "checked" },
         },
         {
@@ -660,6 +877,31 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
           order: props.map((p) => p.id),
           widths: {},
           group: statusId,
+        },
+        {
+          id: "v_timeline",
+          name: "Timeline",
+          type: "timeline",
+          filters: [],
+          filterOp: "and",
+          sorts: [],
+          hidden: [],
+          order: props.map((p) => p.id),
+          widths: {},
+          dateProp: dueId,
+          timeline: { unit: "week", showTable: true },
+        },
+        {
+          id: "v_chart",
+          name: "Chart",
+          type: "chart",
+          filters: [],
+          filterOp: "and",
+          sorts: [],
+          hidden: [],
+          order: props.map((p) => p.id),
+          widths: {},
+          chart: { kind: "bar", xProp: statusId, yProp: "count", agg: "count" },
         },
         {
           id: "v_calendar",
@@ -696,16 +938,40 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
           order: props.map((p) => p.id),
           widths: {},
         },
+        {
+          id: "v_feed",
+          name: "Feed",
+          type: "feed",
+          filters: [],
+          filterOp: "and",
+          sorts: [],
+          hidden: [],
+          order: props.map((p) => p.id),
+          widths: {},
+          feed: { showBody: true },
+        },
+        {
+          id: "v_form",
+          name: "Form",
+          type: "form",
+          filters: [],
+          filterOp: "and",
+          sorts: [],
+          hidden: [],
+          order: props.map((p) => p.id),
+          widths: {},
+        },
       ],
       rows: [
         {
           id: "row_1",
+          icon: "🚀",
           title: "Outline project milestones",
           props: {
             [statusId]: "st_doing",
             [priorityId]: "pr_high",
             [dueId]: `${today}/${plus2}`,
-            [tagsId]: ["tg_plan"],
+            [tagsId]: ["tg_plan", "tg_ship"],
             [pointsId]: 5,
             [doneId]: true,
           },
@@ -715,11 +981,12 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
         },
         {
           id: "row_2",
+          icon: "🎨",
           title: "Design visual moodboard",
           props: {
             [statusId]: "st_todo",
             [priorityId]: "pr_med",
-            [dueId]: plus2,
+            [dueId]: `${plus2}/${plus5}`,
             [tagsId]: ["tg_design"],
             [pointsId]: 3,
             [doneId]: false,
@@ -730,11 +997,12 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
         },
         {
           id: "row_3",
+          icon: "✅",
           title: "Publish starter docs",
           props: {
             [statusId]: "st_done",
             [priorityId]: "pr_low",
-            [dueId]: plus5,
+            [dueId]: `${plus5}/${plus8}`,
             [tagsId]: ["tg_docs"],
             [pointsId]: 2,
             [doneId]: true,
@@ -747,6 +1015,14 @@ export function createStarterDatabaseDoc(title: string): ModusDatabaseDoc {
     },
     title,
   );
+  if (initialView) {
+    const idx = doc.views.findIndex((v) => v.type === initialView);
+    if (idx > 0) {
+      const [picked] = doc.views.splice(idx, 1);
+      doc.views.unshift(picked);
+    }
+  }
+  return doc;
 }
 
 export function createStarterDatabaseMarkdown(title: string): string {
@@ -1212,7 +1488,7 @@ export function createDatabaseRow(
     }
   }
 
-  const row: DbRow = {
+  const rawRow: DbRow = {
     id: makeDbUid("row"),
     title: options?.title ?? "",
     props: rowProps,
@@ -1220,6 +1496,7 @@ export function createDatabaseRow(
     createdAt: now,
     updatedAt: now,
   };
+  const row = applyAutomationsToRow({ ...doc, props: nextProps }, rawRow, { type: "add" });
 
   return {
     row,
@@ -1368,13 +1645,10 @@ export function exportDatabaseToCsv(
   rows: DbRow[],
   props: DbProperty[],
 ): string {
-  const esc = (raw: string) => {
-    const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
-    return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-  };
-  const header = props.map((p) => esc(p.name)).join(",");
-  const lines = rows.map((row) => props.map((p) => esc(getPropDisplayText(doc, row, p))).join(","));
-  return [header, ...lines].join("\r\n");
+  const safeCell = (raw: string) => (/^[=+\-@]/.test(raw) ? `'${raw}` : raw);
+  const fields = props.map((p) => safeCell(p.name));
+  const data = rows.map((row) => props.map((p) => safeCell(getPropDisplayText(doc, row, p))));
+  return Papa.unparse({ fields, data }, { newline: "\r\n" });
 }
 
 export function sanitizeExternalCellUrl(raw: string): string | null {
@@ -1382,4 +1656,186 @@ export function sanitizeExternalCellUrl(raw: string): string | null {
   if (!trimmed) return null;
   const normalized = /^https?:|^mailto:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   return sanitizeVaultUrl(normalized);
+}
+
+/**
+ * Resolves the primary Notion accent color for a row (from Status first, then Select, then Multi-select)
+ * so Timeline bars, Calendar chips, and Gallery cards match Notion's cohesive color coding.
+ */
+export function getRowAccentColor(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  preferredPropId?: string,
+): DbOptionColor {
+  const ordered = [
+    ...(preferredPropId ? doc.props.filter((p) => p.id === preferredPropId) : []),
+    ...doc.props.filter((p) => p.type === "status"),
+    ...doc.props.filter((p) => p.type === "select"),
+    ...doc.props.filter((p) => p.type === "multi_select"),
+  ];
+  for (const prop of ordered) {
+    const val = row.props[prop.id];
+    if (typeof val === "string" && val) {
+      const opt = getPropOption(prop, val);
+      if (opt && opt.color !== "default") return opt.color;
+    }
+    if (Array.isArray(val) && val.length > 0) {
+      const opt = getPropOption(prop, val[0]);
+      if (opt && opt.color !== "default") return opt.color;
+    }
+  }
+  return "purple";
+}
+
+export function applyAutomationsToRow(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  trigger: { type: "add" } | { type: "edit"; propId: string; newVal: DbPropValue },
+): DbRow {
+  const autos = doc.automations ?? [];
+  if (autos.length === 0) return row;
+
+  let nextProps = { ...row.props };
+  let changed = false;
+
+  for (const auto of autos) {
+    if (!auto.enabled) continue;
+    if (trigger.type === "add" && auto.trigger.type !== "add") continue;
+    if (trigger.type === "edit") {
+      if (auto.trigger.type !== "edit" || auto.trigger.prop !== trigger.propId) continue;
+      if (auto.trigger.to !== undefined && String(trigger.newVal ?? "") !== auto.trigger.to) {
+        continue;
+      }
+    }
+    for (const act of auto.actions) {
+      const targetProp = doc.props.find((p) => p.id === act.prop);
+      if (!targetProp || DB_READONLY_PROPS.has(targetProp.type) || targetProp.type === "title") {
+        continue;
+      }
+      if (act.clear) {
+        delete nextProps[act.prop];
+        changed = true;
+      } else if (act.now && targetProp.type === "date") {
+        nextProps[act.prop] = formatYmd(new Date());
+        changed = true;
+      } else if (act.value !== undefined) {
+        nextProps = { ...nextProps, [act.prop]: act.value };
+        changed = true;
+      }
+    }
+  }
+
+  return changed ? { ...row, props: nextProps } : row;
+}
+
+export function parseCsvLines(csvText: string): string[][] {
+  const result = Papa.parse<string[]>(csvText, {
+    skipEmptyLines: "greedy",
+  });
+  return result.data.filter((row) => row.some((c) => c.trim() !== ""));
+}
+
+export function importCsvIntoDatabase(doc: ModusDatabaseDoc, csvText: string): ModusDatabaseDoc {
+  const parsed = parseCsvLines(csvText);
+  if (parsed.length < 2) return doc;
+
+  const headers = parsed[0].map((h) => h.trim() || "Column");
+  const nextProps = doc.props.map((p) => ({
+    ...p,
+    ...(p.options ? { options: p.options.map((o) => ({ ...o })) } : {}),
+  }));
+
+  const colPropMap: DbProperty[] = headers.map((header, idx) => {
+    const existing = nextProps.find((p) => p.name.toLowerCase() === header.toLowerCase());
+    if (existing) return existing;
+    if (idx === 0) return nextProps[0];
+    const sampleVals = parsed
+      .slice(1, 25)
+      .map((r) => (r[idx] ?? "").trim())
+      .filter(Boolean);
+    const isBool =
+      sampleVals.length > 0 && sampleVals.every((v) => /^(true|false|yes|no|✓)$/i.test(v));
+    const isNum = sampleVals.length > 0 && sampleVals.every((v) => /^-?\d+(?:[.,]\d+)?$/.test(v));
+    const isDate = sampleVals.length > 0 && sampleVals.every((v) => /^\d{4}-\d{2}-\d{2}/.test(v));
+    const newProp: DbProperty = {
+      id: makeDbUid("p"),
+      name: header,
+      type: isBool ? "checkbox" : isNum ? "number" : isDate ? "date" : "text",
+      ...(isNum ? { format: "number" } : {}),
+    };
+    nextProps.push(newProp);
+    return newProp;
+  });
+
+  const now = new Date().toISOString();
+  const importedRows: DbRow[] = parsed.slice(1).map((cells) => {
+    const rowProps: Record<string, DbPropValue> = {};
+    let title = "";
+    colPropMap.forEach((prop, idx) => {
+      const raw = (cells[idx] ?? "").trim();
+      if (!raw) return;
+      if (prop.type === "title") {
+        title = raw;
+      } else if (prop.type === "checkbox") {
+        rowProps[prop.id] = /^(true|yes|1|✓)$/i.test(raw);
+      } else if (prop.type === "number") {
+        const n = parseFloat(raw.replace(/,/g, ""));
+        if (Number.isFinite(n)) rowProps[prop.id] = n;
+      } else if (prop.type === "select" || prop.type === "status") {
+        const opts = prop.options ?? (prop.options = []);
+        let opt = opts.find((o) => o.name.toLowerCase() === raw.toLowerCase());
+        if (!opt) {
+          opt = {
+            id: makeDbUid("opt"),
+            name: raw,
+            color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
+            ...(prop.type === "status" ? { group: "todo" as const } : {}),
+          };
+          opts.push(opt);
+        }
+        rowProps[prop.id] = opt.id;
+      } else if (prop.type === "multi_select") {
+        const opts = prop.options ?? (prop.options = []);
+        rowProps[prop.id] = raw
+          .split(/\s*,\s*/)
+          .filter(Boolean)
+          .map((tag) => {
+            let opt = opts.find((o) => o.name.toLowerCase() === tag.toLowerCase());
+            if (!opt) {
+              opt = {
+                id: makeDbUid("opt"),
+                name: tag,
+                color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
+              };
+              opts.push(opt);
+            }
+            return opt.id;
+          });
+      } else if (!DB_READONLY_PROPS.has(prop.type)) {
+        rowProps[prop.id] = raw;
+      }
+    });
+
+    return {
+      id: makeDbUid("row"),
+      title,
+      props: rowProps,
+      body: "",
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+
+  return normalizeDatabaseDoc(
+    {
+      ...doc,
+      props: nextProps,
+      views: doc.views.map((v) => ({
+        ...v,
+        order: Array.from(new Set([...v.order, ...nextProps.map((p) => p.id)])),
+      })),
+      rows: [...doc.rows, ...importedRows],
+    },
+    doc.title,
+  );
 }

@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { filterSuggestionItems } from "@blocknote/core";
+import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems } from "@blocknote/core";
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import {
+  createReactBlockSpec,
   type DefaultReactSuggestionItem,
   getDefaultReactSlashMenuItems,
   SuggestionMenuController,
@@ -15,14 +16,22 @@ import { BlockNoteView } from "@blocknote/shadcn";
 
 import "@blocknote/shadcn/style.css";
 
+import { DatabaseWorkspace } from "@/components/vault/database-workspace";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
 import {
-  resolveVaultAssetUrl,
-  saveVaultAsset,
-  type VaultFileRecord,
-  type VaultFontSize,
-  type VaultFontStyle,
+  createStarterDatabaseDoc,
+  type DbViewType,
+  type ModusDatabaseDoc,
+  parseDatabaseJson,
+  serializeDatabaseJson,
+} from "@/lib/modus-db";
+import type {
+  VaultEditorSettings,
+  VaultFileRecord,
+  VaultFontSize,
+  VaultFontStyle,
 } from "@/lib/modus-vault";
+import { resolveVaultAssetUrl, saveVaultAsset } from "@/lib/modus-vault";
 
 export interface BlockNoteSurfaceProps {
   /** Markdown body (without YAML frontmatter) to load into BlockNote */
@@ -34,6 +43,12 @@ export interface BlockNoteSurfaceProps {
   /** Live vault files for reactive `[[` link autocomplete without manual re-indexing */
   vaultFiles: VaultFileRecord[];
   currentFilePath: string;
+  /** Optional editor settings forwarded to inline databases */
+  settings?: VaultEditorSettings;
+  /** Optional callback for navigating `[[WikiLinks]]` from inline database blocks */
+  onOpenWikiLink?: (target: string) => void;
+  /** Optional callback to promote inline database rows into standalone `.md` notes */
+  onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   /** Triggered on user edits inside BlockNote, returning serialized Markdown */
   onChangeBody: (nextMarkdownBody: string) => void;
   /** Callback ref allowing the parent Document Outline sidebar to jump to a heading */
@@ -42,6 +57,201 @@ export interface BlockNoteSurfaceProps {
   openSlashMenuRef?: React.MutableRefObject<(() => void) | null>;
   /** Callback ref allowing parent toolbar to insert linked `[[File]]` lines into BlockNote */
   insertLinksTextRef?: React.MutableRefObject<((targets: VaultFileRecord[]) => void) | null>;
+  /** Callback ref allowing parent toolbar to insert an inline database into normal `.md` files */
+  insertInlineDbRef?: React.MutableRefObject<((initialView?: DbViewType) => void) | null>;
+}
+
+interface InlineDbHostContextValue {
+  vaultFiles: VaultFileRecord[];
+  currentFilePath: string;
+  settings: VaultEditorSettings;
+  onOpenWikiLink?: (target: string) => void;
+  onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+}
+
+const DEFAULT_INLINE_SETTINGS: VaultEditorSettings = {
+  theme: "system",
+  fontStyle: "sans",
+  fontSize: "md",
+  editorWidth: "readable",
+  showWordCount: true,
+  showOutline: true,
+  autoSaveMs: 1200,
+};
+
+const InlineDbHostContext = React.createContext<InlineDbHostContextValue>({
+  vaultFiles: [],
+  currentFilePath: "",
+  settings: DEFAULT_INLINE_SETTINGS,
+});
+
+function InlineModusDatabaseRenderer({
+  block,
+  editor,
+}: {
+  block: { id: string; props: { dbJson: string } };
+  editor: {
+    updateBlock: (
+      target: { id: string },
+      update: { type: "modusDatabase"; props: { dbJson: string } },
+    ) => void;
+    removeBlocks: (targets: Array<{ id: string }>) => void;
+  };
+}) {
+  const hostRef = React.useRef<HTMLDivElement | null>(null);
+  const hostCtx = React.useContext(InlineDbHostContext);
+
+  // Keep latest serialized JSON in a ref so rapid edits inside cells compose reliably
+  const latestJsonRef = React.useRef(block.props.dbJson);
+  React.useEffect(() => {
+    latestJsonRef.current = block.props.dbJson;
+  }, [block.props.dbJson]);
+
+  // Prevent ProseMirror from intercepting keystrokes inside inline DB inputs, selects, or cells
+  React.useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const stopKey = (ev: Event) => {
+      ev.stopPropagation();
+    };
+    el.addEventListener("keydown", stopKey);
+    el.addEventListener("keyup", stopKey);
+    el.addEventListener("keypress", stopKey);
+    return () => {
+      el.removeEventListener("keydown", stopKey);
+      el.removeEventListener("keyup", stopKey);
+      el.removeEventListener("keypress", stopKey);
+    };
+  }, []);
+
+  const doc = React.useMemo(
+    () => parseDatabaseJson(block.props.dbJson || "", "Inline Database"),
+    [block.props.dbJson],
+  );
+
+  const handleChangeDoc = React.useCallback(
+    (updater: (prev: ModusDatabaseDoc) => ModusDatabaseDoc) => {
+      const current = parseDatabaseJson(latestJsonRef.current || "", "Inline Database");
+      const nextDoc = updater(current);
+      const nextJson = serializeDatabaseJson(nextDoc);
+      latestJsonRef.current = nextJson;
+      editor.updateBlock(block, {
+        type: "modusDatabase",
+        props: { dbJson: nextJson },
+      });
+    },
+    [block, editor],
+  );
+
+  return (
+    <div
+      ref={hostRef}
+      contentEditable={false}
+      className="my-2.5 w-full rounded-2xl border border-border/85 bg-card/85 p-3.5 shadow-xs sm:p-4"
+    >
+      <DatabaseWorkspace
+        doc={doc}
+        onChangeDoc={handleChangeDoc}
+        allFiles={hostCtx.vaultFiles}
+        settings={hostCtx.settings}
+        currentFilePath={hostCtx.currentFilePath}
+        variant="inline"
+        onOpenWikiLink={(target) => hostCtx.onOpenWikiLink?.(target)}
+        onCreateStandaloneNote={hostCtx.onCreateStandaloneNote}
+        onRemoveInlineBlock={() => editor.removeBlocks([block])}
+      />
+    </div>
+  );
+}
+
+const createModusDatabaseBlock = createReactBlockSpec(
+  {
+    type: "modusDatabase" as const,
+    propSchema: {
+      dbJson: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <InlineModusDatabaseRenderer
+        block={props.block}
+        editor={
+          props.editor as unknown as {
+            updateBlock: (
+              target: { id: string },
+              update: { type: "modusDatabase"; props: { dbJson: string } },
+            ) => void;
+            removeBlocks: (targets: Array<{ id: string }>) => void;
+          }
+        }
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName === "PRE") {
+        const code = element.querySelector("code.language-modus-db");
+        if (code?.textContent) {
+          return { dbJson: code.textContent.trim() };
+        }
+      }
+      if (element.hasAttribute("data-modus-db")) {
+        return { dbJson: element.getAttribute("data-modus-db") ?? "" };
+      }
+      return undefined;
+    },
+    toExternalHTML: (props) => {
+      const json =
+        props.block.props.dbJson ||
+        serializeDatabaseJson(createStarterDatabaseDoc("Inline Database"));
+      return (
+        <pre>
+          <code className="language-modus-db">{json}</code>
+        </pre>
+      );
+    },
+  },
+);
+
+const modusBlockNoteSchema = BlockNoteSchema.create({
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    modusDatabase: createModusDatabaseBlock(),
+  },
+});
+
+function extractPlainBlockText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((item) =>
+      item && typeof item === "object" && "text" in item && typeof item.text === "string"
+        ? item.text
+        : "",
+    )
+    .join("");
+}
+
+/**
+ * Upgrades parsed `codeBlock` nodes with language `"modus-db"` into interactive inline database blocks,
+ * guaranteeing lossless Markdown round-tripping across both BlockNote and Raw `.md` / Split views.
+ */
+function upgradeModusDbCodeBlocks<
+  T extends { type: string; props?: Record<string, unknown>; content?: unknown; children?: T[] },
+>(blocks: T[]): T[] {
+  return blocks.map((b) => {
+    if (b.type === "codeBlock" && b.props?.language === "modus-db") {
+      const raw = extractPlainBlockText(b.content);
+      const dbJson = serializeDatabaseJson(parseDatabaseJson(raw, "Inline Database"));
+      return {
+        type: "modusDatabase",
+        props: { dbJson },
+      } as unknown as T;
+    }
+    if (Array.isArray(b.children) && b.children.length > 0) {
+      return { ...b, children: upgradeModusDbCodeBlocks(b.children) };
+    }
+    return b;
+  });
 }
 
 const SLASH_SHORT_TAGS: Record<string, string> = {
@@ -69,6 +279,12 @@ const SLASH_SHORT_TAGS: Record<string, string> = {
   File: "FILE",
   Emoji: ":)",
   "Link Vault Note": "[[ ]]",
+  "Inline Database": "DB",
+  "Database — Board": "BRD",
+  "Database — Calendar": "CAL",
+  "Database — Gallery": "GAL",
+  "Database — Timeline": "TML",
+  "Database — Chart": "CHT",
 };
 
 function formatShortcutBadge(raw?: string): string | null {
@@ -223,6 +439,7 @@ function ModusSlashMenu({
 
 /**
  * Client-only BlockNote editor surface styled with Modus monochrome & brand-purple tokens.
+ * Supports inline Notion-style databases directly inside normal `.md` files via `/database`.
  * Loaded dynamically via `next/dynamic(..., { ssr: false })` inside `BlockEditor`.
  */
 export const BlockNoteSurface = React.memo(function BlockNoteSurface({
@@ -232,13 +449,18 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   fontSize,
   vaultFiles,
   currentFilePath,
+  settings,
+  onOpenWikiLink,
+  onCreateStandaloneNote,
   onChangeBody,
   scrollHandlerRef,
   openSlashMenuRef,
   insertLinksTextRef,
+  insertInlineDbRef,
 }: BlockNoteSurfaceProps) {
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote({
+    schema: modusBlockNoteSchema,
     uploadFile: async (file) => saveVaultAsset(file),
     resolveFileUrl: async (url) => resolveVaultAssetUrl(url),
   });
@@ -246,6 +468,17 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const suppressNextChangeRef = React.useRef(false);
   const lastLoadedRevisionRef = React.useRef<number>(-1);
   const lastBodyRef = React.useRef<string>(markdownBody);
+
+  const hostCtxValue = React.useMemo<InlineDbHostContextValue>(
+    () => ({
+      vaultFiles,
+      currentFilePath,
+      settings: settings ?? DEFAULT_INLINE_SETTINGS,
+      onOpenWikiLink,
+      onCreateStandaloneNote,
+    }),
+    [currentFilePath, onCreateStandaloneNote, onOpenWikiLink, settings, vaultFiles],
+  );
 
   // Enforce lazy & async image decoding inside the editor so large media vaults scroll smoothly
   React.useEffect(() => {
@@ -269,11 +502,14 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     lastLoadedRevisionRef.current = externalRevision;
     lastBodyRef.current = markdownBody;
 
-    const parsed = editor.tryParseMarkdownToBlocks(markdownBody);
+    const parsed = upgradeModusDbCodeBlocks(editor.tryParseMarkdownToBlocks(markdownBody));
     const targetBlocks = parsed.length > 0 ? parsed : [{ type: "paragraph" as const, content: "" }];
 
     suppressNextChangeRef.current = true;
-    editor.replaceBlocks(editor.document, targetBlocks);
+    editor.replaceBlocks(
+      editor.document,
+      targetBlocks as unknown as Parameters<typeof editor.replaceBlocks>[1],
+    );
     queueMicrotask(() => {
       suppressNextChangeRef.current = false;
     });
@@ -320,6 +556,47 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     };
   }, [editor, openSlashMenuRef]);
 
+  const insertInlineDatabaseBlock = React.useCallback(
+    (initialView: DbViewType = "table", replaceCurrentEmpty = false) => {
+      const dbJson = serializeDatabaseJson(
+        createStarterDatabaseDoc("Inline Database", initialView),
+      );
+      const newBlock = {
+        type: "modusDatabase" as const,
+        props: { dbJson },
+      };
+
+      const cursorBlock = editor.getTextCursorPosition().block;
+      if (
+        replaceCurrentEmpty &&
+        cursorBlock &&
+        extractPlainBlockText(cursorBlock.content).trim() === ""
+      ) {
+        editor.replaceBlocks([cursorBlock], [newBlock]);
+        return;
+      }
+
+      const anchor = cursorBlock ?? editor.document[editor.document.length - 1];
+      if (anchor) {
+        editor.insertBlocks([newBlock], anchor, "after");
+      } else {
+        editor.replaceBlocks(editor.document, [newBlock]);
+      }
+    },
+    [editor],
+  );
+
+  React.useEffect(() => {
+    if (!insertInlineDbRef) return;
+    insertInlineDbRef.current = (initialView?: DbViewType) => {
+      editor.focus();
+      insertInlineDatabaseBlock(initialView ?? "table", false);
+    };
+    return () => {
+      insertInlineDbRef.current = null;
+    };
+  }, [editor, insertInlineDatabaseBlock, insertInlineDbRef]);
+
   // Expose multi-file link insertion helper from toolbar Link Files dialog
   React.useEffect(() => {
     if (!insertLinksTextRef) return;
@@ -346,6 +623,51 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     async (query: string): Promise<DefaultReactSuggestionItem[]> => {
       const defaults = getDefaultReactSlashMenuItems(editor);
 
+      const inlineDbItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Inline Database",
+          subtext: "Embed a Notion-style Table, Board, Calendar & Gallery inside this note",
+          aliases: ["database", "db", "notion", "collection", "inline"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("table", true),
+        },
+        {
+          title: "Database — Board",
+          subtext: "Embed a Kanban Board database directly in this Markdown note",
+          aliases: ["board", "kanban", "status", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("board", true),
+        },
+        {
+          title: "Database — Calendar",
+          subtext: "Embed a Calendar view database directly in this Markdown note",
+          aliases: ["calendar", "schedule", "events", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("calendar", true),
+        },
+        {
+          title: "Database — Gallery",
+          subtext: "Embed a visual Gallery cards database directly in this note",
+          aliases: ["gallery", "cards", "grid", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("gallery", true),
+        },
+        {
+          title: "Database — Timeline",
+          subtext: "Embed a Roadmap Timeline database directly in this note",
+          aliases: ["timeline", "gantt", "roadmap", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("timeline", true),
+        },
+        {
+          title: "Database — Chart",
+          subtext: "Embed an interactive Chart database directly in this note",
+          aliases: ["chart", "graph", "analytics", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("chart", true),
+        },
+      ];
+
       const wikiLinkItem: DefaultReactSuggestionItem = {
         title: "Link Vault Note",
         subtext: "Suggest existing notes & canvases via [[WikiLinks]]",
@@ -359,9 +681,9 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         },
       };
 
-      return filterSuggestionItems([...defaults, wikiLinkItem], query);
+      return filterSuggestionItems([...defaults, ...inlineDbItems, wikiLinkItem], query);
     },
-    [editor],
+    [editor, insertInlineDatabaseBlock],
   );
 
   // Reactive autocomplete for `[` or `[[` powered automatically by `vaultFiles`
@@ -403,33 +725,35 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     fontSize === "sm" ? "modus-bn-sm" : fontSize === "lg" ? "modus-bn-lg" : "modus-bn-md";
 
   return (
-    <div
-      ref={containerRef}
-      className={`modus-blocknote ${fontClass} ${sizeClass} min-h-[26rem] w-full`}
-    >
-      <BlockNoteView
-        editor={editor}
-        slashMenu={false}
-        theme={resolvedTheme === "dark" ? "dark" : "light"}
-        onChange={(bnEditor) => {
-          if (suppressNextChangeRef.current) return;
-          const nextMarkdown = bnEditor.blocksToMarkdownLossy(bnEditor.document);
-          if (nextMarkdown === lastBodyRef.current) return;
-          lastBodyRef.current = nextMarkdown;
-          onChangeBody(nextMarkdown);
-        }}
+    <InlineDbHostContext.Provider value={hostCtxValue}>
+      <div
+        ref={containerRef}
+        className={`modus-blocknote ${fontClass} ${sizeClass} min-h-[26rem] w-full`}
       >
-        <SuggestionMenuController
-          triggerCharacter="/"
-          getItems={getAllSlashItems}
-          suggestionMenuComponent={ModusSlashMenu}
-        />
-        <SuggestionMenuController
-          triggerCharacter="["
-          getItems={getWikiLinkItems}
-          suggestionMenuComponent={ModusSlashMenu}
-        />
-      </BlockNoteView>
-    </div>
+        <BlockNoteView
+          editor={editor}
+          slashMenu={false}
+          theme={resolvedTheme === "dark" ? "dark" : "light"}
+          onChange={(bnEditor) => {
+            if (suppressNextChangeRef.current) return;
+            const nextMarkdown = bnEditor.blocksToMarkdownLossy(bnEditor.document);
+            if (nextMarkdown === lastBodyRef.current) return;
+            lastBodyRef.current = nextMarkdown;
+            onChangeBody(nextMarkdown);
+          }}
+        >
+          <SuggestionMenuController
+            triggerCharacter="/"
+            getItems={getAllSlashItems}
+            suggestionMenuComponent={ModusSlashMenu}
+          />
+          <SuggestionMenuController
+            triggerCharacter="["
+            getItems={getWikiLinkItems}
+            suggestionMenuComponent={ModusSlashMenu}
+          />
+        </BlockNoteView>
+      </div>
+    </InlineDbHostContext.Provider>
   );
 });

@@ -7,6 +7,7 @@ import {
   AlertCircleIcon,
   CheckTickCircleIcon,
   CodeIcon,
+  DatabaseIcon,
   DownloadBarDownIcon,
   EyeOnIcon,
   File02Icon,
@@ -20,6 +21,12 @@ import {
 } from "@pikaicons/core-free";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
 import {
@@ -28,6 +35,7 @@ import {
   parseMarkdownToDocument,
 } from "@/lib/markdown-blocks";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
+import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
 import { getBacklinksForFile } from "@/lib/modus-graph";
 import type { VaultEditorSettings, VaultFileRecord } from "@/lib/modus-vault";
 
@@ -57,6 +65,7 @@ export interface BlockEditorProps {
   onOpenWikiLink: (noteName: string) => void;
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
   onDownloadMarkdown: () => void;
+  onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
 }
 
 const OutlinePanelContent = React.memo(function OutlinePanelContent({
@@ -192,6 +201,7 @@ function BlockEditorSession({
   onOpenWikiLink,
   onOpenOrCreateCanvas,
   onDownloadMarkdown,
+  onCreateStandaloneNote,
 }: BlockEditorProps) {
   const initialSplit = React.useMemo(() => splitFrontmatter(file.content), [file.content]);
   const [frontmatter, setFrontmatter] = React.useState(initialSplit.frontmatter);
@@ -206,6 +216,7 @@ function BlockEditorSession({
   );
   const openSlashMenuRef = React.useRef<(() => void) | null>(null);
   const insertLinksTextRef = React.useRef<((targets: VaultFileRecord[]) => void) | null>(null);
+  const insertInlineDbRef = React.useRef<((initialView?: DbViewType) => void) | null>(null);
   const frontmatterRef = React.useRef(frontmatter);
   const rawSourceRef = React.useRef(rawSource);
   const onChangeMarkdownRef = React.useRef(onChangeMarkdown);
@@ -421,6 +432,40 @@ function BlockEditorSession({
             <span className="sr-only sm:not-sr-only">Canvas</span>
           </Button>
 
+          {viewMode !== "source" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    title="Embed an inline Notion-style database inside this Markdown file"
+                    className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
+                  />
+                }
+              >
+                <PikaIcon
+                  icon={DatabaseIcon}
+                  data-icon="inline-start"
+                  className="size-3.5 text-brand-purple"
+                  aria-hidden="true"
+                />
+                <span className="sr-only sm:not-sr-only">Database</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {(Object.keys(DB_VIEW_LABELS) as DbViewType[]).map((viewType) => (
+                  <DropdownMenuItem
+                    key={viewType}
+                    onClick={() => insertInlineDbRef.current?.(viewType)}
+                  >
+                    Insert {DB_VIEW_LABELS[viewType]} view
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
           <Button
             type="button"
             variant="ghost"
@@ -518,10 +563,14 @@ function BlockEditorSession({
                   fontSize={settings.fontSize}
                   vaultFiles={allFiles}
                   currentFilePath={file.path}
+                  settings={settings}
+                  onOpenWikiLink={onOpenWikiLink}
+                  onCreateStandaloneNote={onCreateStandaloneNote}
                   onChangeBody={handleBlockNoteBodyChange}
                   scrollHandlerRef={headingScrollRef}
                   openSlashMenuRef={openSlashMenuRef}
                   insertLinksTextRef={insertLinksTextRef}
+                  insertInlineDbRef={insertInlineDbRef}
                 />
               )}
 

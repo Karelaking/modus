@@ -1,10 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { Virtuoso, VirtuosoGrid } from "react-virtuoso";
 import { PikaIcon } from "@pikaicons/react";
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@pikaicons/core-free";
+import { File02Icon, PlusIcon } from "@pikaicons/core-free";
 
-import { DbCellValue } from "@/components/vault/db-cell-renderer";
+import { EventCalendar } from "@/components/calendar/event-calendar";
+import { Button } from "@/components/ui/button";
+import { DbCellValue, DbEmptyState, getNotionColorVars } from "@/components/vault/db-cell-renderer";
 import { isModusAssetUrl } from "@/lib/modus-media";
 import {
   addDaysToYmd,
@@ -14,6 +17,7 @@ import {
   type DbSelectOption,
   type DbView,
   formatYmd,
+  getRowAccentColor,
   getVisibleProps,
   type ModusDatabaseDoc,
   parseDateRangeValue,
@@ -25,13 +29,16 @@ interface SharedExtraViewProps {
   doc: ModusDatabaseDoc;
   view: DbView;
   rows: DbRow[];
+  hasActiveFilter?: boolean;
   formulaCache: Map<string, FxValue>;
   vaultFiles: VaultFileRecord[];
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
+  onChangeOptionColor?: (propId: string, optionId: string, color: DbOptionColor) => void;
   onAddRow: (preset?: Record<string, DbPropValue>) => void;
   onOpenRow: (rowId: string) => void;
   onOpenVaultNote: (target: string) => void;
+  onClearFilters?: () => void;
 }
 
 function LazyGalleryImage({ src }: { src: string }) {
@@ -87,76 +94,99 @@ export function DbListView({
   doc,
   view,
   rows,
+  hasActiveFilter = false,
   formulaCache,
   vaultFiles,
   onUpdateValue,
   onAddOption,
+  onChangeOptionColor,
   onAddRow,
   onOpenRow,
   onOpenVaultNote,
+  onClearFilters,
 }: SharedExtraViewProps) {
   const visibleProps = React.useMemo(
     () => getVisibleProps(doc, view).filter((p) => p.type !== "title"),
     [doc, view],
   );
 
-  return (
-    <div className="overflow-hidden rounded-xl border border-border/80 bg-card/70">
-      {rows.length === 0 ? (
-        <div className="px-4 py-10 text-center text-xs text-muted-foreground">No rows yet.</div>
-      ) : (
-        <ul className="divide-y divide-border/50">
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="modus-db-row flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-surface/65"
-            >
-              <button
-                type="button"
-                onClick={() => onOpenRow(row.id)}
-                className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium text-foreground hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
-              >
-                {row.title || <span className="text-muted-foreground">Untitled</span>}
-              </button>
-              <div className="flex flex-wrap items-center gap-2">
-                {visibleProps.map((prop) => {
-                  const raw = row.props[prop.id];
-                  if (
-                    prop.type !== "formula" &&
-                    prop.type !== "checkbox" &&
-                    (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0))
-                  ) {
-                    return null;
-                  }
-                  return (
-                    <div key={prop.id} className="max-w-44">
-                      <DbCellValue
-                        doc={doc}
-                        row={row}
-                        prop={prop}
-                        compact
-                        formulaCache={formulaCache}
-                        vaultFiles={vaultFiles}
-                        onUpdateValue={onUpdateValue}
-                        onAddOption={onAddOption}
-                        onOpenVaultNote={onOpenVaultNote}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+  const renderListRow = (row: DbRow) => (
+    <div
+      key={row.id}
+      className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 px-3.5 py-2.5 transition-colors last:border-b-0 hover:bg-surface/65"
+    >
       <button
         type="button"
-        onClick={() => onAddRow()}
-        className="flex h-9 w-full cursor-pointer items-center gap-1.5 border-t border-border/50 px-3.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-surface/75 hover:text-brand-purple"
+        onClick={() => onOpenRow(row.id)}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 truncate rounded text-left text-sm font-medium text-foreground hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
       >
-        <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-        <span>New row</span>
+        {row.icon && <span className="shrink-0 text-sm">{row.icon}</span>}
+        <span className="truncate">
+          {row.title || <span className="text-muted-foreground">Untitled</span>}
+        </span>
       </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {visibleProps.map((prop) => {
+          const raw = row.props[prop.id];
+          if (
+            prop.type !== "formula" &&
+            prop.type !== "checkbox" &&
+            (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0))
+          ) {
+            return null;
+          }
+          return (
+            <div key={prop.id} className="max-w-44">
+              <DbCellValue
+                doc={doc}
+                row={row}
+                prop={prop}
+                compact
+                formulaCache={formulaCache}
+                vaultFiles={vaultFiles}
+                onUpdateValue={onUpdateValue}
+                onAddOption={onAddOption}
+                onChangeOptionColor={onChangeOptionColor}
+                onOpenVaultNote={onOpenVaultNote}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border/80 bg-card/85">
+      {rows.length === 0 ? (
+        <DbEmptyState
+          hasActiveFilter={hasActiveFilter}
+          itemLabel="row"
+          onAddRow={() => onAddRow()}
+          onClearFilters={onClearFilters}
+        />
+      ) : (
+        <>
+          {rows.length > 40 ? (
+            <Virtuoso
+              data={rows}
+              computeItemKey={(_, row) => row.id}
+              style={{ height: Math.min(rows.length * 52, 560) }}
+              itemContent={(_, row) => renderListRow(row)}
+            />
+          ) : (
+            <div>{rows.map(renderListRow)}</div>
+          )}
+          <button
+            type="button"
+            onClick={() => onAddRow()}
+            className="flex h-9 w-full cursor-pointer items-center gap-1.5 border-t border-border/50 px-3.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-surface/75 hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
+          >
+            <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+            <span>New row</span>
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -165,13 +195,16 @@ export function DbGalleryView({
   doc,
   view,
   rows,
+  hasActiveFilter = false,
   formulaCache,
   vaultFiles,
   onUpdateValue,
   onAddOption,
+  onChangeOptionColor,
   onAddRow,
   onOpenRow,
   onOpenVaultNote,
+  onClearFilters,
 }: SharedExtraViewProps) {
   const visibleProps = React.useMemo(
     () => getVisibleProps(doc, view).filter((p) => p.type !== "title"),
@@ -185,73 +218,123 @@ export function DbGalleryView({
         ? "grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]"
         : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]";
 
-  return (
-    <div className={`grid gap-3.5 ${gridColsClass}`}>
-      {rows.map((row) => {
-        const imgSrc = extractFirstImageFromMarkdown(row.body);
-        const excerpt = stripMarkdownPreview(row.body);
-        return (
-          <article
-            key={row.id}
-            className="group flex flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs transition-[border-color,box-shadow] hover:border-brand-purple/45 hover:shadow-sm"
-          >
-            <button
-              type="button"
-              onClick={() => onOpenRow(row.id)}
-              aria-label={`Open ${row.title || "Untitled"}`}
-              className="h-32 w-full cursor-pointer overflow-hidden border-b border-border/60 bg-surface/65 text-left focus-visible:outline-2 focus-visible:outline-brand-purple"
-            >
-              {imgSrc ? (
-                <LazyGalleryImage src={imgSrc} />
+  const renderGalleryCard = (row: DbRow) => {
+    const imgSrc = extractFirstImageFromMarkdown(row.body);
+    const excerpt = stripMarkdownPreview(row.body);
+    const accent = getRowAccentColor(doc, row);
+    const vars = getNotionColorVars(accent);
+    return (
+      <article
+        key={row.id}
+        className="group flex h-full flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs transition-[border-color,box-shadow] hover:border-brand-purple/45 hover:shadow-sm"
+      >
+        <button
+          type="button"
+          onClick={() => onOpenRow(row.id)}
+          aria-label={`Open ${row.title || "Untitled"}`}
+          style={
+            imgSrc
+              ? undefined
+              : {
+                  background: `linear-gradient(135deg, ${vars.bg} 0%, var(--surface) 100%)`,
+                }
+          }
+          className="h-32 w-full cursor-pointer overflow-hidden border-b border-border/60 bg-surface/65 text-left focus-visible:outline-2 focus-visible:outline-brand-purple"
+        >
+          {imgSrc ? (
+            <LazyGalleryImage src={imgSrc} />
+          ) : (
+            <div className="flex h-full flex-col justify-between p-3">
+              {row.icon ? (
+                <span className="text-lg leading-none">{row.icon}</span>
               ) : (
-                <div className="line-clamp-4 p-3 text-xs leading-relaxed text-muted-foreground">
-                  {excerpt || "No notes yet."}
-                </div>
+                <PikaIcon
+                  icon={File02Icon}
+                  className="size-4 text-foreground/65"
+                  aria-hidden="true"
+                />
               )}
-            </button>
-            <div className="flex flex-1 flex-col gap-2 p-3">
-              <button
-                type="button"
-                onClick={() => onOpenRow(row.id)}
-                className="cursor-pointer truncate text-left text-sm font-medium text-foreground group-hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
-              >
-                {row.title || <span className="text-muted-foreground">Untitled</span>}
-              </button>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {visibleProps.slice(0, 4).map((prop) => {
-                  const raw = row.props[prop.id];
-                  if (
-                    prop.type !== "formula" &&
-                    prop.type !== "checkbox" &&
-                    (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0))
-                  ) {
-                    return null;
-                  }
-                  return (
-                    <DbCellValue
-                      key={prop.id}
-                      doc={doc}
-                      row={row}
-                      prop={prop}
-                      compact
-                      formulaCache={formulaCache}
-                      vaultFiles={vaultFiles}
-                      onUpdateValue={onUpdateValue}
-                      onAddOption={onAddOption}
-                      onOpenVaultNote={onOpenVaultNote}
-                    />
-                  );
-                })}
-              </div>
+              <p className="line-clamp-3 text-xs leading-relaxed text-foreground/75">
+                {excerpt || "No notes yet."}
+              </p>
             </div>
-          </article>
-        );
-      })}
+          )}
+        </button>
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <button
+            type="button"
+            onClick={() => onOpenRow(row.id)}
+            className="flex cursor-pointer items-center gap-1.5 truncate rounded text-left text-sm font-medium text-foreground group-hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
+          >
+            {row.icon && <span className="shrink-0 text-sm">{row.icon}</span>}
+            <span className="truncate">
+              {row.title || <span className="text-muted-foreground">Untitled</span>}
+            </span>
+          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {visibleProps.slice(0, 4).map((prop) => {
+              const raw = row.props[prop.id];
+              if (
+                prop.type !== "formula" &&
+                prop.type !== "checkbox" &&
+                (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0))
+              ) {
+                return null;
+              }
+              return (
+                <DbCellValue
+                  key={prop.id}
+                  doc={doc}
+                  row={row}
+                  prop={prop}
+                  compact
+                  formulaCache={formulaCache}
+                  vaultFiles={vaultFiles}
+                  onUpdateValue={onUpdateValue}
+                  onAddOption={onAddOption}
+                  onChangeOptionColor={onChangeOptionColor}
+                  onOpenVaultNote={onOpenVaultNote}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border/80 bg-surface/35">
+        <DbEmptyState
+          hasActiveFilter={hasActiveFilter}
+          itemLabel="card"
+          onAddRow={() => onAddRow()}
+          onClearFilters={onClearFilters}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.length > 24 ? (
+        <VirtuosoGrid
+          data={rows}
+          computeItemKey={(_, row) => row.id}
+          style={{ height: "min(68vh, 660px)" }}
+          listClassName={`grid gap-3.5 pr-1 ${gridColsClass}`}
+          itemClassName="min-w-0"
+          itemContent={(_, row) => renderGalleryCard(row)}
+        />
+      ) : (
+        <div className={`grid gap-3.5 ${gridColsClass}`}>{rows.map(renderGalleryCard)}</div>
+      )}
 
       <button
         type="button"
         onClick={() => onAddRow()}
-        className="flex min-h-44 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-surface/35 text-xs font-medium text-muted-foreground transition-colors hover:border-brand-purple/50 hover:bg-surface/75 hover:text-brand-purple"
+        className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-surface/35 text-xs font-medium text-muted-foreground transition-colors hover:border-brand-purple/50 hover:bg-surface/75 hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
       >
         <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
         <span>New card</span>
@@ -260,9 +343,16 @@ export function DbGalleryView({
   );
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-export function DbCalendarView({ doc, view, rows, onAddRow, onOpenRow }: SharedExtraViewProps) {
+export function DbCalendarView({
+  doc,
+  view,
+  rows,
+  hasActiveFilter = false,
+  onUpdateValue,
+  onAddRow,
+  onOpenRow,
+  onClearFilters,
+}: SharedExtraViewProps) {
   const dateProp = React.useMemo(
     () =>
       doc.props.find((p) => p.id === view.dateProp && p.type === "date") ??
@@ -271,31 +361,31 @@ export function DbCalendarView({ doc, view, rows, onAddRow, onOpenRow }: SharedE
     [doc.props, view.dateProp],
   );
 
-  // Ephemeral month cursor (never dirties the `.db.md` file)
-  const [monthCursor, setMonthCursor] = React.useState<{ year: number; month: number }>(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  });
   const [todayYmd] = React.useState(() => formatYmd(new Date()));
 
-  const rowsByDay = React.useMemo(() => {
-    const map = new Map<string, DbRow[]>();
-    if (!dateProp) return map;
-    for (const row of rows) {
+  const calendarEvents = React.useMemo(() => {
+    if (!dateProp) return [];
+    return rows.flatMap((row) => {
       const range = parseDateRangeValue(row.props[dateProp.id]);
-      if (!range) continue;
+      if (!range) return [];
       const start = range.start.slice(0, 10);
-      const end = (range.end || range.start).slice(0, 10);
-      let cur = start;
-      for (let guard = 0; cur <= end && guard < 180; guard++) {
-        const list = map.get(cur) ?? [];
-        list.push(row);
-        map.set(cur, list);
-        cur = addDaysToYmd(cur, 1);
-      }
-    }
-    return map;
-  }, [dateProp, rows]);
+      const endIncl = (range.end || range.start).slice(0, 10);
+      const accent = getRowAccentColor(doc, row);
+      const vars = getNotionColorVars(accent);
+      return [
+        {
+          id: row.id,
+          title: row.icon ? `${row.icon} ${row.title || "Untitled"}` : row.title || "Untitled",
+          start,
+          end: addDaysToYmd(endIncl, 1),
+          allDay: true,
+          backgroundColor: vars.bg,
+          borderColor: vars.fg,
+          textColor: vars.fg,
+        },
+      ];
+    });
+  }, [dateProp, doc, rows]);
 
   if (!dateProp) {
     return (
@@ -305,120 +395,61 @@ export function DbCalendarView({ doc, view, rows, onAddRow, onOpenRow }: SharedE
     );
   }
 
-  const firstOfMonth = new Date(monthCursor.year, monthCursor.month, 1);
-  const daysInMonth = new Date(monthCursor.year, monthCursor.month + 1, 0).getDate();
-  const startOffset = firstOfMonth.getDay();
-  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-  const monthLabel = firstOfMonth.toLocaleDateString(undefined, {
-    month: "long",
-    year: "numeric",
-  });
-
-  const shiftMonth = (delta: number) => {
-    const next = new Date(monthCursor.year, monthCursor.month + delta, 1);
-    setMonthCursor({ year: next.getFullYear(), month: next.getMonth() });
+  const commitEventDateRange = (eventId: string, startStr: string, endStr?: string) => {
+    const start = startStr.slice(0, 10);
+    const endExcl = endStr ? endStr.slice(0, 10) : "";
+    const endIncl = endExcl && endExcl > start ? addDaysToYmd(endExcl, -1) : "";
+    onUpdateValue(
+      eventId,
+      dateProp.id,
+      endIncl && endIncl !== start ? `${start}/${endIncl}` : start,
+    );
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-foreground">{monthLabel}</h3>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Previous month"
-            onClick={() => shiftMonth(-1)}
-            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card hover:bg-surface"
-          >
-            <PikaIcon icon={ChevronLeftIcon} className="size-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const now = new Date();
-              setMonthCursor({ year: now.getFullYear(), month: now.getMonth() });
-            }}
-            className="cursor-pointer rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium hover:bg-surface"
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            aria-label="Next month"
-            onClick={() => shiftMonth(1)}
-            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card hover:bg-surface"
-          >
-            <PikaIcon icon={ChevronRightIcon} className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card/70">
-        <div className="grid grid-cols-7 border-b border-border/70 bg-surface/70">
-          {WEEKDAYS.map((day) => (
-            <div
-              key={day}
-              className="px-2 py-1.5 text-center text-[11px] font-medium text-muted-foreground"
+    <div className="flex flex-col gap-2.5">
+      {rows.length === 0 && hasActiveFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface/60 px-3 py-2 text-xs text-muted-foreground">
+          <span>No calendar items match the active search or filters.</span>
+          {onClearFilters && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClearFilters}
+              className="h-7 text-xs"
             >
-              {day}
-            </div>
-          ))}
+              Clear filters
+            </Button>
+          )}
         </div>
-
-        <div className="grid grid-cols-7 divide-x divide-y divide-border/50">
-          {Array.from({ length: totalCells }, (_, idx) => {
-            const cellDate = new Date(monthCursor.year, monthCursor.month, 1 - startOffset + idx);
-            const ymd = formatYmd(cellDate);
-            const inMonth = cellDate.getMonth() === monthCursor.month;
-            const isToday = ymd === todayYmd;
-            const dayRows = rowsByDay.get(ymd) ?? [];
-
-            return (
-              <div
-                key={ymd}
-                className={`group/day flex min-h-24 flex-col gap-1 p-1.5 ${
-                  inMonth ? "bg-card/60" : "bg-surface/35 text-muted-foreground/60"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`inline-flex size-5 items-center justify-center rounded-full text-[11px] font-medium tabular-nums ${
-                      isToday
-                        ? "bg-brand-purple text-brand-purple-foreground"
-                        : inMonth
-                          ? "text-foreground"
-                          : "text-muted-foreground/60"
-                    }`}
-                  >
-                    {cellDate.getDate()}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Add item on ${ymd}`}
-                    onClick={() => onAddRow({ [dateProp.id]: ymd })}
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-surface hover:text-brand-purple focus-visible:opacity-100"
-                  >
-                    <PikaIcon icon={PlusIcon} className="size-3" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  {dayRows.map((row) => (
-                    <button
-                      key={`${ymd}:${row.id}`}
-                      type="button"
-                      onClick={() => onOpenRow(row.id)}
-                      className="w-full cursor-pointer truncate rounded border border-border/70 bg-surface/85 px-1.5 py-0.5 text-left text-[11px] font-medium text-foreground hover:border-brand-purple/50 hover:text-brand-purple"
-                    >
-                      {row.title || "Untitled"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      )}
+      <EventCalendar
+        events={calendarEvents}
+        editable
+        selectable
+        dayMaxEvents={4}
+        height="auto"
+        nowIndicator
+        addButton={{
+          isPrimary: true,
+          text: "New",
+          hint: "Add calendar item",
+          click: () => onAddRow({ [dateProp.id]: todayYmd }),
+        }}
+        dateClick={(info) => {
+          onAddRow({ [dateProp.id]: info.dateStr.slice(0, 10) });
+        }}
+        eventClick={(info) => {
+          onOpenRow(info.event.id);
+        }}
+        eventDrop={(info) => {
+          commitEventDateRange(info.event.id, info.event.startStr, info.event.endStr);
+        }}
+        eventResize={(info) => {
+          commitEventDateRange(info.event.id, info.event.startStr, info.event.endStr);
+        }}
+      />
     </div>
   );
 }
