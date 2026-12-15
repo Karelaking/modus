@@ -5,7 +5,8 @@ import Link from "next/link";
 import { PikaIcon } from "@pikaicons/react";
 import { ArrowRightIcon, FolderIcon, LayerThreeIcon } from "@pikaicons/core-free";
 
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 
 function buildCornerFlightPath(sx: number, sy: number, landX: number): string {
   const lx = Math.min(Math.round(sx * 0.45), -145);
@@ -253,15 +254,22 @@ export function HeroCtaWithPlanes() {
         className="relative"
       >
         <ButtonFlightLayer delay={0.12} hoverLevel={leftHover.level} hovered={leftHover.hovered} />
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href="/dashboard" aria-label="Open your local vault" />}
-          className="relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base"
+        <Link
+          href="/dashboard"
+          aria-label="Open your local vault"
+          className={cn(
+            buttonVariants(),
+            "relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base",
+          )}
         >
-          <PikaIcon icon={FolderIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <PikaIcon
+            icon={FolderIcon}
+            data-icon="inline-start"
+            className="size-4 shrink-0"
+            aria-hidden="true"
+          />
           <span>Open your local vault</span>
-        </Button>
+        </Link>
       </div>
 
       <div
@@ -275,16 +283,22 @@ export function HeroCtaWithPlanes() {
           hoverLevel={rightHover.level}
           hovered={rightHover.hovered}
         />
-        <Button
-          variant="outline"
-          size="lg"
-          nativeButton={false}
-          render={<a href="#how-it-works" aria-label="See how the workspace works" />}
-          className="relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base"
+        <a
+          href="#how-it-works"
+          aria-label="See how the workspace works"
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base",
+          )}
         >
-          <PikaIcon icon={LayerThreeIcon} className="size-4 shrink-0" aria-hidden="true" />
+          <PikaIcon
+            icon={LayerThreeIcon}
+            data-icon="inline-start"
+            className="size-4 shrink-0"
+            aria-hidden="true"
+          />
           <span>See how it works</span>
-        </Button>
+        </a>
       </div>
     </div>
   );
@@ -346,9 +360,10 @@ export function ClosingCtaButton() {
   };
 
   return (
-    <Button
-      size="lg"
-      nativeButton={false}
+    <Link
+      ref={anchorRef}
+      href="/dashboard"
+      aria-label="Open your local vault"
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") setActive(true);
       }}
@@ -358,8 +373,10 @@ export function ClosingCtaButton() {
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
       onClick={() => setEngaged(false)}
-      render={<Link ref={anchorRef} href="/dashboard" aria-label="Open your local vault" />}
-      className="relative h-auto min-h-12 max-w-full gap-3 overflow-hidden rounded-full bg-brand-purple py-1.5 ps-6 pe-1.5 text-sm font-medium whitespace-normal text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] transition-colors hover:bg-brand-purple/92 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base sm:whitespace-nowrap"
+      className={cn(
+        buttonVariants(),
+        "relative h-auto min-h-12 max-w-full gap-3 overflow-hidden rounded-full bg-brand-purple py-1.5 ps-6 pe-1.5 text-sm font-medium whitespace-normal text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] transition-colors hover:bg-brand-purple/92 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base sm:whitespace-nowrap",
+      )}
     >
       <span
         ref={labelRef}
@@ -380,6 +397,6 @@ export function ClosingCtaButton() {
       >
         <PikaIcon icon={ArrowRightIcon} className="size-4" />
       </span>
-    </Button>
+    </Link>
   );
 }

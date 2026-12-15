@@ -33,11 +33,13 @@ export function ThemeToggle({
       className="size-10 rounded-full text-foreground/80 hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 md:size-9"
     >
       <PikaIcon
+        data-icon="inline-start"
         icon={SunIcon}
         className={`hidden ${iconClassName} dark:block`}
         aria-hidden="true"
       />
       <PikaIcon
+        data-icon="inline-start"
         icon={MoonIcon}
         className={`block ${iconClassName} dark:hidden`}
         aria-hidden="true"

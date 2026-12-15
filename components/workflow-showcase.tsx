@@ -172,6 +172,7 @@ export function WorkflowShowcase(): React.ReactNode {
   const [tagDraft, setTagDraft] = React.useState("");
   const [filter, setFilter] = React.useState<TaskFilter>("all");
   const [newTaskTitle, setNewTaskTitle] = React.useState("");
+  const [isPending, startTransition] = React.useTransition();
   const [writeLinkTargetId, setWriteLinkTargetId] = React.useState("");
   const [canvasLinkTargetId, setCanvasLinkTargetId] = React.useState("");
   const [editingNodeId, setEditingNodeId] = React.useState<string | null>(null);
@@ -636,7 +637,11 @@ export function WorkflowShowcase(): React.ReactNode {
                     onClick={deleteActiveNote}
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <PikaIcon icon={DeleteDustbin01Icon} aria-hidden="true" />
+                    <PikaIcon
+                      data-icon="inline-start"
+                      icon={DeleteDustbin01Icon}
+                      aria-hidden="true"
+                    />
                   </Button>
                   <Button
                     type="button"
@@ -1004,7 +1009,11 @@ export function WorkflowShowcase(): React.ReactNode {
                           onClick={() => deleteTask(task)}
                           className="text-muted-foreground hover:text-destructive"
                         >
-                          <PikaIcon icon={DeleteDustbin01Icon} aria-hidden="true" />
+                          <PikaIcon
+                            data-icon="inline-start"
+                            icon={DeleteDustbin01Icon}
+                            aria-hidden="true"
+                          />
                         </Button>
                       </li>
                     ))}
@@ -1014,9 +1023,12 @@ export function WorkflowShowcase(): React.ReactNode {
 
               <form
                 className="flex shrink-0 items-center gap-2 border-t border-border/70 p-3"
+                aria-busy={isPending}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (addTask(newTaskTitle)) setNewTaskTitle("");
+                  startTransition(() => {
+                    if (addTask(newTaskTitle)) setNewTaskTitle("");
+                  });
                 }}
               >
                 <label htmlFor={`${uid}-new-task`} className="sr-only">
@@ -1024,6 +1036,7 @@ export function WorkflowShowcase(): React.ReactNode {
                 </label>
                 <Input
                   id={`${uid}-new-task`}
+                  minLength={1}
                   value={newTaskTitle}
                   onChange={(event) => setNewTaskTitle(event.target.value)}
                   placeholder="Add a task to this note — try “Revise chapter 4”"
@@ -1032,11 +1045,11 @@ export function WorkflowShowcase(): React.ReactNode {
                 <Button
                   type="submit"
                   size="lg"
-                  disabled={!newTaskTitle.trim() || atTaskLimit}
+                  disabled={isPending || !newTaskTitle.trim() || atTaskLimit}
                   className="shrink-0"
                 >
                   <PikaIcon icon={PlusIcon} data-icon="inline-start" aria-hidden="true" />
-                  Add
+                  {isPending ? "Adding…" : "Add"}
                 </Button>
               </form>
             </div>

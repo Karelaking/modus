@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, DM_Sans, Geist_Mono } from "next/font/google";
 import Provider from "@/components/provider";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
@@ -61,6 +62,7 @@ export const metadata: Metadata = {
     title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
     description:
       "Write in plain Markdown. Organize into modular blocks. Sketch on an infinite canvas—stored locally with zero vendor lock-in.",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Modus workspace" }],
   },
   twitter: {
     card: "summary_large_image",
@@ -100,7 +102,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${bricolageGrotesque.variable} ${dmSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Provider>{children}</Provider>
+        <ThemeProvider attribute="class">
+          <Provider theme={false}>{children}</Provider>
+        </ThemeProvider>
       </body>
     </html>
   );

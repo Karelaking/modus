@@ -77,7 +77,7 @@ export function VaultSettingsDialog({
   const [activeScope, setActiveScope] = React.useState<"project" | "global">("project");
   const [nameDraft, setNameDraft] = React.useState<string | null>(null);
   const [pathDraft, setPathDraft] = React.useState<string | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const [isSubmitting, setSubmitting] = React.useState(false);
   const [originPersisted, setOriginPersisted] = React.useState<boolean | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
@@ -114,7 +114,7 @@ export function VaultSettingsDialog({
   };
 
   const handleEnableOriginPersistence = async () => {
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -126,7 +126,7 @@ export function VaultSettingsDialog({
           : "Browser declined automatic storage persistence; IndexedDB cache remains active.",
       );
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
@@ -134,7 +134,7 @@ export function VaultSettingsDialog({
     key: K,
     value: VaultEditorSettings[K],
   ) => {
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -146,7 +146,7 @@ export function VaultSettingsDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save vault settings.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
@@ -156,7 +156,7 @@ export function VaultSettingsDialog({
     const cleanPath = resolvedPathDraft.trim();
     if (!cleanPath && !cleanName) return;
     if (cleanPath === config.vaultPath && cleanName === config.vaultName) return;
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -168,12 +168,12 @@ export function VaultSettingsDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update vault metadata.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
   const handleSaveAsDefaults = async () => {
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -183,12 +183,12 @@ export function VaultSettingsDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save vault defaults.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
   const handleReset = async () => {
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -199,12 +199,12 @@ export function VaultSettingsDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reset vault settings.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
   const handleRestoreFactory = async () => {
-    setSaving(true);
+    setSubmitting(true);
     setError(null);
     setStatusMessage(null);
     try {
@@ -215,7 +215,7 @@ export function VaultSettingsDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to restore factory defaults.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
@@ -313,12 +313,15 @@ export function VaultSettingsDialog({
                 {/* Compact Vault Identity Bar */}
                 <form
                   onSubmit={handleSavePath}
+                  aria-busy={isSubmitting}
                   className="grid items-center gap-2 rounded-xl border border-border bg-surface/60 p-2.5 sm:grid-cols-[1fr_1fr_auto]"
                 >
                   <Input
                     id="settings-vault-name"
                     name="vaultName"
                     aria-label="Vault name"
+                    required
+                    minLength={1}
                     value={resolvedNameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     placeholder="Vault Name"
@@ -328,6 +331,8 @@ export function VaultSettingsDialog({
                     id="settings-vault-path"
                     name="vaultPathLabel"
                     aria-label="Vault display label"
+                    required
+                    minLength={1}
                     autoCorrect="off"
                     autoCapitalize="none"
                     spellCheck={false}
@@ -341,13 +346,13 @@ export function VaultSettingsDialog({
                     size="sm"
                     variant="outline"
                     disabled={
-                      saving ||
+                      isSubmitting ||
                       (resolvedPathDraft.trim() === config.vaultPath &&
                         resolvedNameDraft.trim() === config.vaultName)
                     }
                     className="h-8 px-3 text-xs"
                   >
-                    Update
+                    {isSubmitting ? "Saving…" : "Update"}
                   </Button>
                 </form>
 
@@ -520,18 +525,23 @@ export function VaultSettingsDialog({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={saving || overrideCount === 0}
+                      disabled={isSubmitting || overrideCount === 0}
                       onClick={handleReset}
                       className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                     >
-                      <PikaIcon icon={RefreshIcon} className="size-3.5" aria-hidden="true" />
+                      <PikaIcon
+                        data-icon="inline-start"
+                        icon={RefreshIcon}
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
                       <span>Reset ({overrideCount})</span>
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={saving}
+                      disabled={isSubmitting}
                       onClick={handleRestoreFactory}
                       className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -541,7 +551,7 @@ export function VaultSettingsDialog({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={saving || overrideCount === 0}
+                    disabled={isSubmitting || overrideCount === 0}
                     onClick={handleSaveAsDefaults}
                     className="h-8 rounded-full bg-brand-purple px-3.5 text-xs text-brand-purple-foreground hover:bg-brand-purple/90"
                   >
@@ -701,7 +711,7 @@ export function VaultSettingsDialog({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={saving || originPersisted === true}
+                      disabled={isSubmitting || originPersisted === true}
                       onClick={() => void handleEnableOriginPersistence()}
                       className="h-8 text-xs"
                     >

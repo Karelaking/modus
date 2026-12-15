@@ -158,7 +158,12 @@ function VaultCanvasEditorSession({
             onClick={() => setLinkDialogOpen(true)}
             className="h-8 gap-1.5 border-border bg-surface/70 px-2.5 text-xs text-foreground hover:border-brand-purple/40 hover:bg-brand-purple-soft hover:text-brand-purple [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={LinkChainHorizontalIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              icon={LinkChainHorizontalIcon}
+              data-icon="inline-start"
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span>Link Files</span>
           </Button>
 
@@ -169,7 +174,12 @@ function VaultCanvasEditorSession({
             onClick={onOpenGraphMap}
             className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={MapIcon} className="size-3.5 text-brand-purple" aria-hidden="true" />
+            <PikaIcon
+              icon={MapIcon}
+              data-icon="inline-start"
+              className="size-3.5 text-brand-purple"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">Vault Map</span>
           </Button>
 
@@ -183,7 +193,12 @@ function VaultCanvasEditorSession({
               file.pinned ? "bg-brand-purple-soft text-brand-purple" : "text-muted-foreground"
             }`}
           >
-            <PikaIcon icon={StarIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              icon={StarIcon}
+              data-icon="inline-start"
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">{file.pinned ? "Favorited" : "Favorite"}</span>
           </Button>
 
@@ -194,7 +209,12 @@ function VaultCanvasEditorSession({
             onClick={onDownloadMarkdown}
             className="h-8 gap-1.5 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              icon={DownloadBarDownIcon}
+              data-icon="inline-start"
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">Export</span>
           </Button>
         </div>

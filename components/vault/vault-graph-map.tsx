@@ -406,7 +406,12 @@ export function VaultGraphMap({
             onClick={handleFitView}
             className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={RefreshIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              data-icon="inline-start"
+              icon={RefreshIcon}
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">Fit</span>
           </Button>
 
@@ -418,6 +423,7 @@ export function VaultGraphMap({
             className="h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10"
           >
             <PikaIcon
+              data-icon="inline-start"
               icon={LayerThreeIcon}
               className="size-3.5 text-brand-purple"
               aria-hidden="true"
@@ -431,7 +437,12 @@ export function VaultGraphMap({
             onClick={onNewPage}
             className="h-8 gap-1 rounded-full bg-brand-purple px-3 text-xs text-brand-purple-foreground hover:bg-brand-purple/90 [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              data-icon="inline-start"
+              icon={PlusIcon}
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span>New Page</span>
           </Button>
         </div>

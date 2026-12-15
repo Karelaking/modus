@@ -44,7 +44,10 @@ function QuestionnaireItem({
   return (
     <QuestionnairePrimitive.Item
       data-slot="questionnaire-item"
-      className={cn("flex min-w-0 flex-col gap-4 border-0 p-0 outline-none", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-4 border-0 p-0 outline-hidden focus-visible:outline-2 focus-visible:outline-ring/50",
+        className,
+      )}
       {...props}
     />
   );

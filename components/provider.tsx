@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { AppShortcuts } from "@/components/app-shortcuts";
 import { ThemeProvider, type ThemeProviderProps } from "@/components/theme-provider";
 import { DirectionProvider } from "@/components/ui/direction";
 import { Toaster, type Toaster as ToasterType } from "@/components/ui/toast";
@@ -63,7 +64,12 @@ export function Provider({
     providers.push(withProvider(Toaster, toaster));
   }
 
-  return composeProviders(providers, children);
+  return (
+    <>
+      {composeProviders(providers, children)}
+      <AppShortcuts />
+    </>
+  );
 }
 
 export default Provider;

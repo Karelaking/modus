@@ -40,7 +40,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import {
   Command,
   CommandDialog,
@@ -163,7 +164,7 @@ function SidebarFileActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Manage ${file.title}`}
-        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
       >
         <PikaIcon icon={ThreeDotsMenuHorizontalIcon} className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -208,7 +209,7 @@ function SidebarFolderActionsMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Manage folder ${folderName}`}
-        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+        className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:opacity-100 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 data-popup-open:opacity-100 absolute top-0.5 right-0.5 flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-0 outline-hidden transition-opacity focus-visible:outline-2 focus-visible:outline-brand-purple [@media(hover:hover)]:opacity-0 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
       >
         <PikaIcon icon={ThreeDotsMenuHorizontalIcon} className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -385,6 +386,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
   const [vaultSwitcherOpen, setVaultSwitcherOpen] = React.useState(false);
   const [savedVaults, setSavedVaults] = React.useState<SavedVaultSummary[]>([]);
   const [vaultSwitcherBusyId, setVaultSwitcherBusyId] = React.useState<string | null>(null);
+  const [isSubmitting, setSubmitting] = React.useState(false);
 
   // Modals: New Note / Canvas / New Folder / Rename-Move / Delete Confirmation
   const [newNoteModal, setNewNoteModal] = React.useState<{
@@ -695,6 +697,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
 
   const handleCreateNoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       await flushPendingSave();
       const targetFolder = newNoteModal.folder === "__CUSTOM__" ? "" : newNoteModal.folder;
@@ -708,6 +711,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       router.push(`${routeBase}?note=${encodeURIComponent(createdPath)}`);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not create note on disk.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -1142,7 +1147,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               }
               className="hidden size-8 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:flex"
             >
-              <PikaIcon icon={PencilEditIcon} className="size-4" aria-hidden="true" />
+              <PikaIcon
+                data-icon="inline-start"
+                icon={PencilEditIcon}
+                className="size-4"
+                aria-hidden="true"
+              />
             </Button>
           </div>
 
@@ -1169,14 +1179,24 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             onClick={() => setSearchOpen(true)}
             className="hidden size-8 self-center text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:flex"
           >
-            <PikaIcon icon={SearchIcon} className="size-4" aria-hidden="true" />
+            <PikaIcon
+              data-icon="inline-start"
+              icon={SearchIcon}
+              className="size-4"
+              aria-hidden="true"
+            />
           </Button>
 
+          <label htmlFor="import-markdown-files" className="sr-only">
+            Import Markdown files
+          </label>
           <input
             ref={importInputRef}
+            id="import-markdown-files"
             type="file"
             accept=".md,text/markdown"
             multiple
+            tabIndex={-1}
             className="hidden"
             onChange={(e) => {
               void handleImportFiles(e.target.files);
@@ -1194,7 +1214,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "overview" && !activeFile}
                     aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard" />}
+                    render={<Link href="/dashboard" aria-label="Home" />}
                   >
                     <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
                     <span>Home</span>
@@ -1205,7 +1225,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "recent" && !activeFile}
                     aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/recent" />}
+                    render={<Link href="/dashboard/recent" aria-label="Library" />}
                   >
                     <PikaIcon
                       icon={LayoutGridStackLeftIcon}
@@ -1220,7 +1240,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "canvas" || isCanvasActive}
                     aria-current={routeMode === "canvas" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/canvas" />}
+                    render={<Link href="/dashboard/canvas" aria-label="Canvas" />}
                   >
                     <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
                     <span>Canvas</span>
@@ -1231,7 +1251,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "map" && !activeFile}
                     aria-current={routeMode === "map" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/map" />}
+                    render={<Link href="/dashboard/map" aria-label="Vault Map" />}
                   >
                     <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
                     <span>Map</span>
@@ -1380,16 +1400,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           )}
           <div className="flex items-center justify-between gap-1 group-data-[collapsible=icon]:flex-col">
             <div className="flex min-w-0 items-center gap-1 group-data-[collapsible=icon]:flex-col">
-              <Button
-                variant="ghost"
-                size="icon-sm"
+              <Link
+                href="/"
                 aria-label="Back to landing page"
                 title="Modus landing page"
-                nativeButton={false}
-                render={<Link href="/" />}
+                className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }))}
               >
                 <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
-              </Button>
+              </Link>
               <ThemeToggle
                 onThemeChange={(nextTheme) => {
                   void updateConfigOverrides({ theme: nextTheme })
@@ -1409,7 +1427,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 title="Sync vault from disk"
                 onClick={() => void refreshVault()}
               >
-                <PikaIcon icon={RefreshIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon
+                  data-icon="inline-start"
+                  icon={RefreshIcon}
+                  className="size-4"
+                  aria-hidden="true"
+                />
               </Button>
             </div>
             <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
@@ -1422,11 +1445,16 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       size="icon-sm"
                       aria-label="Help and keyboard shortcuts"
                       title="Help and keyboard shortcuts"
-                      className="size-8 [@media(pointer:coarse)]:size-11"
+                      className="size-8 pointer-coarse:size-11"
                     />
                   }
                 >
-                  <PikaIcon icon={InformationCircleIcon} className="size-4" aria-hidden="true" />
+                  <PikaIcon
+                    data-icon="inline-start"
+                    icon={InformationCircleIcon}
+                    className="size-4"
+                    aria-hidden="true"
+                  />
                 </PopoverTrigger>
                 <PopoverContent
                   side="right"
@@ -1488,9 +1516,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 aria-label="Open Vault Settings"
                 title="Vault Settings"
                 onClick={() => setSettingsOpen(true)}
-                className="size-8 [@media(pointer:coarse)]:size-11"
+                className="size-8 pointer-coarse:size-11"
               >
-                <PikaIcon icon={Settings01Icon} className="size-4" aria-hidden="true" />
+                <PikaIcon
+                  data-icon="inline-start"
+                  icon={Settings01Icon}
+                  className="size-4"
+                  aria-hidden="true"
+                />
               </Button>
             </div>
           </div>
@@ -1528,66 +1561,66 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           </div>
 
           <nav aria-label="Workspace quick links" className="flex shrink-0 items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <Link
+              href="/dashboard"
               aria-label="Home"
               aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
-              nativeButton={false}
-              render={<Link href="/dashboard" />}
-              className={`size-9 rounded-lg ${
-                routeMode === "overview" && !activeFile
-                  ? "bg-surface text-foreground"
-                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
-              }`}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                `size-9 rounded-lg ${
+                  routeMode === "overview" && !activeFile
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                }`,
+              )}
             >
               <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            </Link>
+            <Link
+              href="/dashboard/recent"
               aria-label="Library"
               aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
-              nativeButton={false}
-              render={<Link href="/dashboard/recent" />}
-              className={`size-9 rounded-lg ${
-                routeMode === "recent" && !activeFile
-                  ? "bg-surface text-foreground"
-                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
-              }`}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                `size-9 rounded-lg ${
+                  routeMode === "recent" && !activeFile
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                }`,
+              )}
             >
               <PikaIcon icon={LayoutGridStackLeftIcon} className="size-4" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            </Link>
+            <Link
+              href="/dashboard/canvas"
               aria-label="Canvas"
               aria-current={routeMode === "canvas" ? "page" : undefined}
-              nativeButton={false}
-              render={<Link href="/dashboard/canvas" />}
-              className={`size-9 rounded-lg ${
-                routeMode === "canvas" || isCanvasActive
-                  ? "bg-surface text-brand-purple"
-                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
-              }`}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                `size-9 rounded-lg ${
+                  routeMode === "canvas" || isCanvasActive
+                    ? "bg-surface text-brand-purple"
+                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                }`,
+              )}
             >
               <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            </Link>
+            <Link
+              href="/dashboard/map"
               aria-label="Vault Map"
               aria-current={routeMode === "map" ? "page" : undefined}
-              nativeButton={false}
-              render={<Link href="/dashboard/map" />}
-              className={`size-9 rounded-lg ${
-                routeMode === "map"
-                  ? "bg-surface text-brand-purple"
-                  : "text-muted-foreground hover:bg-surface hover:text-foreground"
-              }`}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                `size-9 rounded-lg ${
+                  routeMode === "map"
+                    ? "bg-surface text-brand-purple"
+                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                }`,
+              )}
             >
               <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
-            </Button>
+            </Link>
             <Button
               type="button"
               size="icon-sm"
@@ -1602,7 +1635,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               }
               className="size-9 rounded-lg bg-brand-purple text-brand-purple-foreground hover:bg-brand-purple/90"
             >
-              <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
+              <PikaIcon
+                data-icon="inline-start"
+                icon={PlusIcon}
+                className="size-4"
+                aria-hidden="true"
+              />
             </Button>
           </nav>
         </header>
@@ -1703,7 +1741,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 }
                 className="gap-1.5 rounded-full bg-brand-purple px-5 text-xs text-brand-purple-foreground hover:bg-brand-purple/90"
               >
-                <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon
+                  data-icon="inline-start"
+                  icon={PlusIcon}
+                  className="size-4"
+                  aria-hidden="true"
+                />
                 <span>Create Infinite Canvas</span>
               </Button>
               <Button
@@ -1712,7 +1755,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 onClick={() => router.push("/dashboard/map")}
                 className="gap-1.5 text-xs"
               >
-                <PikaIcon icon={MapIcon} className="size-4 text-brand-purple" aria-hidden="true" />
+                <PikaIcon
+                  data-icon="inline-start"
+                  icon={MapIcon}
+                  className="size-4 text-brand-purple"
+                  aria-hidden="true"
+                />
                 <span>Open Vault Map</span>
               </Button>
             </div>
@@ -1801,7 +1849,11 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               )}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateNoteSubmit} className="flex flex-col gap-4">
+          <form
+            onSubmit={handleCreateNoteSubmit}
+            aria-busy={isSubmitting}
+            className="flex flex-col gap-4"
+          >
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1.5 text-xs font-medium text-foreground">File Type</legend>
               <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface p-1">
@@ -1818,7 +1870,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setNewNoteModal((prev) => ({ ...prev, kind: opt.id }))}
-                      className={`inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10 ${
+                      className={`inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10 ${
                         active
                           ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
@@ -1844,6 +1896,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 id="new-note-title"
                 name="noteTitle"
                 enterKeyHint="next"
+                minLength={1}
                 placeholder={
                   newNoteModal.kind === "canvas" ? "System Architecture" : "Project Ideas"
                 }
@@ -1874,7 +1927,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                     folder: val,
                   }));
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 [@media(pointer:coarse)]:min-h-11"
+                aria-label="Folder for new page"
+                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:min-h-11"
               >
                 <option value="" className="bg-popover text-popover-foreground">
                   Vault root
@@ -1926,9 +1980,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               </Button>
               <Button
                 type="submit"
+                disabled={isSubmitting}
                 className="rounded-full bg-brand-purple text-brand-purple-foreground"
               >
-                {newNoteModal.kind === "canvas" ? "Create Canvas" : "Create Page"}
+                {isSubmitting
+                  ? "Creating…"
+                  : newNoteModal.kind === "canvas"
+                    ? "Create Canvas"
+                    : "Create Page"}
               </Button>
             </DialogFooter>
           </form>
@@ -1956,6 +2015,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 ref={newFolderInputRef}
                 id="new-folder-name"
                 name="folderPath"
+                minLength={1}
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}

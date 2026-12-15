@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PikaIcon } from "@pikaicons/react";
 import {
   ChevronDownIcon,
@@ -91,14 +92,45 @@ export function VaultLibraryView({
   onExportFile,
   onDeleteNote,
 }: VaultLibraryViewProps) {
-  const [activeTab, setActiveTab] = React.useState<LibraryTab>("recents");
-  const [searchOpen, setSearchOpen] = React.useState(false);
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [folderScope, setFolderScope] = React.useState<string>("ALL");
-  const [sortKey, setSortKey] = React.useState<LibrarySortKey>("visited");
-  const [sortDir, setSortDir] = React.useState<SortDirection>("descending");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryTab = searchParams.get("tab");
+  const queryFolder = searchParams.get("folder");
+  const querySearch = searchParams.get("q") ?? "";
+  const querySort = searchParams.get("sort");
+  const queryDir = searchParams.get("dir");
+
+  const activeTab: LibraryTab = React.useMemo(() => {
+    if (queryTab === "favorites" || queryTab === "private") return queryTab;
+    if (queryTab?.startsWith("folder:")) return queryTab as LibraryTab;
+    return "recents";
+  }, [queryTab]);
+  const folderScope = queryFolder ?? "ALL";
+  const sortKey: LibrarySortKey =
+    querySort === "title" || querySort === "location" || querySort === "edited"
+      ? querySort
+      : "visited";
+  const sortDir: SortDirection = queryDir === "ascending" ? "ascending" : "descending";
+
+  const searchOpen = querySearch.length > 0;
   const [sortStatus, setSortStatus] = React.useState("");
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const updateQuery = React.useCallback(
+    (updates: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === "" || value === "recents" || value === "ALL") {
+          params.delete(key);
+        } else {
+          params.set(key, value);
+        }
+      }
+      const query = params.toString();
+      router.replace(query ? `?${query}` : "?", { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   const visitedMap = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -125,7 +157,7 @@ export function VaultLibraryView({
   const quickFolders = React.useMemo(() => folders.slice(0, 3), [folders]);
 
   const filteredRows = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = querySearch.trim().toLowerCase();
 
     const list = enrichedFiles.filter((file) => {
       if (activeTab === "favorites" && !file.pinned) return false;
@@ -167,7 +199,7 @@ export function VaultLibraryView({
     });
 
     return list;
-  }, [activeTab, enrichedFiles, folderScope, searchQuery, sortDir, sortKey]);
+  }, [activeTab, enrichedFiles, folderScope, querySearch, sortDir, sortKey]);
 
   const handleColumnSort = (key: LibrarySortKey, label: string) => {
     const nextDir: SortDirection =
@@ -178,21 +210,19 @@ export function VaultLibraryView({
         : key === "title" || key === "location"
           ? "ascending"
           : "descending";
-    setSortKey(key);
-    setSortDir(nextDir);
+    updateQuery({
+      sort: key === "visited" ? null : key,
+      dir: nextDir === "ascending" ? "ascending" : null,
+    });
     setSortStatus(`Sorted by ${label}, ${nextDir}`);
   };
 
   const toggleSearch = () => {
-    setSearchOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        window.requestAnimationFrame(() => searchInputRef.current?.focus());
-      } else {
-        setSearchQuery("");
-      }
-      return next;
-    });
+    if (searchOpen) {
+      updateQuery({ q: null });
+    } else {
+      window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
   };
 
   const defaultFolderForNewPage = activeTab.startsWith("folder:")
@@ -217,7 +247,12 @@ export function VaultLibraryView({
           onClick={() => onNewPage(defaultFolderForNewPage)}
           className="h-9 gap-1.5 rounded-lg bg-brand-purple px-3.5 text-sm font-medium text-brand-purple-foreground shadow-xs hover:bg-brand-purple/90"
         >
-          <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
+          <PikaIcon
+            data-icon="inline-start"
+            icon={PlusIcon}
+            className="size-4"
+            aria-hidden="true"
+          />
           <span>New page</span>
         </Button>
       </header>
@@ -230,13 +265,16 @@ export function VaultLibraryView({
             <h2 id="home-recent-heading">Recently visited</h2>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2.5 sm:gap-3">
             {recentCards.map((file) => (
               <button
                 key={`recent:${file.path}`}
                 type="button"
                 onClick={() => onOpenNote(file.path)}
-                className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border/80 bg-card/90 p-3.5 text-left transition-colors hover:border-brand-purple/40 hover:bg-surface/75 focus-visible:ring-2 focus-visible:ring-brand-purple/40 focus-visible:outline-none"
+                aria-label={`Open ${file.title} — ${
+                  isCanvasFilePath(file.path) ? "canvas" : "Markdown page"
+                } in ${file.locationLabel}, visited ${formatNotionRelativeTime(file.visitedAt)}`}
+                className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border/80 bg-card/90 p-3.5 text-left transition-[border-color,background-color] hover:border-brand-purple/40 hover:bg-surface/75 focus-visible:ring-2 focus-visible:ring-brand-purple/40 focus-visible:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex size-7 items-center justify-center rounded-md bg-surface text-foreground">
@@ -306,8 +344,8 @@ export function VaultLibraryView({
                   key={tab.id}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-10 ${
+                  onClick={() => updateQuery({ tab: tab.id })}
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 ${
                     isSelected
                       ? "border-border/80 bg-surface text-foreground shadow-xs"
                       : "border-transparent text-muted-foreground hover:bg-surface/60 hover:text-foreground"
@@ -338,17 +376,16 @@ export function VaultLibraryView({
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  value={querySearch}
+                  onChange={(e) => updateQuery({ q: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
-                      setSearchQuery("");
-                      setSearchOpen(false);
+                      updateQuery({ q: null });
                     }
                   }}
                   placeholder="Filter pages..."
                   aria-label="Filter pages by title, folder, or text"
-                  className="h-7 w-40 rounded-md border-border/75 bg-surface/70 px-2.5 text-xs shadow-none focus-visible:border-brand-purple/50 [@media(pointer:coarse)]:min-h-10"
+                  className="h-7 w-40 rounded-md border-border/75 bg-surface/70 px-2.5 text-xs shadow-none focus-visible:border-brand-purple/50 pointer-coarse:min-h-10"
                 />
               </search>
             )}
@@ -357,14 +394,14 @@ export function VaultLibraryView({
               <DropdownMenuTrigger
                 aria-label="Filter by location"
                 title="Filter by location"
-                className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${
+                className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${
                   folderScope !== "ALL" ? "bg-brand-purple-soft text-brand-purple" : ""
                 }`}
               >
                 <PikaIcon icon={FilterFunnelIcon} className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={() => setFolderScope("ALL")}>
+                <DropdownMenuItem onClick={() => updateQuery({ folder: null })}>
                   <span className="flex-1">All locations</span>
                   {folderScope === "ALL" && (
                     <span aria-hidden="true" className="text-brand-purple">
@@ -372,7 +409,7 @@ export function VaultLibraryView({
                     </span>
                   )}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setFolderScope("PRIVATE")}>
+                <DropdownMenuItem onClick={() => updateQuery({ folder: "PRIVATE" })}>
                   <PikaIcon icon={FolderIcon} className="size-3.5" aria-hidden="true" />
                   <span className="flex-1">Vault root</span>
                   {folderScope === "PRIVATE" && (
@@ -383,7 +420,7 @@ export function VaultLibraryView({
                 </DropdownMenuItem>
                 {folders.length > 0 && <DropdownMenuSeparator />}
                 {folders.map((folder) => (
-                  <DropdownMenuItem key={folder} onClick={() => setFolderScope(folder)}>
+                  <DropdownMenuItem key={folder} onClick={() => updateQuery({ folder })}>
                     <PikaIcon icon={FolderIcon} className="size-3.5" aria-hidden="true" />
                     <span className="flex-1 truncate">{folder}</span>
                     {folderScope === folder && (
@@ -403,18 +440,23 @@ export function VaultLibraryView({
               aria-label="Search pages"
               aria-pressed={searchOpen}
               onClick={toggleSearch}
-              className={`min-h-7 min-w-7 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${
+              className={`min-h-7 min-w-7 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${
                 searchOpen ? "bg-surface text-foreground" : ""
               }`}
             >
-              <PikaIcon icon={SearchIcon} className="size-3.5" aria-hidden="true" />
+              <PikaIcon
+                data-icon="inline-start"
+                icon={SearchIcon}
+                className="size-3.5"
+                aria-hidden="true"
+              />
             </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Sort pages"
                 title="Sort"
-                className="inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                className="inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
               >
                 <PikaIcon icon={FilterHorizontalIcon} className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
@@ -457,7 +499,9 @@ export function VaultLibraryView({
         </div>
 
         {/* Accessible Status Announcement for Sort Updates */}
-        <output className="sr-only">{sortStatus}</output>
+        <output aria-live="polite" className="sr-only">
+          {sortStatus}
+        </output>
 
         {filteredRows.length === 0 ? (
           <div className="mt-2 flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border/80 bg-surface/35 px-6 py-14 text-center">
@@ -469,7 +513,7 @@ export function VaultLibraryView({
             <p className="text-sm font-medium text-foreground">
               {activeTab === "favorites"
                 ? "No favorite pages yet"
-                : searchQuery || folderScope !== "ALL"
+                : querySearch || folderScope !== "ALL"
                   ? "No matching pages"
                   : "No pages in this section"}
             </p>
@@ -478,16 +522,12 @@ export function VaultLibraryView({
                 ? "Click the star icon on any page row to pin it to Favorites."
                 : "Create a new page or clear your active filter to see all pages."}
             </p>
-            {(searchQuery || folderScope !== "ALL") && (
+            {(querySearch || folderScope !== "ALL") && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchOpen(false);
-                  setFolderScope("ALL");
-                }}
+                onClick={() => updateQuery({ q: null, folder: null })}
                 className="mt-1 h-7 text-xs"
               >
                 Clear filters
@@ -495,17 +535,20 @@ export function VaultLibraryView({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg">
-            <table className="w-full border-collapse text-left text-sm sm:min-w-[560px] sm:table-fixed">
+          <div className="overflow-x-auto rounded-lg border border-border/70 bg-card/60">
+            <table className="w-full min-w-160 border-separate border-spacing-0 text-left text-sm">
               <caption className="sr-only">
-                {mode === "home" ? "Home pages library" : "Vault pages library"}
+                {mode === "home" ? " Home pages library" : " Vault pages library"}. Select a column
+                header to sort. Showing {filteredRows.length} of {enrichedFiles.length} pages.
               </caption>
               <thead>
-                <tr className="border-b border-border/70 text-xs font-medium text-muted-foreground">
+                <tr className="border-b border-border/70 text-xs font-medium text-muted-foreground [&>th]:border-b [&>th]:border-border/70 [&>th]:bg-surface/60 [&>th]:px-3 [&>th]:py-2.5">
                   <th
                     scope="col"
-                    aria-sort={sortKey === "title" ? sortDir : undefined}
-                    className="w-[58%] py-2 pr-3 font-medium sm:w-[46%]"
+                    aria-sort={
+                      sortKey === "title" ? sortDir : sortKey === "visited" ? "none" : "none"
+                    }
+                    className="w-[38%] min-w-56 font-medium"
                   >
                     <button
                       type="button"
@@ -530,8 +573,8 @@ export function VaultLibraryView({
 
                   <th
                     scope="col"
-                    aria-sort={sortKey === "location" ? sortDir : undefined}
-                    className="hidden py-2 pr-3 font-medium sm:table-cell sm:w-[22%]"
+                    aria-sort={sortKey === "location" ? sortDir : "none"}
+                    className="w-[20%] min-w-32 font-medium"
                   >
                     <button
                       type="button"
@@ -556,8 +599,8 @@ export function VaultLibraryView({
 
                   <th
                     scope="col"
-                    aria-sort={sortKey === "edited" ? sortDir : undefined}
-                    className="w-[14%] py-2 pr-3 font-medium"
+                    aria-sort={sortKey === "edited" ? sortDir : "none"}
+                    className="w-[19%] min-w-32 font-medium"
                   >
                     <button
                       type="button"
@@ -578,8 +621,8 @@ export function VaultLibraryView({
 
                   <th
                     scope="col"
-                    aria-sort={sortKey === "visited" ? sortDir : undefined}
-                    className="hidden py-2 pr-2 font-medium md:table-cell md:w-[14%]"
+                    aria-sort={sortKey === "visited" ? sortDir : "none"}
+                    className="w-[17%] min-w-32 font-medium"
                   >
                     <button
                       type="button"
@@ -598,7 +641,7 @@ export function VaultLibraryView({
                     </button>
                   </th>
 
-                  <th scope="col" className="w-16 py-2 text-right font-medium">
+                  <th scope="col" className="w-20 min-w-20 text-right font-medium">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -608,14 +651,14 @@ export function VaultLibraryView({
                 {filteredRows.map((file) => (
                   <tr
                     key={file.path}
-                    className="group border-b border-border/50 transition-colors hover:bg-surface/65"
+                    className="group border-b border-border/50 transition-colors [&>td]:border-b [&>td]:border-border/50 [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle hover:bg-surface/65 focus-within:bg-surface/75"
                   >
                     {/* Page Name Cell */}
-                    <td className="py-2.5 pr-3">
+                    <td>
                       <button
                         type="button"
                         onClick={() => onOpenNote(file.path)}
-                        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded py-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-10"
+                        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded py-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10"
                       >
                         <PikaIcon
                           icon={
@@ -636,20 +679,27 @@ export function VaultLibraryView({
                           <span className="truncate font-medium text-foreground group-hover:text-brand-purple">
                             {file.title}
                           </span>
-                          <span className="truncate text-[11px] text-muted-foreground sm:hidden">
-                            {file.locationLabel}
-                          </span>
                         </span>
-                        {isCanvasFilePath(file.path) && (
-                          <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
-                            Canvas
-                          </span>
-                        )}
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            isCanvasFilePath(file.path)
+                              ? "bg-brand-purple-soft font-mono text-brand-purple"
+                              : file.pinned
+                                ? "bg-warning/15 text-warning-foreground"
+                                : "bg-surface text-muted-foreground"
+                          }`}
+                        >
+                          {isCanvasFilePath(file.path)
+                            ? "Canvas"
+                            : file.pinned
+                              ? "Pinned"
+                              : "Markdown"}
+                        </span>
                       </button>
                     </td>
 
                     {/* Location Cell (Vault root or Folder Name) */}
-                    <td className="hidden py-2.5 pr-3 text-xs text-muted-foreground sm:table-cell">
+                    <td className="text-xs text-muted-foreground">
                       <span className="inline-flex max-w-full items-center gap-1.5 truncate">
                         <PikaIcon
                           icon={FolderIcon}
@@ -661,21 +711,29 @@ export function VaultLibraryView({
                     </td>
 
                     {/* Last Edited Time */}
-                    <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                      <time dateTime={file.updatedAt} className="tabular-nums whitespace-nowrap">
+                    <td className="text-xs text-muted-foreground">
+                      <time
+                        dateTime={file.updatedAt}
+                        title={new Date(file.updatedAt).toLocaleString()}
+                        className="tabular-nums whitespace-nowrap"
+                      >
                         {formatNotionRelativeTime(file.updatedAt)}
                       </time>
                     </td>
 
                     {/* Last Visited Time */}
-                    <td className="hidden py-2.5 pr-2 text-xs text-muted-foreground md:table-cell">
-                      <time dateTime={file.visitedAt} className="tabular-nums whitespace-nowrap">
+                    <td className="text-xs text-muted-foreground">
+                      <time
+                        dateTime={file.visitedAt}
+                        title={new Date(file.visitedAt).toLocaleString()}
+                        className="tabular-nums whitespace-nowrap"
+                      >
                         {formatNotionRelativeTime(file.visitedAt)}
                       </time>
                     </td>
 
                     {/* Quick Favorite + Row Menu */}
-                    <td className="py-1.5 text-right">
+                    <td className="text-right">
                       <div className="inline-flex items-center justify-end gap-0.5">
                         <button
                           type="button"
@@ -686,7 +744,7 @@ export function VaultLibraryView({
                               : `Add ${file.title} to Favorites`
                           }
                           onClick={() => onToggleFavorite(file)}
-                          className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md transition-opacity focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${
+                          className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md transition-opacity focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${
                             file.pinned
                               ? "text-brand-purple opacity-100 hover:bg-brand-purple-soft"
                               : "text-muted-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 hover:bg-surface hover:text-foreground"
@@ -698,7 +756,7 @@ export function VaultLibraryView({
                         <DropdownMenu>
                           <DropdownMenuTrigger
                             aria-label={`Actions for ${file.title}`}
-                            className="inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 transition-opacity [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                            className="inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 transition-opacity [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                           >
                             <PikaIcon
                               icon={ThreeDotsMenuHorizontalIcon}

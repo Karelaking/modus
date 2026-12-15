@@ -261,7 +261,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       }}
       {...props}
     >
-      <PikaIcon icon={SidebarMenuIcon} />
+      <PikaIcon data-icon="inline-start" icon={SidebarMenuIcon} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   );

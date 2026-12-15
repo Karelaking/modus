@@ -5,7 +5,8 @@ import { PikaIcon } from "@pikaicons/react";
 import { ArrowUpIcon, GithubIcon } from "@pikaicons/core-free";
 
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -102,22 +103,25 @@ export function FooterLiquidActionPair() {
             isCoalescing ? "opacity-65" : "opacity-100"
           }`}
         >
-          <Button
-            nativeButton={false}
-            render={
-              <a
-                href="https://github.com/Karelaking"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="GitHub Open Source by Karelaking (opens in a new tab)"
-              />
-            }
-            className="h-9 w-[158px] justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium text-brand-purple-foreground shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          <a
+            href="https://github.com/Karelaking"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub Open Source by Karelaking (opens in a new tab)"
+            className={cn(
+              buttonVariants(),
+              "h-9 w-[158px] justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium text-brand-purple-foreground shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            )}
           >
-            <PikaIcon icon={GithubIcon} className="size-3.5 shrink-0" aria-hidden="true" />
+            <PikaIcon
+              icon={GithubIcon}
+              data-icon="inline-start"
+              className="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
             <span>GitHub Open Source</span>
             <span className="sr-only"> by Karelaking (opens in a new tab)</span>
-          </Button>
+          </a>
         </div>
       </div>
     </div>
@@ -184,7 +188,12 @@ export function BackToTopLaunchButton() {
                   hovered ? "modus-rocket-shake" : ""
                 }`}
               >
-                <PikaIcon icon={ArrowUpIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon
+                  data-icon="inline-start"
+                  icon={ArrowUpIcon}
+                  className="size-4"
+                  aria-hidden="true"
+                />
               </span>
             </Button>
           }

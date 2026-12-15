@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import type { Metadata } from "next";
 import { PikaIcon } from "@pikaicons/react";
 import {
   BulbOnIcon,
@@ -34,6 +35,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const WorkflowShowcase = dynamic(() =>
   import("@/components/workflow-showcase").then((mod) => mod.WorkflowShowcase),
 );
+
+export const metadata: Metadata = {
+  title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+  description:
+    "A calm, portable local-first workspace unifying plain Markdown files, modular blocks, spatial diagrams, and a linked vault knowledge graph.",
+};
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 

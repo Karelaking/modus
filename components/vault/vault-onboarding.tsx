@@ -113,7 +113,12 @@ function SampleVaultPreview() {
         onClick={() => setOpen(true)}
         className="min-h-11 w-full rounded-full border-border/80 bg-surface/50"
       >
-        <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
+        <PikaIcon
+          data-icon="inline-start"
+          icon={File02Icon}
+          className="size-4"
+          aria-hidden="true"
+        />
         <span>Preview a sample vault</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -315,7 +320,12 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                   onClick={handleRegrantPermission}
                   className="min-h-11 w-full rounded-full bg-brand-purple px-6 text-brand-purple-foreground shadow-[0_10px_28px_-10px_color-mix(in_oklab,var(--brand-purple)_65%,transparent)] hover:bg-brand-purple/92"
                 >
-                  <PikaIcon icon={RefreshIcon} className="size-4" aria-hidden="true" />
+                  <PikaIcon
+                    data-icon="inline-start"
+                    icon={RefreshIcon}
+                    className="size-4"
+                    aria-hidden="true"
+                  />
                   <span>{busy ? "Authorizing..." : "Grant Folder Access"}</span>
                 </Button>
                 <Button
@@ -497,7 +507,12 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 />
                 <span className="relative z-10 flex items-center gap-2.5">
                   <span className="flex size-7 items-center justify-center rounded-full bg-white/16 dark:bg-black/15">
-                    <PikaIcon icon={FolderIcon} className="size-3.5" aria-hidden="true" />
+                    <PikaIcon
+                      data-icon="inline-start"
+                      icon={FolderIcon}
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
                   </span>
                   <span className="font-heading text-sm font-semibold tracking-[-0.01em]">
                     {supportsDiskApi
@@ -511,7 +526,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                   aria-hidden="true"
                   className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-brand-purple shadow-xs transition-transform duration-300 ease-out group-hover/vault-cta:scale-105 group-hover/vault-cta:-rotate-45 dark:bg-background dark:text-brand-purple motion-reduce:transition-none motion-reduce:group-hover/vault-cta:transform-none"
                 >
-                  <PikaIcon icon={ArrowRightIcon} className="size-4" />
+                  <PikaIcon data-icon="inline-start" icon={ArrowRightIcon} className="size-4" />
                 </span>
               </Button>
               <SampleVaultPreview />

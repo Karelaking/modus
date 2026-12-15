@@ -189,7 +189,7 @@ function CarouselPrevious({
       onClick={scrollPrev}
       {...props}
     >
-      <PikaIcon icon={ChevronLeftIcon} />
+      <PikaIcon data-icon="inline-start" icon={ChevronLeftIcon} />
       <span className="sr-only">Previous slide</span>
     </Button>
   );
@@ -219,7 +219,7 @@ function CarouselNext({
       onClick={scrollNext}
       {...props}
     >
-      <PikaIcon icon={ChevronRightIcon} />
+      <PikaIcon data-icon="inline-start" icon={ChevronRightIcon} />
       <span className="sr-only">Next slide</span>
     </Button>
   );

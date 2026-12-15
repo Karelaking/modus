@@ -371,7 +371,12 @@ function BlockEditorSession({
               onClick={() => openSlashMenuRef.current?.()}
               className="h-8 gap-1.5 border-border bg-surface/70 px-2.5 text-xs text-foreground hover:border-brand-purple/40 hover:bg-brand-purple-soft hover:text-brand-purple [@media(pointer:coarse)]:min-h-10"
             >
-              <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+              <PikaIcon
+                icon={PlusIcon}
+                data-icon="inline-start"
+                className="size-3.5"
+                aria-hidden="true"
+              />
               <span className="sr-only sm:not-sr-only">Insert</span>
               <kbd
                 aria-hidden="true"
@@ -392,6 +397,7 @@ function BlockEditorSession({
           >
             <PikaIcon
               icon={LinkChainHorizontalIcon}
+              data-icon="inline-start"
               className="size-3.5 text-brand-purple"
               aria-hidden="true"
             />
@@ -408,6 +414,7 @@ function BlockEditorSession({
           >
             <PikaIcon
               icon={LayerThreeIcon}
+              data-icon="inline-start"
               className="size-3.5 text-brand-purple"
               aria-hidden="true"
             />
@@ -424,7 +431,12 @@ function BlockEditorSession({
               file.pinned ? "bg-brand-purple-soft text-brand-purple" : "text-muted-foreground"
             }`}
           >
-            <PikaIcon icon={StarIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              data-icon="inline-start"
+              icon={StarIcon}
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">{file.pinned ? "Favorited" : "Favorite"}</span>
           </Button>
 
@@ -435,7 +447,12 @@ function BlockEditorSession({
             onClick={onDownloadMarkdown}
             className="h-8 gap-1.5 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-10"
           >
-            <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
+            <PikaIcon
+              icon={DownloadBarDownIcon}
+              data-icon="inline-start"
+              className="size-3.5"
+              aria-hidden="true"
+            />
             <span className="sr-only sm:not-sr-only">Export</span>
           </Button>
 
