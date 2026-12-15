@@ -16,7 +16,13 @@ import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 
 import { isCanvasFilePath } from "@/lib/modus-canvas";
-import type { VaultFileRecord, VaultFontSize, VaultFontStyle } from "@/lib/modus-vault";
+import {
+  resolveVaultAssetUrl,
+  saveVaultAsset,
+  type VaultFileRecord,
+  type VaultFontSize,
+  type VaultFontStyle,
+} from "@/lib/modus-vault";
 
 export interface BlockNoteSurfaceProps {
   /** Markdown body (without YAML frontmatter) to load into BlockNote */
@@ -232,11 +238,30 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   insertLinksTextRef,
 }: BlockNoteSurfaceProps) {
   const { resolvedTheme } = useTheme();
-  const editor = useCreateBlockNote();
+  const editor = useCreateBlockNote({
+    uploadFile: async (file) => saveVaultAsset(file),
+    resolveFileUrl: async (url) => resolveVaultAssetUrl(url),
+  });
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const suppressNextChangeRef = React.useRef(false);
   const lastLoadedRevisionRef = React.useRef<number>(-1);
   const lastBodyRef = React.useRef<string>(markdownBody);
+
+  // Enforce lazy & async image decoding inside the editor so large media vaults scroll smoothly
+  React.useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    const tagImages = () => {
+      for (const img of root.querySelectorAll("img")) {
+        if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
+        if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
+      }
+    };
+    tagImages();
+    const observer = new MutationObserver(tagImages);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
 
   // Sync Markdown into BlockNote cleanly on mount or external Raw `.md` updates without firing onChange
   React.useEffect(() => {

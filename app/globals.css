@@ -701,3 +701,18 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   8. Database & Large Table Rendering Optimizations (content-visibility)
+   ========================================================================== */
+
+@media screen {
+  .modus-db-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 38px;
+  }
+
+  .modus-db-fitting .modus-db-row {
+    content-visibility: visible;
+  }
+}

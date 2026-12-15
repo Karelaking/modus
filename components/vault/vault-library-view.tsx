@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ClockIcon,
+  DatabaseIcon,
   DeleteDustbin01Icon,
   DownloadBarDownIcon,
   File02Icon,
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
+import { isDatabaseFilePath } from "@/lib/modus-db";
 import type { VaultFileRecord, VaultRecentEntry } from "@/lib/modus-vault";
 
 export type LibraryTab = "recents" | "favorites" | "private" | `folder:${string}`;
@@ -282,12 +284,14 @@ export function VaultLibraryView({
                       icon={
                         isCanvasFilePath(file.path)
                           ? LayerThreeIcon
-                          : file.pinned
-                            ? StarIcon
-                            : File02Icon
+                          : isDatabaseFilePath(file.path)
+                            ? DatabaseIcon
+                            : file.pinned
+                              ? StarIcon
+                              : File02Icon
                       }
                       className={`size-3.5 ${
-                        isCanvasFilePath(file.path) || file.pinned
+                        isCanvasFilePath(file.path) || isDatabaseFilePath(file.path) || file.pinned
                           ? "text-brand-purple"
                           : "text-muted-foreground"
                       }`}
@@ -298,6 +302,11 @@ export function VaultLibraryView({
                     {isCanvasFilePath(file.path) && (
                       <span className="rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
                         Canvas
+                      </span>
+                    )}
+                    {isDatabaseFilePath(file.path) && (
+                      <span className="rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-purple">
+                        Database
                       </span>
                     )}
                     <span className="tabular-nums text-[11px] text-muted-foreground">
@@ -651,7 +660,7 @@ export function VaultLibraryView({
                 {filteredRows.map((file) => (
                   <tr
                     key={file.path}
-                    className="group border-b border-border/50 transition-colors [&>td]:border-b [&>td]:border-border/50 [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle hover:bg-surface/65 focus-within:bg-surface/75"
+                    className="modus-db-row group border-b border-border/50 transition-colors [&>td]:border-b [&>td]:border-border/50 [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle hover:bg-surface/65 focus-within:bg-surface/75"
                   >
                     {/* Page Name Cell */}
                     <td>
@@ -664,12 +673,16 @@ export function VaultLibraryView({
                           icon={
                             isCanvasFilePath(file.path)
                               ? LayerThreeIcon
-                              : file.pinned
-                                ? StarIcon
-                                : File02Icon
+                              : isDatabaseFilePath(file.path)
+                                ? DatabaseIcon
+                                : file.pinned
+                                  ? StarIcon
+                                  : File02Icon
                           }
                           className={`size-4 shrink-0 ${
-                            isCanvasFilePath(file.path) || file.pinned
+                            isCanvasFilePath(file.path) ||
+                            isDatabaseFilePath(file.path) ||
+                            file.pinned
                               ? "text-brand-purple"
                               : "text-muted-foreground group-hover:text-foreground"
                           }`}
@@ -682,7 +695,7 @@ export function VaultLibraryView({
                         </span>
                         <span
                           className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                            isCanvasFilePath(file.path)
+                            isCanvasFilePath(file.path) || isDatabaseFilePath(file.path)
                               ? "bg-brand-purple-soft font-mono text-brand-purple"
                               : file.pinned
                                 ? "bg-warning/15 text-warning-foreground"
@@ -691,9 +704,11 @@ export function VaultLibraryView({
                         >
                           {isCanvasFilePath(file.path)
                             ? "Canvas"
-                            : file.pinned
-                              ? "Pinned"
-                              : "Markdown"}
+                            : isDatabaseFilePath(file.path)
+                              ? "Database"
+                              : file.pinned
+                                ? "Pinned"
+                                : "Markdown"}
                         </span>
                       </button>
                     </td>

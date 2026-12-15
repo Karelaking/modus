@@ -1,5 +1,13 @@
 import { extractDocumentStats, parseMarkdownToDocument } from "@/lib/markdown-blocks";
 import {
+  computeAssetHash,
+  extractModusAssetName,
+  isModusAssetUrl,
+  makeModusAssetUrl,
+  mediaObjectUrlCache,
+  optimizeMediaForVault,
+} from "@/lib/modus-media";
+import {
   CANVAS_FILE_EXTENSION,
   createStarterCanvasMarkdown,
   isCanvasFilePath,
@@ -7,6 +15,11 @@ import {
   stripVaultExtension,
   validateCanvasMarkdownPayload,
 } from "@/lib/modus-canvas";
+import {
+  createStarterDatabaseMarkdown,
+  DB_FILE_EXTENSION,
+  isDatabaseFilePath,
+} from "@/lib/modus-db";
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
 import {
   hasDisallowedBinaryControlChars,
@@ -334,11 +347,14 @@ interface DirHandleWithPermissions extends FileSystemDirectoryHandle {
 }
 
 const IDB_NAME = "modus-vault-db";
-const IDB_VERSION = 4;
+const IDB_VERSION = 5;
 const STORE_SESSION = "session";
 const STORE_VAULTS = "vaults";
 const STORE_VAULT_CACHE = "vault_cache";
+const STORE_ASSETS = "vault_assets";
 const ACTIVE_VAULT_KEY = "active-vault";
+const ASSETS_SUBDIR_NAME = "assets";
+const MAX_ASSET_FILE_BYTES = 20 * 1024 * 1024;
 
 interface PersistedSessionRecord {
   key: string;
@@ -355,6 +371,16 @@ interface PersistedVaultRecord {
   vaultPath: string;
   lastOpenedAt: string;
   dirHandle: DirHandleWithPermissions;
+}
+
+interface PersistedAssetRecord {
+  key: string;
+  vaultId: string;
+  assetName: string;
+  mimeType: string;
+  size: number;
+  blob: Blob;
+  createdAt: string;
 }
 
 interface CachedVaultSnapshot {
@@ -394,6 +420,9 @@ function openVaultDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_VAULT_CACHE)) {
         db.createObjectStore(STORE_VAULT_CACHE, { keyPath: "vaultId" });
+      }
+      if (!db.objectStoreNames.contains(STORE_ASSETS)) {
+        db.createObjectStore(STORE_ASSETS, { keyPath: "key" });
       }
       if (db.objectStoreNames.contains("virtual_files")) {
         db.deleteObjectStore("virtual_files");
@@ -525,8 +554,13 @@ function assertSafeVaultPath(rawPath: string, options?: { requireMarkdown?: bool
   }
   if (options?.requireMarkdown) {
     const lower = clean.toLowerCase();
-    if (!lower.endsWith(".md") || lower === ".md" || lower === ".excalidraw.md") {
-      throw new Error("Vault notes must use a valid .md or .excalidraw.md filename.");
+    if (
+      !lower.endsWith(".md") ||
+      lower === ".md" ||
+      lower === ".excalidraw.md" ||
+      lower === ".db.md"
+    ) {
+      throw new Error("Vault notes must use a valid .md, .db.md, or .excalidraw.md filename.");
     }
   }
   return clean;
@@ -568,7 +602,8 @@ export function validateImportedMarkdownFile(
   }
 
   const isCanvas = isCanvasFilePath(cleanPath);
-  const maxBytes = isCanvas ? MAX_CANVAS_FILE_BYTES : MAX_NOTE_FILE_BYTES;
+  const isDb = isDatabaseFilePath(cleanPath);
+  const maxBytes = isCanvas || isDb ? MAX_CANVAS_FILE_BYTES : MAX_NOTE_FILE_BYTES;
   if (rawContent.length > maxBytes) {
     return {
       valid: false,
@@ -691,6 +726,7 @@ Link related notes seamlessly with [[Welcome to Modus]] or [[Planning/Weekly Roa
 > [!TIP]
 > You can switch any block into another type using the left \`⋮⋮\` menu without losing your text.
 `,
+  "Planning/Tasks.db.md": createStarterDatabaseMarkdown("Tasks"),
 };
 
 export interface VaultConnectionState {
@@ -776,13 +812,15 @@ function computeVaultFileStats(
   relPath: string,
   content: string,
 ): { wordCount: number; blockCount: number } {
-  // Avoid splitting huge embedded excalidraw-json payloads during keystroke autosaves and disk scans
+  // Avoid splitting huge embedded excalidraw-json or modus-db payloads during keystroke autosaves and disk scans
   const contentForStats = isCanvasFilePath(relPath)
     ? content.replace(
         /(```(?:excalidraw-json|excalidraw|json)\s*\r?\n)[\s\S]*?(\r?\n```)/gi,
         "$1{}\n$2",
       )
-    : content;
+    : isDatabaseFilePath(relPath)
+      ? content.replace(/(```modus-db\s*\r?\n)[\s\S]*?(\r?\n```)/gi, "$1{}\n$2")
+      : content;
   const parsed = parseMarkdownToDocument(contentForStats);
   const stats = extractDocumentStats(parsed.blocks);
   return {
@@ -2052,6 +2090,7 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
 export async function disconnectVault(): Promise<void> {
   await flushManagedMapPersist().catch(() => undefined);
   clearPendingMapPersist();
+  mediaObjectUrlCache.clear();
   runtime = null;
   await idbDelete(STORE_SESSION, ACTIVE_VAULT_KEY);
 }
@@ -2243,13 +2282,16 @@ export async function doesVaultNoteExist(relPath: string): Promise<boolean> {
 
 export async function findAvailableNotePath(
   relPath: string,
-  options?: { isCanvas?: boolean },
+  options?: { isCanvas?: boolean; isDatabase?: boolean },
 ): Promise<string> {
   const isCanvas = options?.isCanvas ?? isCanvasFilePath(relPath);
-  const ext = isCanvas ? CANVAS_FILE_EXTENSION : ".md";
+  const isDb = !isCanvas && (options?.isDatabase ?? isDatabaseFilePath(relPath));
+  const ext = isCanvas ? CANVAS_FILE_EXTENSION : isDb ? DB_FILE_EXTENSION : ".md";
   let clean = assertSafeVaultPath(relPath);
   if (isCanvas) {
     clean = `${stripVaultExtension(clean)}${CANVAS_FILE_EXTENSION}`;
+  } else if (isDb) {
+    clean = `${stripVaultExtension(clean)}${DB_FILE_EXTENSION}`;
   } else if (!clean.toLowerCase().endsWith(".md")) {
     clean = `${clean}.md`;
   }
@@ -2273,29 +2315,37 @@ export async function createVaultNote(
   folderPath: string,
   title: string,
   initialBody?: string,
-  options?: { allowOverwrite?: boolean; kind?: "note" | "canvas"; linkedTargets?: string[] },
+  options?: {
+    allowOverwrite?: boolean;
+    kind?: "note" | "canvas" | "database";
+    linkedTargets?: string[];
+  },
 ): Promise<string> {
   const isCanvas = options?.kind === "canvas";
-  const ext = isCanvas ? CANVAS_FILE_EXTENSION : ".md";
+  const isDb = options?.kind === "database";
+  const ext = isCanvas ? CANVAS_FILE_EXTENSION : isDb ? DB_FILE_EXTENSION : ".md";
   const sanitizedTitle = stripVaultExtension(
     title
       .trim()
       .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]+/g, "-")
       .replace(/^\.+|\.+$/g, ""),
   );
-  const safeBase = sanitizedTitle || (isCanvas ? "Untitled Canvas" : "Untitled Note");
+  const safeBase =
+    sanitizedTitle || (isCanvas ? "Untitled Canvas" : isDb ? "Untitled Database" : "Untitled Note");
   const folderClean = folderPath.trim() ? assertSafeVaultPath(folderPath) : "";
   const initialTarget = folderClean ? `${folderClean}/${safeBase}${ext}` : `${safeBase}${ext}`;
   const targetPath = options?.allowOverwrite
     ? assertSafeVaultPath(initialTarget, { requireMarkdown: true })
-    : await findAvailableNotePath(initialTarget, { isCanvas });
+    : await findAvailableNotePath(initialTarget, { isCanvas, isDatabase: isDb });
   const resolvedTitle = stripVaultExtension(targetPath.split("/").pop() ?? safeBase);
 
   const content =
     initialBody ??
     (isCanvas
       ? createStarterCanvasMarkdown(resolvedTitle, options?.linkedTargets)
-      : `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`);
+      : isDb
+        ? createStarterDatabaseMarkdown(resolvedTitle)
+        : `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`);
 
   await saveVaultFile(targetPath, content);
   return targetPath;
@@ -2538,6 +2588,98 @@ export async function renameOrMoveVaultNote(
   }
 
   return cleanNext;
+}
+
+export async function saveVaultAsset(file: File | Blob): Promise<string> {
+  if (!runtime) throw new Error("No active local vault connected.");
+  if (file.size > MAX_ASSET_FILE_BYTES) {
+    throw new Error("Asset exceeds maximum supported size (20 MB).");
+  }
+
+  const optimized = await optimizeMediaForVault(file);
+  const hash = await computeAssetHash(optimized.blob);
+  const assetName = `${hash}.${optimized.ext}`;
+  const assetUrl = makeModusAssetUrl(assetName);
+  const vaultId = runtime.vaultId;
+  const cacheKey = `${vaultId}:${assetName}`;
+
+  const canWriteDisk = await ensureDiskWritePermission();
+  if (canWriteDisk && runtime.dirHandle) {
+    try {
+      const configDir = (await runtime.dirHandle.getDirectoryHandle(CONFIG_DIR_NAME, {
+        create: true,
+      })) as DirHandleWithPermissions;
+      const assetsDir = (await configDir.getDirectoryHandle(ASSETS_SUBDIR_NAME, {
+        create: true,
+      })) as DirHandleWithPermissions;
+      const fh = await assetsDir.getFileHandle(assetName, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(optimized.blob);
+      await writable.close();
+    } catch {
+      // Fall back cleanly to IndexedDB binary store when disk asset write is unavailable
+    }
+  }
+
+  await idbPut<PersistedAssetRecord>(STORE_ASSETS, {
+    key: cacheKey,
+    vaultId,
+    assetName,
+    mimeType: optimized.mimeType,
+    size: optimized.blob.size,
+    blob: optimized.blob,
+    createdAt: new Date().toISOString(),
+  }).catch(() => undefined);
+
+  mediaObjectUrlCache.set(cacheKey, optimized.blob);
+  return assetUrl;
+}
+
+export async function resolveVaultAssetUrl(rawUrl: string): Promise<string> {
+  if (!isModusAssetUrl(rawUrl)) return rawUrl;
+  const assetName = extractModusAssetName(rawUrl);
+  if (!assetName) return rawUrl;
+
+  const vaultId = runtime?.vaultId ?? "default";
+  const cacheKey = `${vaultId}:${assetName}`;
+  const cachedUrl = mediaObjectUrlCache.get(cacheKey);
+  if (cachedUrl) return cachedUrl;
+
+  try {
+    const idbHit = await idbGet<PersistedAssetRecord>(STORE_ASSETS, cacheKey);
+    if (idbHit?.blob) {
+      return mediaObjectUrlCache.set(cacheKey, idbHit.blob);
+    }
+  } catch {
+    // Continue to disk lookup
+  }
+
+  if (runtime?.dirHandle && (await queryDiskPermission(runtime.dirHandle, "read")) === "granted") {
+    try {
+      const configDir = (await runtime.dirHandle.getDirectoryHandle(CONFIG_DIR_NAME, {
+        create: false,
+      })) as DirHandleWithPermissions;
+      const assetsDir = (await configDir.getDirectoryHandle(ASSETS_SUBDIR_NAME, {
+        create: false,
+      })) as DirHandleWithPermissions;
+      const fh = await assetsDir.getFileHandle(assetName, { create: false });
+      const file = await fh.getFile();
+      await idbPut<PersistedAssetRecord>(STORE_ASSETS, {
+        key: cacheKey,
+        vaultId,
+        assetName,
+        mimeType: file.type || "application/octet-stream",
+        size: file.size,
+        blob: file,
+        createdAt: new Date(file.lastModified || Date.now()).toISOString(),
+      }).catch(() => undefined);
+      return mediaObjectUrlCache.set(cacheKey, file);
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  return rawUrl;
 }
 
 export async function togglePinnedNote(relPath: string): Promise<ModusVaultConfig | null> {

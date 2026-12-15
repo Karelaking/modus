@@ -115,7 +115,7 @@ export function isCanvasFilePath(relPath: string): boolean {
 }
 
 export function stripVaultExtension(nameOrPath: string): string {
-  return nameOrPath.replace(/\.excalidraw\.md$|\.md$/i, "");
+  return nameOrPath.replace(/\.excalidraw\.md$|\.db\.md$|\.md$/i, "");
 }
 
 export function makeModusLinkUrl(relPath: string): string {
