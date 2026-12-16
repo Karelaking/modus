@@ -185,6 +185,8 @@ export function DatabaseWorkspace({
   const [notice, setNotice] = React.useState<{ kind: "success" | "error"; text: string } | null>(
     null,
   );
+  const [liveAnnouncement, setLiveAnnouncement] = React.useState("");
+  const workspaceRef = React.useRef<HTMLDivElement | null>(null);
   const csvInputRef = React.useRef<HTMLInputElement | null>(null);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
@@ -930,8 +932,91 @@ export function DatabaseWorkspace({
     [allFiles, currentFilePath],
   );
 
+  // Scoped workspace keyboard bindings (/, n, Alt+1..9, Alt+[ / ], Escape)
+  React.useEffect(() => {
+    const root = workspaceRef.current;
+    if (!root) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable),
+      );
+
+      if (e.key === "Escape" && searchOpen && target === searchInputRef.current) {
+        e.preventDefault();
+        setSearchQuery("");
+        setSearchOpen(false);
+        setLiveAnnouncement("Closed row search");
+        return;
+      }
+
+      if (inEditable) return;
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (/^[1-9]$/.test(e.key)) {
+          const idx = Number(e.key) - 1;
+          const v = doc.views[idx];
+          if (v) {
+            e.preventDefault();
+            setActiveViewId(v.id);
+            setLiveAnnouncement(`Switched to ${v.name} view`);
+          }
+          return;
+        }
+        if ((e.key === "[" || e.key === "]") && doc.views.length > 1) {
+          e.preventDefault();
+          const curIdx = Math.max(
+            0,
+            doc.views.findIndex((v) => v.id === activeView?.id),
+          );
+          const nextIdx =
+            e.key === "]"
+              ? (curIdx + 1) % doc.views.length
+              : (curIdx - 1 + doc.views.length) % doc.views.length;
+          const v = doc.views[nextIdx];
+          if (v) {
+            setActiveViewId(v.id);
+            setLiveAnnouncement(`Switched to ${v.name} view`);
+          }
+          return;
+        }
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+        return;
+      }
+
+      if (
+        (e.key === "n" || e.key === "N") &&
+        !readOnlyMode &&
+        activeView?.type !== "form" &&
+        activeView?.type !== "timeline"
+      ) {
+        e.preventDefault();
+        const created = handleAddRow(undefined, activeView?.type !== "table");
+        if (created) setLiveAnnouncement("Created new database row");
+      }
+    };
+
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, [activeView?.id, activeView?.type, doc.views, handleAddRow, readOnlyMode, searchOpen]);
+
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div ref={workspaceRef} className="flex w-full flex-col gap-3">
+      <div className="sr-only" aria-live="polite">
+        {liveAnnouncement}
+      </div>
       <input
         ref={csvInputRef}
         type="file"
@@ -1058,13 +1143,13 @@ export function DatabaseWorkspace({
         </div>
       )}
 
-      {/* Main Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/70 pb-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+      {/* Main Toolbar: Views Strip + Action Controls */}
+      <div className="flex flex-col gap-2 border-b border-border/70 pb-2.5">
+        <div className="flex min-w-0 items-center gap-1">
           <div
             role="tablist"
             aria-label="Database views"
-            className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {doc.views.map((view, idx) => {
               const active = view.id === activeView?.id;
@@ -1143,78 +1228,248 @@ export function DatabaseWorkspace({
           </DropdownMenu>
         </div>
 
-        {/* Right Controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {searchOpen && (
-            <Input
-              ref={searchInputRef}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search rows…"
-              aria-label="Search database rows"
-              className="h-8 w-44 text-xs"
-            />
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Toggle row search"
-            title="Search"
-            onClick={() => {
-              setSearchOpen((prev) => {
-                const next = !prev;
-                if (next) requestAnimationFrame(() => searchInputRef.current?.focus());
-                else setSearchQuery("");
-                return next;
-              });
-            }}
-            className={searchOpen ? "bg-surface text-brand-purple" : "text-muted-foreground"}
-          >
-            <PikaIcon icon={SearchIcon} className="size-3.5" aria-hidden="true" />
-          </Button>
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {searchOpen && (
+              <Input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search rows…"
+                aria-label="Search database rows"
+                className="h-8 w-44 text-xs"
+              />
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Toggle row search"
+              title="Search"
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  const next = !prev;
+                  if (next) requestAnimationFrame(() => searchInputRef.current?.focus());
+                  else setSearchQuery("");
+                  return next;
+                });
+              }}
+              className={`size-8 px-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${searchOpen ? "bg-surface text-brand-purple" : "text-muted-foreground"}`}
+            >
+              <PikaIcon icon={SearchIcon} className="size-3.5" aria-hidden="true" />
+            </Button>
 
-          {/* Nested Filter Popover */}
-          {activeView && (
-            <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-              <PopoverTrigger
-                render={
+            {/* Nested Filter Popover */}
+            {activeView && (
+              <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={`h-8 gap-1 px-2 text-xs ${
+                        filterNodes.length > 0
+                          ? "bg-brand-purple-soft text-brand-purple"
+                          : "text-muted-foreground"
+                      }`}
+                    />
+                  }
+                >
+                  <PikaIcon icon={FilterFunnelIcon} className="size-3.5" aria-hidden="true" />
+                  <span>Filter{filterNodes.length > 0 ? ` (${filterNodes.length})` : ""}</span>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[min(30rem,calc(100vw-2rem))] p-3">
+                  <DbFilterTreeBuilder
+                    doc={doc}
+                    view={activeView}
+                    formulaCache={formulaCache}
+                    externalDbs={externalDbs}
+                    onUpdateNodes={(nodes, rootOp) => {
+                      const updated = setViewFilterNodes(
+                        { ...activeView, ...(rootOp ? { filterOp: rootOp } : {}) },
+                        nodes,
+                      );
+                      handleUpdateView(updated);
+                    }}
+                    onClearAll={() => handleUpdateView({ filters: [], filterTree: undefined })}
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
+
+            {/* Sort Popover */}
+            {activeView && (
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={`h-8 gap-1 px-2 text-xs ${
+                        activeView.sorts.length > 0
+                          ? "bg-brand-purple-soft text-brand-purple"
+                          : "text-muted-foreground"
+                      }`}
+                    />
+                  }
+                >
+                  <PikaIcon icon={FilterHorizontalIcon} className="size-3.5" aria-hidden="true" />
+                  <span>
+                    Sort{activeView.sorts.length > 0 ? ` (${activeView.sorts.length})` : ""}
+                  </span>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-72 space-y-2 p-3">
+                  <span className="block text-xs font-semibold text-foreground">Sort rules</span>
+                  {activeView.sorts.map((sort, idx) => (
+                    <div key={`${sort.prop}-${idx}`} className="flex items-center gap-1.5">
+                      <NativeSelect
+                        size="sm"
+                        value={sort.prop}
+                        onChange={(e) =>
+                          handleUpdateView({
+                            sorts: activeView.sorts.map((s, i) =>
+                              i === idx ? { ...s, prop: e.target.value } : s,
+                            ),
+                          })
+                        }
+                        className="flex-1 text-xs"
+                      >
+                        {doc.props.map((p) => (
+                          <NativeSelectOption key={p.id} value={p.id}>
+                            {p.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateView({
+                            sorts: activeView.sorts.map((s, i) =>
+                              i === idx ? { ...s, desc: !s.desc } : s,
+                            ),
+                          })
+                        }
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border px-2 text-xs hover:bg-surface"
+                      >
+                        <PikaIcon
+                          icon={sort.desc ? ArrowDownIcon : ArrowUpIcon}
+                          className="size-3"
+                          aria-hidden="true"
+                        />
+                        <span>{sort.desc ? "Desc" : "Asc"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Remove sort"
+                        onClick={() =>
+                          handleUpdateView({
+                            sorts: activeView.sorts.filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                      >
+                        <PikaIcon icon={MultipleCrossCancelIcon} className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className={`h-8 gap-1 px-2 text-xs ${
-                      filterNodes.length > 0
-                        ? "bg-brand-purple-soft text-brand-purple"
-                        : "text-muted-foreground"
-                    }`}
-                  />
-                }
-              >
-                <PikaIcon icon={FilterFunnelIcon} className="size-3.5" aria-hidden="true" />
-                <span>Filter{filterNodes.length > 0 ? ` (${filterNodes.length})` : ""}</span>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[min(30rem,calc(100vw-2rem))] p-3">
-                <DbFilterTreeBuilder
-                  doc={doc}
-                  view={activeView}
-                  formulaCache={formulaCache}
-                  externalDbs={externalDbs}
-                  onUpdateNodes={(nodes, rootOp) => {
-                    const updated = setViewFilterNodes(
-                      { ...activeView, ...(rootOp ? { filterOp: rootOp } : {}) },
-                      nodes,
-                    );
-                    handleUpdateView(updated);
-                  }}
-                  onClearAll={() => handleUpdateView({ filters: [], filterTree: undefined })}
-                />
-              </PopoverContent>
-            </Popover>
-          )}
+                    onClick={() =>
+                      handleUpdateView({
+                        sorts: [
+                          ...activeView.sorts,
+                          { prop: doc.props[0]?.id ?? "title", desc: false },
+                        ],
+                      })
+                    }
+                    className="h-7 w-full text-xs"
+                  >
+                    + Add sort
+                  </Button>
+                </PopoverContent>
+              </Popover>
+            )}
 
-          {/* Sort Popover */}
-          {activeView && (
+            {/* Properties Sidebar Trigger */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setPropertiesDialog({ open: true, target: null })}
+              aria-label={`Properties (${doc.props.length})`}
+              title="Search, select, add, or edit database properties"
+              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+            >
+              <PikaIcon icon={TagIcon} className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Properties</span>
+              <span className="rounded bg-surface px-1 py-0.25 tabular-nums text-[10px] text-muted-foreground">
+                {doc.props.length}
+              </span>
+            </Button>
+
+            {/* Automations Dialog Trigger */}
+            {!readOnlyMode && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label="Database automations"
+                title="Automations"
+                onClick={() => setAutomationsOpen(true)}
+                className={`size-8 px-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${
+                  (doc.automations?.filter((a) => a.enabled).length ?? 0) > 0
+                    ? "text-brand-purple"
+                    : "text-muted-foreground"
+                }`}
+              >
+                <PikaIcon icon={SparkleAi01Icon} className="size-3.5" aria-hidden="true" />
+              </Button>
+            )}
+
+            {/* View Settings Popover */}
+            {activeView && (
+              <Popover open={viewSettingsOpen} onOpenChange={setViewSettingsOpen}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label="View settings"
+                      title="View settings"
+                      className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                    />
+                  }
+                >
+                  <PikaIcon icon={Settings01Icon} className="size-3.5" aria-hidden="true" />
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-72 p-3">
+                  <DbViewSettingsContent
+                    doc={doc}
+                    view={activeView}
+                    onUpdateView={handleUpdateView}
+                    onSwitchLayout={(nextType) =>
+                      onChangeDoc((prev) => switchDatabaseViewType(prev, activeView.id, nextType))
+                    }
+                    onDuplicateView={() => {
+                      const res = duplicateDatabaseView(doc, activeView.id);
+                      onChangeDoc(() => res.nextDoc);
+                      setActiveViewId(res.viewId);
+                    }}
+                    onDeleteView={doc.views.length > 1 ? handleDeleteActiveView : undefined}
+                    onUpdateDoc={(nextDoc) => onChangeDoc(() => nextDoc)}
+                    onClose={() => setViewSettingsOpen(false)}
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
+
+            {/* Keyboard Shortcuts Reference */}
             <Popover>
               <PopoverTrigger
                 render={
@@ -1222,260 +1477,143 @@ export function DatabaseWorkspace({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className={`h-8 gap-1 px-2 text-xs ${
-                      activeView.sorts.length > 0
-                        ? "bg-brand-purple-soft text-brand-purple"
-                        : "text-muted-foreground"
-                    }`}
+                    aria-label="Database keyboard shortcuts"
+                    title="Keyboard shortcuts"
+                    className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
                   />
                 }
               >
-                <PikaIcon icon={FilterHorizontalIcon} className="size-3.5" aria-hidden="true" />
-                <span>
-                  Sort{activeView.sorts.length > 0 ? ` (${activeView.sorts.length})` : ""}
-                </span>
+                <span className="font-mono text-xs font-semibold">?</span>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-2 p-3">
-                <span className="block text-xs font-semibold text-foreground">Sort rules</span>
-                {activeView.sorts.map((sort, idx) => (
-                  <div key={`${sort.prop}-${idx}`} className="flex items-center gap-1.5">
-                    <NativeSelect
-                      size="sm"
-                      value={sort.prop}
-                      onChange={(e) =>
-                        handleUpdateView({
-                          sorts: activeView.sorts.map((s, i) =>
-                            i === idx ? { ...s, prop: e.target.value } : s,
-                          ),
-                        })
-                      }
-                      className="flex-1 text-xs"
-                    >
-                      {doc.props.map((p) => (
-                        <NativeSelectOption key={p.id} value={p.id}>
-                          {p.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateView({
-                          sorts: activeView.sorts.map((s, i) =>
-                            i === idx ? { ...s, desc: !s.desc } : s,
-                          ),
-                        })
-                      }
-                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border px-2 text-xs hover:bg-surface"
-                    >
-                      <PikaIcon
-                        icon={sort.desc ? ArrowDownIcon : ArrowUpIcon}
-                        className="size-3"
-                        aria-hidden="true"
-                      />
-                      <span>{sort.desc ? "Desc" : "Asc"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Remove sort"
-                      onClick={() =>
-                        handleUpdateView({
-                          sorts: activeView.sorts.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
-                    >
-                      <PikaIcon icon={MultipleCrossCancelIcon} className="size-3.5" />
-                    </button>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    handleUpdateView({
-                      sorts: [
-                        ...activeView.sorts,
-                        { prop: doc.props[0]?.id ?? "title", desc: false },
-                      ],
-                    })
-                  }
-                  className="h-7 w-full text-xs"
-                >
-                  + Add sort
-                </Button>
+              <PopoverContent align="end" className="w-80 space-y-2 p-3 text-xs">
+                <div className="font-semibold text-foreground">
+                  Database Keyboard &amp; Mouse Shortcuts
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11px]">
+                  <dt className="font-mono text-foreground">/</dt>
+                  <dd className="text-muted-foreground">Search rows</dd>
+                  <dt className="font-mono text-foreground">N</dt>
+                  <dd className="text-muted-foreground">New row</dd>
+                  <dt className="font-mono text-foreground">Alt + 1–9</dt>
+                  <dd className="text-muted-foreground">Switch database view (or Alt + [ / ])</dd>
+                  <dt className="font-mono text-foreground">← / → Tabs</dt>
+                  <dd className="text-muted-foreground">Move between view tabs</dd>
+                  <dt className="font-mono text-foreground">Mouse Wheel</dt>
+                  <dd className="text-muted-foreground">
+                    Pan Timeline left/right (Shift+Wheel anywhere)
+                  </dd>
+                  <dt className="font-mono text-foreground">Timeline + / − / T</dt>
+                  <dd className="text-muted-foreground">
+                    Zoom scale or jump to Today; ←/→ on bars
+                  </dd>
+                  <dt className="font-mono text-foreground">Table ↑ / ↓</dt>
+                  <dd className="text-muted-foreground">Move across rows; ←/→ on column divider</dd>
+                  <dt className="font-mono text-foreground">Board Space + ←/→</dt>
+                  <dd className="text-muted-foreground">Pick up &amp; move card via handle</dd>
+                  <dt className="font-mono text-foreground">Alt + ↑ / ↓</dt>
+                  <dd className="text-muted-foreground">Previous / next row inside Side Peek</dd>
+                </dl>
               </PopoverContent>
             </Popover>
-          )}
-
-          {/* Properties Sidebar Trigger */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setPropertiesDialog({ open: true, target: null })}
-            title="Search, select, add, or edit database properties"
-            className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <PikaIcon icon={TagIcon} className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Properties</span>
-            <span className="rounded bg-surface px-1 py-0.25 tabular-nums text-[10px] text-muted-foreground">
-              {doc.props.length}
-            </span>
-          </Button>
-
-          {/* Automations Dialog Trigger */}
-          {!readOnlyMode && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Database automations"
-              title="Automations"
-              onClick={() => setAutomationsOpen(true)}
-              className={
-                (doc.automations?.filter((a) => a.enabled).length ?? 0) > 0
-                  ? "text-brand-purple"
-                  : "text-muted-foreground"
-              }
-            >
-              <PikaIcon icon={SparkleAi01Icon} className="size-3.5" aria-hidden="true" />
-            </Button>
-          )}
-
-          {/* View Settings Popover */}
-          {activeView && (
-            <Popover open={viewSettingsOpen} onOpenChange={setViewSettingsOpen}>
-              <PopoverTrigger
-                render={
+          </div>
+          <div className="flex items-center gap-1.5">
+            {/* CSV / Markdown / HTML Export & Import */}
+            {variant === "page" && (
+              <div className="flex items-center gap-0.5">
+                {!readOnlyMode && (
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
-                    aria-label="View settings"
-                    title="View settings"
-                    className="text-muted-foreground"
-                  />
-                }
-              >
-                <PikaIcon icon={Settings01Icon} className="size-3.5" aria-hidden="true" />
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 p-3">
-                <DbViewSettingsContent
-                  doc={doc}
-                  view={activeView}
-                  onUpdateView={handleUpdateView}
-                  onSwitchLayout={(nextType) =>
-                    onChangeDoc((prev) => switchDatabaseViewType(prev, activeView.id, nextType))
-                  }
-                  onDuplicateView={() => {
-                    const res = duplicateDatabaseView(doc, activeView.id);
-                    onChangeDoc(() => res.nextDoc);
-                    setActiveViewId(res.viewId);
-                  }}
-                  onDeleteView={doc.views.length > 1 ? handleDeleteActiveView : undefined}
-                  onUpdateDoc={(nextDoc) => onChangeDoc(() => nextDoc)}
-                  onClose={() => setViewSettingsOpen(false)}
-                />
-              </PopoverContent>
-            </Popover>
-          )}
+                    size="sm"
+                    aria-label="Import or merge CSV"
+                    title="Import / Merge CSV"
+                    onClick={() => csvInputRef.current?.click()}
+                    className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                  >
+                    <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
+                  </Button>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="Export database"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground"
+                  >
+                    <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
+                    <span>Export</span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuItem onClick={handleExportCsv}>Download CSV</DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleExportMarkdown}>
+                      Copy Markdown table
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleExportHtml}>
+                      Download HTML table
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
 
-          {/* CSV / Markdown / HTML Export & Import */}
-          {variant === "page" && (
-            <div className="flex items-center gap-0.5">
-              {!readOnlyMode && (
+            {/* Split + New & Templates Button */}
+            {!readOnlyMode && (
+              <div className="flex items-center">
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Import or merge CSV"
-                  title="Import / Merge CSV"
-                  onClick={() => csvInputRef.current?.click()}
-                  className="text-muted-foreground"
+                  size="sm"
+                  onClick={() => handleAddRow(undefined, activeView?.type !== "table")}
+                  className="h-8 gap-1 rounded-l-lg rounded-r-none bg-brand-purple px-2.5 text-xs font-medium text-brand-purple-foreground hover:bg-brand-purple/90"
                 >
-                  <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
+                  <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+                  <span>New</span>
                 </Button>
-              )}
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label="Export database"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground"
-                >
-                  <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
-                  <span>Export</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem onClick={handleExportCsv}>Download CSV</DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleExportMarkdown}>
-                    Copy Markdown table
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleExportHtml}>
-                    Download HTML table
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-
-          {/* Split + New & Templates Button */}
-          {!readOnlyMode && (
-            <div className="flex items-center">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => handleAddRow(undefined, activeView?.type !== "table")}
-                className="h-8 gap-1 rounded-l-lg rounded-r-none bg-brand-purple px-2.5 text-xs font-medium text-brand-purple-foreground hover:bg-brand-purple/90"
-              >
-                <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-                <span>New</span>
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label="Row templates"
-                  className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90"
-                >
-                  <PikaIcon icon={ChevronDownIcon} className="size-3" aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem
-                    onClick={() => handleAddRow(undefined, true, undefined, "none")}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="Row templates"
+                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90"
                   >
-                    📄 Empty row
-                  </DropdownMenuItem>
-                  {templates.length > 0 && <DropdownMenuSeparator />}
-                  {templates.map((tpl) => (
+                    <PikaIcon icon={ChevronDownIcon} className="size-3" aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuItem
-                      key={tpl.id}
-                      onClick={() => handleAddRow(undefined, true, undefined, tpl.id)}
+                      onClick={() => handleAddRow(undefined, true, undefined, "none")}
                     >
-                      <span className="mr-1.5">{tpl.icon || "📝"}</span>
-                      <span className="flex-1 truncate">{tpl.title || "Untitled template"}</span>
-                      {doc.defaultTemplateId === tpl.id && (
-                        <span className="ml-1 text-[10px] text-brand-purple">Default</span>
-                      )}
+                      📄 Empty row
                     </DropdownMenuItem>
-                  ))}
-                  {templates.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      {templates.map((tpl) => (
-                        <DropdownMenuItem
-                          key={`edit-${tpl.id}`}
-                          onClick={() => setPeekRowId(tpl.id)}
-                        >
-                          Edit template: {tpl.title || "Untitled"}
-                        </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={handleCreateTemplate}>+ New template</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
+                    {templates.length > 0 && <DropdownMenuSeparator />}
+                    {templates.map((tpl) => (
+                      <DropdownMenuItem
+                        key={tpl.id}
+                        onClick={() => handleAddRow(undefined, true, undefined, tpl.id)}
+                      >
+                        <span className="mr-1.5">{tpl.icon || "📝"}</span>
+                        <span className="flex-1 truncate">{tpl.title || "Untitled template"}</span>
+                        {doc.defaultTemplateId === tpl.id && (
+                          <span className="ml-1 text-[10px] text-brand-purple">Default</span>
+                        )}
+                      </DropdownMenuItem>
+                    ))}
+                    {templates.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        {templates.map((tpl) => (
+                          <DropdownMenuItem
+                            key={`edit-${tpl.id}`}
+                            onClick={() => setPeekRowId(tpl.id)}
+                          >
+                            Edit template: {tpl.title || "Untitled"}
+                          </DropdownMenuItem>
+                        ))}
+                      </>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleCreateTemplate}>
+                      + New template
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

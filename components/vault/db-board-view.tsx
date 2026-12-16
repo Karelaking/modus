@@ -161,7 +161,7 @@ function BoardCardContent({
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-0.5">
-          <div className="opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
             <DbRowActionsMenu
               row={row}
               doc={doc}
@@ -393,7 +393,7 @@ function DroppableBoardCell({
               backgroundColor: `color-mix(in oklab, ${colVars.bg} 42%, var(--surface))`,
             }
       }
-      className={`flex w-72 shrink-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors ${
+      className={`flex w-[16.5rem] sm:w-[17rem] shrink-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors ${
         isOver ? "border-brand-purple/50 bg-brand-purple-soft/50" : "border-border/75"
       }`}
     >
@@ -569,6 +569,21 @@ export function DbBoardView({
     gKey: string;
     sKey?: string;
   } | null>(null);
+  const [boardNotice, setBoardNotice] = React.useState("");
+  const boardScrollRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const el = boardScrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.shiftKey && e.deltaY !== 0 && el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -673,6 +688,8 @@ export function DbBoardView({
     );
     if (nextGroupVal !== undefined) {
       onUpdateValue(row.id, groupProp.id, nextGroupVal);
+      const destBucket = buckets.find((b) => b.key === target.gKey);
+      setBoardNotice(`Moved ${row.title || "Untitled"} to ${destBucket?.label || "column"}`);
     }
     if (subGroupProp && target.sKey !== undefined) {
       const nextSubVal = getGroupValueForDrop(
@@ -704,9 +721,46 @@ export function DbBoardView({
     <DndContext
       sensors={sensors}
       collisionDetection={closestCorners}
+      accessibility={{
+        screenReaderInstructions: {
+          draggable:
+            "To pick up a card, press Space or Enter. Use Arrow keys to move between columns, then press Space or Enter to drop, or Escape to cancel.",
+        },
+        announcements: {
+          onDragStart({ active }) {
+            const [, rowId] = String(active.id).split("::");
+            const r = rows.find((x) => x.id === rowId);
+            return `Picked up card ${r?.title || "Untitled"}.`;
+          },
+          onDragOver({ active, over }) {
+            if (!over) return;
+            const [, rowId] = String(active.id).split("::");
+            const r = rows.find((x) => x.id === rowId);
+            const target = parseDropKey(String(over.id));
+            const bucket = buckets.find((b) => b.key === target.gKey);
+            return `Card ${r?.title || "Untitled"} is over ${bucket?.label || "column"}.`;
+          },
+          onDragEnd({ active, over }) {
+            const [, rowId] = String(active.id).split("::");
+            const r = rows.find((x) => x.id === rowId);
+            if (!over) return `Canceled moving card ${r?.title || "Untitled"}.`;
+            const target = parseDropKey(String(over.id));
+            const bucket = buckets.find((b) => b.key === target.gKey);
+            return `Moved card ${r?.title || "Untitled"} to ${bucket?.label || "column"}.`;
+          },
+          onDragCancel({ active }) {
+            const [, rowId] = String(active.id).split("::");
+            const r = rows.find((x) => x.id === rowId);
+            return `Stopped dragging card ${r?.title || "Untitled"}.`;
+          },
+        },
+      }}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
+      <div className="sr-only" aria-live="polite">
+        {boardNotice}
+      </div>
       {rows.length === 0 && hasActiveFilter && (
         <div className="mb-3 rounded-xl border border-dashed border-border/80 bg-surface/35">
           <DbEmptyState
@@ -818,7 +872,7 @@ export function DbBoardView({
           })}
         </div>
       ) : (
-        <div className="flex w-full gap-3.5 overflow-x-auto pb-3">
+        <div ref={boardScrollRef} className="flex w-full gap-3.5 overflow-x-auto pb-3">
           {buckets.map((bucket) => (
             <DroppableBoardCell
               key={bucket.key || "__empty__"}

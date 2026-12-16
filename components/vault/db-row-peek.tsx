@@ -232,18 +232,22 @@ export function DbRowPeek({
     }
   }, [row]);
 
-  // Ctrl/Cmd + Shift + J/K row navigation while peek is open
+  // Ctrl/Cmd + Shift + J/K or Alt + ArrowDown/ArrowUp row navigation while peek is open
   React.useEffect(() => {
     if (!row) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey) {
-        if (e.key.toLowerCase() === "j" && rowIndex >= 0 && rowIndex < rows.length - 1) {
-          e.preventDefault();
-          onSelectRow(rows[rowIndex + 1].id);
-        } else if (e.key.toLowerCase() === "k" && rowIndex > 0) {
-          e.preventDefault();
-          onSelectRow(rows[rowIndex - 1].id);
-        }
+      const nextTrig =
+        ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "j") ||
+        (e.altKey && e.key === "ArrowDown");
+      const prevTrig =
+        ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "k") ||
+        (e.altKey && e.key === "ArrowUp");
+      if (nextTrig && rowIndex >= 0 && rowIndex < rows.length - 1) {
+        e.preventDefault();
+        onSelectRow(rows[rowIndex + 1].id);
+      } else if (prevTrig && rowIndex > 0) {
+        e.preventDefault();
+        onSelectRow(rows[rowIndex - 1].id);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -341,7 +345,7 @@ export function DbRowPeek({
             <PikaIcon icon={ArrowDownIcon} className="size-3.5" aria-hidden="true" />
           </Button>
           {rowIndex >= 0 && (
-            <span className="ml-1 tabular-nums text-[11px] text-muted-foreground">
+            <span className="ml-1 shrink-0 whitespace-nowrap tabular-nums text-[11px] text-muted-foreground">
               {rowIndex + 1} / {rows.length}
             </span>
           )}
@@ -350,14 +354,14 @@ export function DbRowPeek({
               type="button"
               onClick={() => onChangeOpenMode(nextOpenMode)}
               title="Switch peek layout"
-              className="ml-2 cursor-pointer rounded-md border border-border/70 bg-surface/60 px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground hover:text-foreground"
+              className="ml-2 shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border/70 bg-surface/60 px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground hover:text-foreground"
             >
               {openMode} peek
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 pr-9">
+        <div className="flex shrink-0 items-center gap-1.5 pr-11">
           {!readOnlyMode && onDuplicateRow && (
             <Button
               type="button"
@@ -503,10 +507,11 @@ export function DbRowPeek({
                           <button
                             key={preset.label}
                             type="button"
+                            aria-label={`Set cover to ${preset.label}`}
                             title={preset.label}
                             onClick={() => onUpdateRowCover(row.id, preset.value, 50)}
                             style={{ background: preset.value }}
-                            className="h-9 cursor-pointer rounded-md border border-border/50 transition-transform hover:scale-[1.03]"
+                            className="h-9 cursor-pointer rounded-md border border-border/50 transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-brand-purple"
                           />
                         ))}
                       </div>
@@ -840,7 +845,7 @@ export function DbRowPeek({
   if (openMode === "center") {
     return (
       <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="flex h-[min(48rem,calc(100dvh-3rem))] max-w-3xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent className="flex h-[min(48rem,calc(100dvh-3rem))] w-[min(92vw,48rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
           <DialogHeader className="sr-only">
             <DialogTitle>{row.title || "Untitled Row"}</DialogTitle>
           </DialogHeader>

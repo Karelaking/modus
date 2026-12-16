@@ -176,6 +176,7 @@ export function DbTableView({
   onClearFilters,
 }: DbTableViewProps) {
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const [tableNotice, setTableNotice] = React.useState("");
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [lastSelectedRowId, setLastSelectedRowId] = React.useState<string | null>(null);
   const [fitting, setFitting] = React.useState(false);
@@ -735,6 +736,89 @@ export function DbTableView({
     [rowSelection],
   );
 
+  // Table accessibility: Shift+Wheel horizontal scroll + Up/Down row traversal + Escape/Delete/Mod+A
+  React.useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.shiftKey && e.deltaY !== 0 && el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const inEditable =
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable;
+      const inCheckbox = target instanceof HTMLInputElement && target.type === "checkbox";
+
+      if (e.key === "Escape" && (selectedIds.length > 0 || cellRange)) {
+        setRowSelection({});
+        setCellRange(null);
+        setTableNotice("Cleared table selection");
+        return;
+      }
+
+      if (inEditable && !inCheckbox) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        const all: RowSelectionState = {};
+        for (const r of rows) all[r.id] = true;
+        setRowSelection(all);
+        setTableNotice(`Selected all ${rows.length} rows`);
+        return;
+      }
+
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        selectedIds.length > 0 &&
+        !readOnlyMode
+      ) {
+        e.preventDefault();
+        const count = selectedIds.length;
+        onDeleteRows(selectedIds);
+        setRowSelection({});
+        setTableNotice(`Deleted ${count} selected ${count === 1 ? "row" : "rows"}`);
+        return;
+      }
+
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const currentRow = target.closest<HTMLElement>("[data-db-row-id]");
+        const currentCell = target.closest<HTMLElement>("[data-db-col]");
+        if (!currentRow) return;
+        const allRows = Array.from(el.querySelectorAll<HTMLElement>("[data-db-row-id]"));
+        const idx = allRows.indexOf(currentRow);
+        if (idx < 0) return;
+        const nextIdx = e.key === "ArrowDown" ? idx + 1 : idx - 1;
+        const nextRow = allRows[nextIdx];
+        if (!nextRow) return;
+        e.preventDefault();
+        const colId = currentCell?.dataset.dbCol;
+        const colContainer = colId
+          ? nextRow.querySelector<HTMLElement>(`[data-db-col="${CSS.escape(colId)}"]`)
+          : null;
+        const focusTarget = (colContainer ?? nextRow).querySelector<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), a[href], [tabindex='0']",
+        );
+        focusTarget?.focus();
+      }
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("keydown", onKeyDown);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cellRange, onDeleteRows, readOnlyMode, rows, selectedIds]);
+
   const toggleGroupFold = (groupKey: string) => {
     const cur = new Set(view.groupCfg?.collapsed ?? []);
     if (cur.has(groupKey)) cur.delete(groupKey);
@@ -765,6 +849,7 @@ export function DbTableView({
         key={rowObj.id}
         ref={refFn}
         data-index={dataIndex}
+        data-db-row-id={rowObj.id}
         draggable={!readOnlyMode && Boolean(onReorderRows)}
         onDragStart={(e) => {
           setDragRowId(rowObj.id);
@@ -907,7 +992,7 @@ export function DbTableView({
               </div>
 
               {prop.type === "title" && (
-                <div className="ml-1 shrink-0 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="ml-1 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
                   <DbRowActionsMenu
                     row={rowObj}
                     doc={doc}
@@ -958,7 +1043,7 @@ export function DbTableView({
                   className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition-opacity hover:bg-muted/70 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple ${
                     fn
                       ? "opacity-100"
-                      : "opacity-0 group-hover/calc:opacity-100 pointer-coarse:opacity-80"
+                      : "opacity-0 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-80"
                   }`}
                 >
                   {fn ? (
@@ -1017,6 +1102,9 @@ export function DbTableView({
 
   return (
     <div className="flex flex-col gap-2">
+      <div className="sr-only" aria-live="polite">
+        {tableNotice}
+      </div>
       {(selectedIds.length > 0 || normalizedCellBounds) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-purple/30 bg-brand-purple-soft px-3 py-1.5 text-xs">
           {selectedIds.length > 0 ? (
@@ -1166,14 +1254,24 @@ export function DbTableView({
                     {prop && (
                       <button
                         type="button"
-                        aria-label={`Resize ${prop.name} column`}
-                        title="Drag to resize · Double-click to auto-fit"
+                        aria-label={`Resize ${prop.name} column (current ${width}px). Use Arrow Left and Right to resize.`}
+                        title="Drag to resize · Double-click to auto-fit · Use ←/→ keys"
                         onPointerDown={(e) => startResize(e, prop, width)}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
                           autoFitColumn(prop);
                         }}
-                        className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover/th:opacity-100 hover:bg-brand-purple/60 focus-visible:opacity-100 focus-visible:outline-none"
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const step = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 48 : 16);
+                            const nextW = Math.max(80, Math.min(720, width + step));
+                            onResizeColumn(prop.id, nextW);
+                            setTableNotice(`Resized ${prop.name} column to ${nextW} pixels`);
+                          }
+                        }}
+                        className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover/th:opacity-100 hover:bg-brand-purple/60 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple"
                       />
                     )}
                   </div>

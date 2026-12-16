@@ -206,8 +206,10 @@ export function DbListView({
                   onToggleSubOpen?.(row.id);
                 }}
                 aria-label={item.open ? "Collapse sub-items" : "Expand sub-items"}
-                className={`inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground ${
-                  item.kidsCount === 0 ? "opacity-0 group-hover:opacity-70" : ""
+                className={`inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                  item.kidsCount === 0
+                    ? "opacity-0 group-hover:opacity-70 group-focus-within:opacity-70"
+                    : ""
                 }`}
               >
                 <PikaIcon
@@ -275,7 +277,7 @@ export function DbListView({
               </div>
             );
           })}
-          <div className="opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
             <DbRowActionsMenu
               row={row}
               doc={doc}
@@ -524,7 +526,7 @@ export function DbGalleryView({
                 {row.title || <span className="text-muted-foreground">Untitled</span>}
               </span>
             </button>
-            <div className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
               <DbRowActionsMenu
                 row={row}
                 doc={doc}
@@ -734,6 +736,10 @@ export function DbCalendarView({
       const endIncl = range.end || range.start;
       const accent = getRowAccentColor(doc, row);
       const vars = getNotionColorVars(accent);
+      const isDefault = accent === "default";
+      const pillBg = isDefault ? "var(--brand-purple-soft)" : vars.bg;
+      const pillFg = isDefault ? "var(--brand-purple)" : vars.fg;
+      const pillBorder = `color-mix(in oklab, ${pillFg} 28%, transparent)`;
       return [
         {
           id: row.id,
@@ -741,9 +747,10 @@ export function DbCalendarView({
           start: hasTime ? `${start}:00` : start.slice(0, 10),
           end: hasTime ? `${endIncl}:00` : addDaysToYmd(endIncl.slice(0, 10), 1),
           allDay: !hasTime,
-          backgroundColor: vars.bg,
-          borderColor: vars.fg,
-          textColor: vars.fg,
+          color: pillBg,
+          backgroundColor: pillBg,
+          borderColor: pillBorder,
+          textColor: pillFg,
         },
       ];
     });
@@ -807,6 +814,8 @@ export function DbCalendarView({
             : undefined
         }
         events={calendarEvents}
+        eventColor="var(--brand-purple-soft)"
+        eventContrastColor="var(--brand-purple)"
         editable={isEditableDate}
         selectable={!readOnlyMode}
         dayMaxEvents={4}
