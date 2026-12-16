@@ -243,41 +243,44 @@ export function DbPropertiesDialog({
 }: DbPropertiesDialogProps) {
   const isMobile = useIsMobile();
   const dialogSeed = `${open ? "1" : "0"}:${initialTarget ?? ""}`;
-  const [sessionState, setSessionState] = React.useState<{
+  type SessionState = {
     seed: string;
     target: string | null;
     propSearch: string;
     newOptionName: string;
     newPersonName: string;
     confirmDeleteId: string | null;
-  }>(() => ({
-    seed: dialogSeed,
-    target: initialTarget,
-    propSearch: "",
-    newOptionName: "",
-    newPersonName: "",
-    confirmDeleteId: null,
-  }));
-  const curSession =
-    sessionState.seed === dialogSeed
-      ? sessionState
-      : {
-          seed: dialogSeed,
-          target: initialTarget,
-          propSearch: "",
-          newOptionName: "",
-          newPersonName: "",
-          confirmDeleteId: null,
-        };
+  };
+  const makeSession = React.useCallback(
+    (target: string | null): SessionState => ({
+      seed: dialogSeed,
+      target,
+      propSearch: "",
+      newOptionName: "",
+      newPersonName: "",
+      confirmDeleteId: null,
+    }),
+    [dialogSeed],
+  );
+  const [sessionState, setSessionState] = React.useState<SessionState>(() =>
+    makeSession(initialTarget),
+  );
+  const curSession = sessionState.seed === dialogSeed ? sessionState : makeSession(initialTarget);
   const { target, propSearch, newOptionName, newPersonName, confirmDeleteId } = curSession;
-  const setTarget = (next: string | null) => setSessionState({ ...curSession, target: next });
-  const setPropSearch = (next: string) => setSessionState({ ...curSession, propSearch: next });
-  const setNewOptionName = (next: string) =>
-    setSessionState({ ...curSession, newOptionName: next });
-  const setNewPersonName = (next: string) =>
-    setSessionState({ ...curSession, newPersonName: next });
-  const setConfirmDeleteId = (next: string | null) =>
-    setSessionState({ ...curSession, confirmDeleteId: next });
+  const patchSession = React.useCallback(
+    (patch: Partial<Omit<SessionState, "seed">>) => {
+      setSessionState((prev) => {
+        const base = prev.seed === dialogSeed ? prev : makeSession(initialTarget);
+        return { ...base, ...patch };
+      });
+    },
+    [dialogSeed, initialTarget, makeSession],
+  );
+  const setTarget = (next: string | null) => patchSession({ target: next });
+  const setPropSearch = (next: string) => patchSession({ propSearch: next });
+  const setNewOptionName = (next: string) => patchSession({ newOptionName: next });
+  const setNewPersonName = (next: string) => patchSession({ newPersonName: next });
+  const setConfirmDeleteId = (next: string | null) => patchSession({ confirmDeleteId: next });
 
   const [showFxHelp, setShowFxHelp] = React.useState(false);
   const propNameInputId = React.useId();
