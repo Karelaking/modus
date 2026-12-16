@@ -56,13 +56,13 @@ function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
     <header className="site-container relative z-10 flex w-full items-center justify-between gap-3 pt-1">
       <Link
         href="/"
-        aria-label="Modus — back to the landing page"
+        aria-label="Threadboard — back to the landing page"
         className="macos-glass flex h-10 items-center gap-2 rounded-full px-3.5 font-heading text-sm font-semibold tracking-tight text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <span className="flex size-6 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
           <PikaIcon icon={File02Icon} className="size-3.5" aria-hidden="true" />
         </span>
-        <span>Modus</span>
+        <span>Threadboard</span>
       </Link>
       {onCancel && (
         <Button
@@ -81,19 +81,19 @@ function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
 
 const SAMPLE_VAULT_FILES = [
   {
-    path: "Welcome to Modus.md",
-    title: "Welcome to Modus",
-    content: `# Welcome to Modus\n\nA small sample vault to explore how Modus turns portable Markdown into editable blocks.\n\n## Try it out\n\n- Type [[ to link a related note\n- Use / on a new line to insert a block\n- Your real notes stay in the local folder you choose`,
+    path: "Welcome to Threadboard.md",
+    title: "Welcome to Threadboard",
+    content: `# Welcome to Threadboard\n\nA small sample vault to explore how Threadboard turns portable Markdown into editable blocks.\n\n## Try it out\n\n- Type [[ to link a related note\n- Use / on a new line to insert a block\n- Your real notes stay in the local folder you choose`,
   },
   {
     path: "Planning/Weekly Roadmap.md",
     title: "Weekly Roadmap",
-    content: `# Weekly Roadmap\n\n## This week\n\n- [ ] Gather project ideas\n- [ ] Turn the best idea into a short outline\n- [x] Keep the plan in plain Markdown\n\nRelated: [[Welcome to Modus]]`,
+    content: `# Weekly Roadmap\n\n## This week\n\n- [ ] Gather project ideas\n- [ ] Turn the best idea into a short outline\n- [x] Keep the plan in plain Markdown\n\nRelated: [[Welcome to Threadboard]]`,
   },
   {
     path: "Ideas/Canvas & Blocks.md",
     title: "Canvas & Blocks",
-    content: `# Canvas & Blocks\n\nBreak a big idea into smaller pieces, then connect related notes with [[Welcome to Modus]].\n\n> [!TIP]\n> Markdown remains readable and portable outside Modus, too.`,
+    content: `# Canvas & Blocks\n\nBreak a big idea into smaller pieces, then connect related notes with [[Welcome to Threadboard]].\n\n> [!TIP]\n> Markdown remains readable and portable outside Threadboard, too.`,
   },
 ] as const;
 
@@ -366,7 +366,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
         <div className="flex flex-col items-center justify-between gap-3 py-0.5 text-center lg:col-span-7 lg:items-start lg:gap-5 lg:py-1 lg:text-left">
           <div className="flex flex-col gap-2 lg:gap-3">
             <h1 className="font-heading text-[1.85rem] leading-[1.08] font-bold tracking-[-0.03em] text-balance text-foreground sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
-              Open your <CtaUnderlineWord variant="underline">local</CtaUnderlineWord> Modus{" "}
+              Open your <CtaUnderlineWord variant="underline">local</CtaUnderlineWord> Threadboard{" "}
               <CtaUnderlineWord variant="loop">vault</CtaUnderlineWord>.
             </h1>
             <p className="type-body max-w-lg text-muted-foreground">
@@ -566,7 +566,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                   className="text-xs leading-relaxed text-destructive"
                 >
                   Your current browser environment does not expose the File System Access directory
-                  picker (<code>showDirectoryPicker</code>). Open Modus in a Chromium desktop
+                  picker (<code>showDirectoryPicker</code>). Open Threadboard in a Chromium desktop
                   browser (Chrome or Edge) over localhost or HTTPS to connect your local drive
                   folder.
                 </p>

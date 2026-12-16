@@ -40,7 +40,7 @@ function computeSceneFingerprint(
 }
 
 /**
- * Client-only Excalidraw infinite canvas surface synchronized with Modus light/dark theme tokens
+ * Client-only Excalidraw infinite canvas surface synchronized with Threadboard light/dark theme tokens
  * and bidirectional vault link interception.
  */
 export const ExcalidrawSurface = React.memo(function ExcalidrawSurface({

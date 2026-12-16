@@ -37,7 +37,7 @@ const WorkflowShowcase = dynamic(() =>
 );
 
 export const metadata: Metadata = {
-  title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+  title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
   description:
     "A calm, portable local-first workspace unifying plain Markdown files, modular blocks, spatial diagrams, and a linked vault knowledge graph.",
 };
@@ -132,7 +132,7 @@ const FAQ_ITEMS = [
     id: "format",
     question: "Are my notes really stored as standard Markdown (.md) files?",
     answer:
-      "Yes. Modus stores your notes as portable Markdown and open canvas files so you can open, back up, or migrate your vault with Obsidian, VS Code, or any plain-text editor at any time.",
+      "Yes. Threadboard stores your notes as portable Markdown and open canvas files so you can open, back up, or migrate your vault with Obsidian, VS Code, or any plain-text editor at any time.",
   },
   {
     id: "canvas",
@@ -154,7 +154,7 @@ const STRUCTURED_DATA = {
     {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
-      name: "Modus",
+      name: "Threadboard",
       url: SITE_URL,
       description:
         "A calm, portable workspace unifying plain Markdown (.md) files, modular Notion-style blocks, spatial Excalidraw sketching, and a vault knowledge graph.",
@@ -163,7 +163,7 @@ const STRUCTURED_DATA = {
     {
       "@type": "SoftwareApplication",
       "@id": `${SITE_URL}/#software`,
-      name: "Modus",
+      name: "Threadboard",
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web, Windows, macOS, Linux",
       url: SITE_URL,

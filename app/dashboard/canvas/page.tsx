@@ -5,9 +5,9 @@ import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 
 export const metadata: Metadata = {
-  title: "Canvas — Modus Excalidraw Infinite Workspace",
+  title: "Canvas — Threadboard Excalidraw Infinite Workspace",
   description:
-    "Sketch freely on Excalidraw infinite canvases stored in Markdown and linked bidirectionally across your Modus vault.",
+    "Sketch freely on Excalidraw infinite canvases stored in Markdown and linked bidirectionally across your Threadboard vault.",
 };
 
 export default function DashboardCanvasPage() {

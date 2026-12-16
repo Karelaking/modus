@@ -11,7 +11,7 @@ import {
 import "./landing-animations.css";
 import { BackToTopLaunchButton, FooterLiquidActionPair } from "@/components/site-footer-client";
 
-type ProductSlug = "modus" | "fakeapi" | "schemaflow" | "tscollection";
+type ProductSlug = "threadboard" | "fakeapi" | "schemaflow" | "tscollection";
 
 const FOOTER_PRODUCTS: ReadonlyArray<{
   slug: ProductSlug;
@@ -19,8 +19,8 @@ const FOOTER_PRODUCTS: ReadonlyArray<{
   href: string;
 }> = [
   {
-    slug: "modus",
-    name: "Modus",
+    slug: "threadboard",
+    name: "Threadboard",
     href: "https://github.com/Karelaking/modus",
   },
   {
@@ -448,7 +448,7 @@ export function FooterHeroEchoDoodle() {
  * Compact inline micro-SVG glyph for each Product link item.
  */
 function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
-  if (slug === "modus") {
+  if (slug === "threadboard") {
     return (
       <svg
         aria-hidden="true"
@@ -634,7 +634,7 @@ export function SiteFooter() {
               <span className="flex size-10 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
                 <PikaIcon icon={File02Icon} className="size-5" aria-hidden="true" />
               </span>
-              <span>Modus</span>
+              <span>Threadboard</span>
             </a>
 
             <p className="mt-3 max-w-[21rem] text-balance font-heading text-lg font-semibold tracking-tight text-foreground">

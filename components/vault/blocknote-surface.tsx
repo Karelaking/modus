@@ -19,6 +19,7 @@ import "@blocknote/shadcn/style.css";
 import { DatabaseWorkspace } from "@/components/vault/database-workspace";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
 import {
+  createBlankDatabaseDoc,
   createStarterDatabaseDoc,
   type DbViewType,
   type ModusDatabaseDoc,
@@ -206,7 +207,7 @@ const createModusDatabaseBlock = createReactBlockSpec(
     toExternalHTML: (props) => {
       const json =
         props.block.props.dbJson ||
-        serializeDatabaseJson(createStarterDatabaseDoc("Inline Database"));
+        serializeDatabaseJson(createBlankDatabaseDoc("Untitled Database"));
       return (
         <pre>
           <code className="language-modus-db">{json}</code>
@@ -297,8 +298,8 @@ function formatShortcutBadge(raw?: string): string | null {
 }
 
 /**
- * Custom Modus `/` Command Palette replacing BlockNote's unstyled default SuggestionMenu:
- * matches Modus monochrome surfaces, `--brand-purple` keyboard selection state,
+ * Custom Threadboard `/` Command Palette replacing BlockNote's unstyled default SuggestionMenu:
+ * matches Threadboard monochrome surfaces, `--brand-purple` keyboard selection state,
  * `type-eyebrow` group headers, crisp monospace tags, and keyboard `<kbd>` caps.
  */
 function ModusSlashMenu({
@@ -442,7 +443,7 @@ function ModusSlashMenu({
 }
 
 /**
- * Client-only BlockNote editor surface styled with Modus monochrome & brand-purple tokens.
+ * Client-only BlockNote editor surface styled with Threadboard monochrome & brand-purple tokens.
  * Supports inline Notion-style databases directly inside normal `.md` files via `/database`.
  * Loaded dynamically via `next/dynamic(..., { ssr: false })` inside `BlockEditor`.
  */
@@ -570,9 +571,15 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   }, [editor, openSlashMenuRef]);
 
   const insertInlineDatabaseBlock = React.useCallback(
-    (initialView: DbViewType = "table", replaceCurrentEmpty = false) => {
+    (
+      initialView: DbViewType = "table",
+      replaceCurrentEmpty = false,
+      template: "blank" | "starter" = "blank",
+    ) => {
       const dbJson = serializeDatabaseJson(
-        createStarterDatabaseDoc("Inline Database", initialView),
+        template === "starter"
+          ? createStarterDatabaseDoc("Tasks", initialView)
+          : createBlankDatabaseDoc("Untitled Database", initialView),
       );
       const newBlock = {
         type: "modusDatabase" as const,
@@ -639,45 +646,52 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       const inlineDbItems: DefaultReactSuggestionItem[] = [
         {
           title: "Inline Database",
-          subtext: "Embed a Notion-style Table, Board, Calendar & Gallery inside this note",
-          aliases: ["database", "db", "notion", "collection", "inline"],
+          subtext: "Create a clean empty database inside this note from scratch",
+          aliases: ["database", "db", "notion", "collection", "inline", "empty", "blank"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("table", true),
+          onItemClick: () => insertInlineDatabaseBlock("table", true, "blank"),
         },
         {
           title: "Database — Board",
-          subtext: "Embed a Kanban Board database directly in this Markdown note",
+          subtext: "Create a clean empty Kanban Board database in this note",
           aliases: ["board", "kanban", "status", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("board", true),
+          onItemClick: () => insertInlineDatabaseBlock("board", true, "blank"),
         },
         {
           title: "Database — Calendar",
-          subtext: "Embed a Calendar view database directly in this Markdown note",
+          subtext: "Create a clean empty Calendar database in this note",
           aliases: ["calendar", "schedule", "events", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("calendar", true),
+          onItemClick: () => insertInlineDatabaseBlock("calendar", true, "blank"),
         },
         {
           title: "Database — Gallery",
-          subtext: "Embed a visual Gallery cards database directly in this note",
+          subtext: "Create a clean empty Gallery database in this note",
           aliases: ["gallery", "cards", "grid", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("gallery", true),
+          onItemClick: () => insertInlineDatabaseBlock("gallery", true, "blank"),
         },
         {
           title: "Database — Timeline",
-          subtext: "Embed a Roadmap Timeline database directly in this note",
+          subtext: "Create a clean empty Timeline database in this note",
           aliases: ["timeline", "gantt", "roadmap", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("timeline", true),
+          onItemClick: () => insertInlineDatabaseBlock("timeline", true, "blank"),
         },
         {
           title: "Database — Chart",
-          subtext: "Embed an interactive Chart database directly in this note",
+          subtext: "Create a clean empty Chart database in this note",
           aliases: ["chart", "graph", "analytics", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("chart", true),
+          onItemClick: () => insertInlineDatabaseBlock("chart", true, "blank"),
+        },
+        {
+          title: "Database — Tasks Template",
+          subtext: "Pre-filled sample tracker with Status, Priority & Due date",
+          aliases: ["template", "tasks", "starter", "sample", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("table", true, "starter"),
         },
       ];
 

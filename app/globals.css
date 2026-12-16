@@ -486,7 +486,7 @@
 }
 
 /* ==========================================================================
-   6. BlockNote Editor Theme Customization (Modus Monochrome + Brand Purple)
+   6. BlockNote Editor Theme Customization (Threadboard Monochrome + Brand Purple)
    ========================================================================== */
 
 .bn-root {
@@ -528,7 +528,7 @@
   --bn-colors-side-menu: var(--muted-foreground);
 }
 
-/* Scope Shadcn overlay/toolbar colors inside BlockNote portals to Modus tokens */
+/* Scope Shadcn overlay/toolbar colors inside BlockNote portals to Threadboard tokens */
 .bn-root.bn-shadcn,
 .bn-shadcn .bn-toolbar,
 .bn-shadcn .bn-menu-dropdown,
@@ -655,7 +655,7 @@
   background-color: var(--brand-purple-soft);
 }
 
-/* Visible subtle thumb scrollbar inside Modus BlockNote command palette */
+/* Visible subtle thumb scrollbar inside Threadboard BlockNote command palette */
 .modus-bn-slash-list {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
@@ -672,7 +672,7 @@
 }
 
 /* ==========================================================================
-   7. Excalidraw Canvas Integration (Modus Monochrome + Brand Purple)
+   7. Excalidraw Canvas Integration (Threadboard Monochrome + Brand Purple)
    ========================================================================== */
 
 .modus-excalidraw .excalidraw {

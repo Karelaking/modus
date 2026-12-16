@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Modus — Plain Markdown, Blocks & Infinite Canvas";
+export const alt = "Threadboard — Plain Markdown, Blocks & Infinite Canvas";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -41,7 +41,7 @@ export default function OpengraphImage(): ImageResponse {
           color: "#5d5a66",
         }}
       >
-        Modus — portable Markdown with a visual mind
+        Threadboard — portable Markdown with a visual mind
       </div>
     </div>,
     size,

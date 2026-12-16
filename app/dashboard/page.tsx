@@ -5,7 +5,7 @@ import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 
 export const metadata: Metadata = {
-  title: "Home — Modus Vault & Block Workspace",
+  title: "Home — Threadboard Vault & Block Workspace",
   description:
     "Connect or organize your local Markdown vault with Notion-style pages and block editing.",
 };

@@ -16,6 +16,7 @@ import {
   validateCanvasMarkdownPayload,
 } from "@/lib/modus-canvas";
 import {
+  createBlankDatabaseMarkdown,
   createStarterDatabaseMarkdown,
   DB_FILE_EXTENSION,
   isDatabaseFilePath,
@@ -336,7 +337,7 @@ export function createInitialConfig(
     deletedDefaultPaths: [],
     defaults: { ...DEFAULT_VAULT_SETTINGS },
     overrides: {},
-    pinnedPaths: ["Welcome to Modus.md"],
+    pinnedPaths: ["Welcome to Threadboard.md"],
     recentFiles: [],
   };
 }
@@ -665,14 +666,14 @@ export function getDisplayTitle(fileName: string, content?: string): string {
 }
 
 const STARTER_NOTES: Record<string, string> = {
-  "Welcome to Modus.md": `---
+  "Welcome to Threadboard.md": `---
 created: 2026-12-06
 tags: [vault, modus, guide]
 ---
 
-# Welcome to Modus
+# Welcome to Threadboard
 
-Modus saves every note inside your local vault as clean, portable Markdown (\`.md\`), while giving you Notion-style blocks you can edit, transform, and rearrange freely.
+Threadboard saves every note inside your local vault as clean, portable Markdown (\`.md\`), while giving you Notion-style blocks you can edit, transform, and rearrange freely.
 
 > [!NOTE]
 > Your vault settings live in \`.modus/config.json\`, managed automatically by the site so your overrides follow your local vault cleanly.
@@ -721,7 +722,7 @@ Every paragraph, heading, checklist, callout, and table inside this note is pars
 
 ## Linking Ideas
 
-Link related notes seamlessly with [[Welcome to Modus]] or [[Planning/Weekly Roadmap]].
+Link related notes seamlessly with [[Welcome to Threadboard]] or [[Planning/Weekly Roadmap]].
 
 > [!TIP]
 > You can switch any block into another type using the left \`⋮⋮\` menu without losing your text.
@@ -2021,7 +2022,7 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
   clearPendingMapPersist();
   void requestOriginStoragePersistence();
 
-  const folderName = dirHandle.name || "Modus Vault";
+  const folderName = dirHandle.name || "Threadboard Vault";
   const fallbackLabel = customPathLabel?.trim() || `local://${folderName}`;
 
   // Always try reading existing .modus/config.json FIRST before seeding or creating defaults
@@ -2318,6 +2319,7 @@ export async function createVaultNote(
   options?: {
     allowOverwrite?: boolean;
     kind?: "note" | "canvas" | "database";
+    dbTemplate?: "blank" | "starter";
     linkedTargets?: string[];
   },
 ): Promise<string> {
@@ -2344,7 +2346,9 @@ export async function createVaultNote(
     (isCanvas
       ? createStarterCanvasMarkdown(resolvedTitle, options?.linkedTargets)
       : isDb
-        ? createStarterDatabaseMarkdown(resolvedTitle)
+        ? options?.dbTemplate === "starter"
+          ? createStarterDatabaseMarkdown(resolvedTitle)
+          : createBlankDatabaseMarkdown(resolvedTitle)
         : `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`);
 
   await saveVaultFile(targetPath, content);

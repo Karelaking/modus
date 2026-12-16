@@ -211,7 +211,7 @@ export function VaultSettingsDialog({
       const next = await restoreFactoryDefaults();
       setTheme(next.defaults.theme);
       onConfigUpdated(next);
-      setStatusMessage("Restored Modus factory defaults.");
+      setStatusMessage("Restored Threadboard factory defaults.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to restore factory defaults.");
     } finally {

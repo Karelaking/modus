@@ -1,10 +1,10 @@
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 
-const LLMS_FULL_MD = `# Modus — Complete Architecture & Agent Reference
+const LLMS_FULL_MD = `# Threadboard — Complete Architecture & Agent Reference
 
 > Write in plain Markdown. Think on an infinite canvas.
 
-Modus is an open-source, local-first knowledge workspace built with Next.js, BlockNote, Excalidraw, and \`react-force-graph-2d\`. It unifies plain \`.md\` files on disk, modular Notion-style block editing, spatial sketching, and bidirectional \`[[WikiLinks]]\` without proprietary cloud lock-in.
+Threadboard is an open-source, local-first knowledge workspace built with Next.js, BlockNote, Excalidraw, and \`react-force-graph-2d\`. It unifies plain \`.md\` files on disk, modular Notion-style block editing, spatial sketching, and bidirectional \`[[WikiLinks]]\` without proprietary cloud lock-in.
 
 ## Application Routes
 

@@ -4,7 +4,7 @@ export const MCP_SERVER_CARD = {
   $schema: "https://modelcontextprotocol.io/schemas/server-card/v1",
   serverInfo: {
     name: "modus-workspace",
-    title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
     version: "0.1.0",
   },
   description:
@@ -22,12 +22,12 @@ export const MCP_SERVER_CARD = {
   resources: [
     {
       uri: `${SITE_URL}/llms.txt`,
-      name: "Modus Agent Overview",
+      name: "Threadboard Agent Overview",
       mimeType: "text/plain",
     },
     {
       uri: `${SITE_URL}/llms-full.txt`,
-      name: "Modus Complete Markdown Documentation",
+      name: "Threadboard Complete Markdown Documentation",
       mimeType: "text/markdown",
     },
   ],

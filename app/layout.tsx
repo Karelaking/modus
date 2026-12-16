@@ -28,12 +28,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Modus — Plain Markdown, Blocks & Infinite Canvas",
-    template: "%s | Modus",
+    default: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
+    template: "%s | Threadboard",
   },
   description:
     "A calm, portable local-first workspace unifying plain Markdown (.md) files, modular Notion-style blocks, spatial Excalidraw sketching, and a vault knowledge graph.",
-  applicationName: "Modus",
+  applicationName: "Threadboard",
   category: "Productivity",
   keywords: [
     "Markdown",
@@ -58,15 +58,15 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: "/",
-    siteName: "Modus",
-    title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    siteName: "Threadboard",
+    title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
     description:
       "Write in plain Markdown. Organize into modular blocks. Sketch on an infinite canvas—stored locally with zero vendor lock-in.",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Modus workspace" }],
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Threadboard workspace" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Modus — Plain Markdown, Blocks & Infinite Canvas",
+    title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
     description:
       "A calm, portable workspace unifying plain Markdown files, modular blocks, and spatial sketching.",
   },

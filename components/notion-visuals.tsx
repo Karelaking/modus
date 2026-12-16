@@ -1332,7 +1332,7 @@ export function VaultOnboardingIllustration() {
             strokeLinecap="round"
           />
           <text x="52" y="133" className="fill-muted-foreground font-mono text-[9.5px]">
-            Modus-Vault/
+            Threadboard-Vault/
           </text>
         </g>
 

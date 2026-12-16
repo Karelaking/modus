@@ -183,7 +183,7 @@ export function FloatingNavbar() {
           <a
             href="#top"
             data-liquid-glass-surface
-            aria-label="Modus — back to top"
+            aria-label="Threadboard — back to top"
             className={`macos-glass flex items-center rounded-full p-2 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none ${NAV_MOTION} ${
               compact ? "gap-0" : "gap-2.5 max-md:gap-0"
             }`}
@@ -200,7 +200,7 @@ export function FloatingNavbar() {
               }`}
             >
               <span className="min-w-0 overflow-hidden whitespace-nowrap [text-box:trim-both_cap_alphabetic]">
-                Modus
+                Threadboard
               </span>
             </span>
           </a>

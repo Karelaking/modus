@@ -5,7 +5,7 @@ import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 
 export const metadata: Metadata = {
-  title: "Map — Modus Interactive Vault Knowledge Graph",
+  title: "Map — Threadboard Interactive Vault Knowledge Graph",
   description:
     "Explore linked Markdown notes and Excalidraw canvases across your active project vault.",
 };

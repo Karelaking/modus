@@ -1,7 +1,7 @@
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 
 const AGENT_CARD = {
-  name: "Modus",
+  name: "Threadboard",
   description:
     "Local-first workspace unifying plain Markdown (.md) files, modular Notion-style blocks, Excalidraw spatial canvases, and an interactive vault knowledge graph.",
   url: SITE_URL,

@@ -7,7 +7,7 @@ import { cn } from "cn";
 
 export const metadata: Metadata = {
   title: "Page not found",
-  description: "The Modus page you requested could not be found.",
+  description: "The Threadboard page you requested could not be found.",
 };
 
 export default function NotFound(): ReactElement {

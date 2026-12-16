@@ -1,10 +1,10 @@
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
 
-const LLMS_TXT = `# Modus
+const LLMS_TXT = `# Threadboard
 
 > A calm, portable local-first workspace unifying plain Markdown (.md) files, modular Notion-style blocks, spatial Excalidraw sketching, and an interactive vault knowledge graph.
 
-Modus runs locally in the browser against user-owned folders via the File System Access API (with IndexedDB handle persistence and zero proprietary cloud lock-in). Every note stays standard Markdown on disk, while canvases embed Excalidraw JSON seamlessly inside portable Markdown files.
+Threadboard runs locally in the browser against user-owned folders via the File System Access API (with IndexedDB handle persistence and zero proprietary cloud lock-in). Every note stays standard Markdown on disk, while canvases embed Excalidraw JSON seamlessly inside portable Markdown files.
 
 ## Core Pages
 
