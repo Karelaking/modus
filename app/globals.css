@@ -766,3 +766,16 @@
   --notion-t-red: #ec6c69;
   --notion-b-red: #4a2623;
 }
+
+/* Force native <select> dropdown marker suppression across all Chromium/WebKit versions */
+select[data-slot="native-select"] {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+
+select[data-slot="native-select"]::picker-icon,
+select[data-slot="native-select"]::-ms-expand {
+  display: none !important;
+}

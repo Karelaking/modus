@@ -388,7 +388,7 @@ export function DbPropertiesDialog({
         className={
           isMobile
             ? "flex max-h-[86dvh] w-full flex-col gap-0 overflow-hidden rounded-t-2xl p-0"
-            : "flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
+            : "flex h-full w-full flex-col gap-0 overflow-hidden p-0 data-[side=left]:sm:w-[27rem] data-[side=left]:sm:max-w-[27rem]"
         }
       >
         {isMobile && (
@@ -557,7 +557,7 @@ export function DbPropertiesDialog({
                                   name: e.target.value,
                                 })
                               }
-                              className="h-7 min-w-24 flex-1 border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border focus-visible:border-input focus-visible:bg-background"
+                              className="h-7 min-w-28 flex-1 border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border focus-visible:border-input focus-visible:bg-background"
                             />
 
                             {selectedProp.type === "status" && (
@@ -1286,7 +1286,7 @@ export function DbPropertiesDialog({
                   <div>
                     <SheetTitle className="font-heading text-base">Properties</SheetTitle>
                     <SheetDescription className="text-xs">
-                      Search, select, add, or customize fields in <strong>{doc.title}</strong>.
+                      {`Search, select, add, or customize fields in "${doc.title}".`}
                     </SheetDescription>
                   </div>
                   <Button
@@ -1346,23 +1346,27 @@ export function DbPropertiesDialog({
                             <span className="block truncate text-xs font-medium text-foreground">
                               {prop.name}
                             </span>
-                            <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <span>{DB_PROP_LABELS[prop.type]}</span>
+                            <span className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                              <span className="shrink-0">{DB_PROP_LABELS[prop.type]}</span>
                               {isOptionProp(prop.type) && (
-                                <span>· {(prop.options ?? []).length} options</span>
+                                <span className="shrink-0">
+                                  · {(prop.options ?? []).length} opts
+                                </span>
                               )}
                               {prop.type === "number" &&
                                 prop.format &&
                                 prop.format !== "number" && (
-                                  <span>· {prop.format.toUpperCase()}</span>
+                                  <span className="shrink-0">· {prop.format}</span>
                                 )}
                               {prop.type === "rollup" && prop.rollupCalc && (
-                                <span>· {DB_ROLLUP_CALC_LABELS[prop.rollupCalc]}</span>
+                                <span className="truncate">
+                                  · {DB_ROLLUP_CALC_LABELS[prop.rollupCalc]}
+                                </span>
                               )}
                             </span>
                           </span>
                           {firstOpt && isOptionProp(prop.type) && (
-                            <span className="hidden sm:inline-flex">
+                            <span className="hidden shrink-0 xl:inline-flex">
                               <DbOptionPill option={firstOpt} isStatus={prop.type === "status"} />
                             </span>
                           )}

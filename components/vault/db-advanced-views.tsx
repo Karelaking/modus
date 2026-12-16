@@ -717,7 +717,7 @@ export function DbTimelineView({
               <div
                 data-tl-sidebar="true"
                 style={{ width: `${sideWidth}px`, minWidth: `${sideWidth}px` }}
-                className="sticky left-0 z-30 flex items-center border-r border-border/80 bg-surface px-3 font-medium"
+                className="sticky left-0 z-30 flex items-center border-r border-border bg-surface px-3 font-medium shadow-[2px_0_6px_-2px_oklch(0_0_0/0.06)]"
               >
                 <span className="w-[185px] shrink-0 truncate">{doc.props[0]?.name ?? "Task"}</span>
                 {extraSideCols.map((col) => (
@@ -733,7 +733,7 @@ export function DbTimelineView({
                   <div
                     key={t.idx}
                     style={{ left: `${t.left}px` }}
-                    className={`absolute inset-y-0 flex items-center border-l pl-1 text-[10px] tabular-nums whitespace-nowrap ${
+                    className={`absolute inset-y-0 flex items-center border-l pl-1.5 text-[10px] tabular-nums whitespace-nowrap ${
                       t.isMonthStart
                         ? "border-border font-semibold text-foreground"
                         : "border-border/40"
@@ -1457,7 +1457,7 @@ export function DbChartView({
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-2.5 text-xs">
         <NativeSelect
           size="sm"
           aria-label="Chart type"
@@ -1467,10 +1467,10 @@ export function DbChartView({
           }
           className="h-7 text-xs"
         >
-          <NativeSelectOption value="bar">Bar chart</NativeSelectOption>
-          <NativeSelectOption value="hbar">Horizontal bar</NativeSelectOption>
-          <NativeSelectOption value="line">Line chart</NativeSelectOption>
-          <NativeSelectOption value="donut">Donut chart</NativeSelectOption>
+          <NativeSelectOption value="bar">Bar</NativeSelectOption>
+          <NativeSelectOption value="hbar">H-Bar</NativeSelectOption>
+          <NativeSelectOption value="line">Line</NativeSelectOption>
+          <NativeSelectOption value="donut">Donut</NativeSelectOption>
         </NativeSelect>
 
         <div className="flex items-center gap-1">
@@ -1576,7 +1576,7 @@ export function DbChartView({
           }
           className="h-7 text-xs"
         >
-          <NativeSelectOption value="default">Default order</NativeSelectOption>
+          <NativeSelectOption value="default">Sort: Default</NativeSelectOption>
           <NativeSelectOption value="val_desc">Value (High → Low)</NativeSelectOption>
           <NativeSelectOption value="val_asc">Value (Low → High)</NativeSelectOption>
           <NativeSelectOption value="label_asc">Label (A → Z)</NativeSelectOption>
@@ -1601,7 +1601,7 @@ export function DbChartView({
           <NativeSelectOption value="mono">Palette: Monochrome</NativeSelectOption>
         </NativeSelect>
 
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-surface/60">
           <Checkbox
             checked={Boolean(cfg.omitEmpty)}
             onCheckedChange={(checked) =>

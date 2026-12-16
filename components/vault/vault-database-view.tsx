@@ -86,7 +86,7 @@ export function VaultDatabaseView({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Top Utility Bar */}
-      <div className="sticky top-12 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/90 px-4 py-2.5 backdrop-blur-md sm:px-6 md:top-0">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-background/95 px-4 py-2 backdrop-blur-md sm:px-6">
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <PikaIcon
             icon={DatabaseIcon}
@@ -181,7 +181,7 @@ export function VaultDatabaseView({
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
           {sourceMode ? (
             <>
