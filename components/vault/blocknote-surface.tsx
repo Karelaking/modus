@@ -49,6 +49,8 @@ export interface BlockNoteSurfaceProps {
   onOpenWikiLink?: (target: string) => void;
   /** Optional callback to promote inline database rows into standalone `.md` notes */
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+  /** Optional callback to persist updates to external `.db.md` files (two-way relations / linked DBs) */
+  onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
   /** Triggered on user edits inside BlockNote, returning serialized Markdown */
   onChangeBody: (nextMarkdownBody: string) => void;
   /** Callback ref allowing the parent Document Outline sidebar to jump to a heading */
@@ -67,6 +69,7 @@ interface InlineDbHostContextValue {
   settings: VaultEditorSettings;
   onOpenWikiLink?: (target: string) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+  onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
 }
 
 const DEFAULT_INLINE_SETTINGS: VaultEditorSettings = {
@@ -158,6 +161,7 @@ function InlineModusDatabaseRenderer({
         variant="inline"
         onOpenWikiLink={(target) => hostCtx.onOpenWikiLink?.(target)}
         onCreateStandaloneNote={hostCtx.onCreateStandaloneNote}
+        onUpdateExternalFile={hostCtx.onUpdateExternalFile}
         onRemoveInlineBlock={() => editor.removeBlocks([block])}
       />
     </div>
@@ -452,6 +456,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   settings,
   onOpenWikiLink,
   onCreateStandaloneNote,
+  onUpdateExternalFile,
   onChangeBody,
   scrollHandlerRef,
   openSlashMenuRef,
@@ -476,8 +481,16 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       settings: settings ?? DEFAULT_INLINE_SETTINGS,
       onOpenWikiLink,
       onCreateStandaloneNote,
+      onUpdateExternalFile,
     }),
-    [currentFilePath, onCreateStandaloneNote, onOpenWikiLink, settings, vaultFiles],
+    [
+      currentFilePath,
+      onCreateStandaloneNote,
+      onOpenWikiLink,
+      onUpdateExternalFile,
+      settings,
+      vaultFiles,
+    ],
   );
 
   // Enforce lazy & async image decoding inside the editor so large media vaults scroll smoothly

@@ -1,5 +1,14 @@
 import Papa from "papaparse";
-import { evaluateFormula, type FxValue } from "@/lib/modus-db-formula";
+import {
+  evaluateFormula,
+  fxDateFromValue,
+  fxRenameProp,
+  fxValueToStorage,
+  parseLooseDateRangeString,
+  splitDateRangeValue,
+  type FxDate,
+  type FxValue,
+} from "@/lib/modus-db-formula";
 import { safeJsonParseObject, sanitizeVaultUrl } from "@/lib/utils";
 
 export const DB_FILE_EXTENSION = ".db.md";
@@ -15,10 +24,17 @@ export type DbPropType =
   | "checkbox"
   | "url"
   | "email"
-  | "formula"
-  | "relation"
+  | "phone"
+  | "person"
   | "created_time"
   | "last_edited_time"
+  | "created_by"
+  | "last_edited_by"
+  | "formula"
+  | "relation"
+  | "rollup"
+  | "files"
+  | "button"
   | "unique_id";
 
 export type DbViewType =
@@ -31,6 +47,7 @@ export type DbViewType =
   | "list"
   | "form"
   | "feed";
+
 export type DbOptionColor =
   | "default"
   | "gray"
@@ -42,8 +59,10 @@ export type DbOptionColor =
   | "purple"
   | "pink"
   | "red";
+
 export type DbStatusGroup = "todo" | "doing" | "done";
-export type DbNumberFormat = "number" | "comma" | "percent" | "usd" | "inr";
+export type DbNumberFormat = "number" | "comma" | "percent" | "usd" | "inr" | "won";
+
 export type DbCalcFn =
   | "count_all"
   | "count_values"
@@ -66,6 +85,56 @@ export type DbCalcFn =
   | "latest"
   | "date_range";
 
+export type DbRollupCalc =
+  | "show"
+  | "show_unique"
+  | "count"
+  | "count_values"
+  | "unique"
+  | "empty"
+  | "not_empty"
+  | "percent_empty"
+  | "percent_not_empty"
+  | "sum"
+  | "avg"
+  | "median"
+  | "min"
+  | "max"
+  | "range"
+  | "checked"
+  | "unchecked"
+  | "percent_checked"
+  | "percent_unchecked"
+  | "percent_done"
+  | "earliest"
+  | "latest"
+  | "date_range";
+
+export interface DbPerson {
+  id: string;
+  name: string;
+  email?: string;
+  color?: DbOptionColor;
+}
+
+export interface DbFileItem {
+  name: string;
+  src: string;
+  type?: string;
+  size?: number;
+}
+
+export interface DbButtonSetAction {
+  prop: string;
+  value: string;
+}
+
+export interface DbButtonAction {
+  kind: "set" | "open" | "url";
+  sets?: DbButtonSetAction[];
+  url?: string;
+}
+
 export interface DbSelectOption {
   id: string;
   name: string;
@@ -79,10 +148,21 @@ export interface DbProperty {
   type: DbPropType;
   options?: DbSelectOption[];
   defaultOption?: string;
+  defaultBackfilled?: string;
   format?: DbNumberFormat;
   expr?: string;
   prefix?: string;
   next?: number;
+  /** Relation: `"__self__"` or `.db.md` vault path. Omit/empty supports legacy note-path links. */
+  targetDbPath?: string;
+  pairPropId?: string;
+  /** Rollup configuration */
+  relPropId?: string;
+  targetPropId?: string;
+  rollupCalc?: DbRollupCalc;
+  /** Button configuration */
+  buttonLabel?: string;
+  buttonAction?: DbButtonAction;
 }
 
 export interface DbFilterRule {
@@ -92,14 +172,39 @@ export interface DbFilterRule {
   value: string;
 }
 
+export interface DbFilterGroupNode {
+  id: string;
+  group: "and" | "or";
+  items: DbFilterNode[];
+}
+
+export type DbFilterNode = DbFilterRule | DbFilterGroupNode;
+
 export interface DbSortRule {
   prop: string;
   desc?: boolean;
 }
 
+export interface DbGroupConfig {
+  by?: "relative" | "day" | "week" | "month" | "year" | "alpha" | "exact" | "group";
+  step?: number;
+  sort?: "" | "asc" | "desc";
+  hideEmpty?: boolean;
+  collapsed?: string[];
+  hidden?: string[];
+}
+
+export interface DbColCalcConfig {
+  prop: string;
+  fn: DbCalcFn;
+}
+
 export interface DbTimelineConfig {
   unit: "day" | "week" | "month" | "quarter" | "year";
   showTable?: boolean;
+  endProp?: string;
+  cols?: string[];
+  showDeps?: boolean;
 }
 
 export interface DbChartConfig {
@@ -107,11 +212,22 @@ export interface DbChartConfig {
   xProp?: string;
   yProp?: string;
   agg: "count" | "sum" | "avg" | "min" | "max";
+  groupProp?: string;
+  xUnit?: "day" | "week" | "month" | "year";
+  byGroup?: boolean;
+  sort?: "default" | "val_desc" | "val_asc" | "label_asc" | "label_desc";
+  omitEmpty?: boolean;
+  palette?: "auto" | "mono" | "vivid" | "warm" | "cool";
+  height?: "compact" | "medium" | "tall";
+  showLegend?: boolean;
+  showValues?: boolean;
+  showGrid?: boolean;
 }
 
 export interface DbFormField {
   prop: string;
   label?: string;
+  description?: string;
   required?: boolean;
 }
 
@@ -140,11 +256,25 @@ export interface DbAutomation {
   actions: DbAutomationAction[];
 }
 
+export interface DbSubitemsConfig {
+  parentProp: string;
+  childrenProp: string;
+}
+
+export interface DbDepsConfig {
+  blockedByProp: string;
+  blockingProp: string;
+  shift: "overlap" | "gap" | "none";
+  weekends?: boolean;
+  dateProp?: string;
+}
+
 export interface DbView {
   id: string;
   name: string;
   type: DbViewType;
   filters: DbFilterRule[];
+  filterTree?: DbFilterNode[];
   filterOp: "and" | "or";
   sorts: DbSortRule[];
   hidden: string[];
@@ -153,10 +283,19 @@ export interface DbView {
   wrapCols?: string[];
   freezeCol?: string;
   group?: string;
+  groupCfg?: DbGroupConfig;
   groupByStatusGroup?: boolean;
+  subGroup?: string;
+  subGroupCfg?: DbGroupConfig;
+  colCalc?: DbColCalcConfig;
   dateProp?: string;
+  calMode?: "month" | "week" | "day" | "list";
   cardSize?: "small" | "medium" | "large";
-  openMode?: "side" | "center";
+  coverProp?: "body" | "none" | string;
+  openMode?: "side" | "center" | "full";
+  subMode?: "nested" | "parents" | "flat";
+  subOpen?: string[];
+  locked?: boolean;
   calc?: Record<string, DbCalcFn>;
   timeline?: DbTimelineConfig;
   chart?: DbChartConfig;
@@ -164,15 +303,20 @@ export interface DbView {
   feed?: DbFeedConfig;
 }
 
-export type DbPropValue = string | number | boolean | string[] | null | undefined;
+export type DbPropValue = string | number | boolean | string[] | DbFileItem[] | null | undefined;
 
 export interface DbRow {
   id: string;
   title: string;
   icon?: string;
+  cover?: string;
+  coverPos?: number;
   props: Record<string, DbPropValue>;
   body: string;
   linkedNotePath?: string;
+  isTemplate?: boolean;
+  createdBy?: string;
+  lastEditedBy?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -184,8 +328,19 @@ export interface ModusDatabaseDoc {
   props: DbProperty[];
   views: DbView[];
   rows: DbRow[];
+  people?: DbPerson[];
+  defaultPersonId?: string;
   automations?: DbAutomation[];
+  subitems?: DbSubitemsConfig;
+  deps?: DbDepsConfig;
+  defaultTemplateId?: string;
+  locked?: boolean;
+  linkedSourcePath?: string;
 }
+
+export type DbExternalDbMap = Record<string, ModusDatabaseDoc>;
+
+export const SELF_DB_TARGET = "__self__";
 
 export const DB_OPTION_COLORS: readonly DbOptionColor[] = [
   "default",
@@ -224,11 +379,77 @@ export const DB_PROP_LABELS: Record<DbPropType, string> = {
   checkbox: "Checkbox",
   url: "URL",
   email: "Email",
-  formula: "Formula",
-  relation: "Note link",
+  phone: "Phone",
+  person: "Person",
   created_time: "Created",
   last_edited_time: "Last edited",
+  created_by: "Created by",
+  last_edited_by: "Last edited by",
+  formula: "Formula",
+  relation: "Relation",
+  rollup: "Rollup",
+  files: "Files & media",
+  button: "Button",
   unique_id: "ID",
+};
+
+export const DB_EDITABLE_PROP_TYPES: readonly Exclude<DbPropType, "title">[] = [
+  "text",
+  "number",
+  "select",
+  "multi_select",
+  "status",
+  "date",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+  "person",
+  "files",
+  "relation",
+  "rollup",
+  "formula",
+  "button",
+  "unique_id",
+  "created_time",
+  "last_edited_time",
+  "created_by",
+  "last_edited_by",
+] as const;
+
+export const DB_NUMBER_FORMAT_LABELS: Record<DbNumberFormat, string> = {
+  number: "Plain number",
+  comma: "With commas (1,234)",
+  percent: "Percent (42%)",
+  usd: "US Dollar ($)",
+  inr: "Indian Rupee (₹)",
+  won: "Korean Won (₩)",
+};
+
+export const DB_ROLLUP_CALC_LABELS: Record<DbRollupCalc, string> = {
+  show: "Show original",
+  show_unique: "Show unique values",
+  count: "Count all",
+  count_values: "Count values",
+  unique: "Count unique",
+  empty: "Count empty",
+  not_empty: "Count not empty",
+  percent_empty: "Percent empty",
+  percent_not_empty: "Percent not empty",
+  sum: "Sum",
+  avg: "Average",
+  median: "Median",
+  min: "Min",
+  max: "Max",
+  range: "Range",
+  checked: "Checked",
+  unchecked: "Unchecked",
+  percent_checked: "Percent checked",
+  percent_unchecked: "Percent unchecked",
+  percent_done: "Percent done",
+  earliest: "Earliest date",
+  latest: "Latest date",
+  date_range: "Date range (days)",
 };
 
 export const DB_VIEW_LABELS: Record<DbViewType, string> = {
@@ -252,9 +473,15 @@ export const DB_STATUS_GROUP_LABELS: Record<DbStatusGroup, string> = {
 export const DB_READONLY_PROPS = new Set<DbPropType>([
   "created_time",
   "last_edited_time",
+  "created_by",
+  "last_edited_by",
   "formula",
+  "rollup",
+  "button",
   "unique_id",
 ]);
+
+export const DB_PERSON_PROPS = new Set<DbPropType>(["person", "created_by", "last_edited_by"]);
 
 export const DB_RELATIVE_DATES: Record<string, { label: string; amount: number; unit: "d" | "m" }> =
   {
@@ -265,14 +492,24 @@ export const DB_RELATIVE_DATES: Record<string, { label: string; amount: number; 
     one_week_from_now: { label: "1 week from now", amount: 7, unit: "d" },
     one_month_ago: { label: "1 month ago", amount: -1, unit: "m" },
     one_month_from_now: { label: "1 month from now", amount: 1, unit: "m" },
+    one_year_ago: { label: "1 year ago", amount: -12, unit: "m" },
+    one_year_from_now: { label: "1 year from now", amount: 12, unit: "m" },
   };
+
+export const DB_FILTER_MAX_DEPTH = 3;
 
 const DB_CODE_BLOCK_RE = /```modus-db\s*\r?\n([\s\S]*?)\r?\n```/i;
 const VALID_COLORS = new Set<DbOptionColor>(DB_OPTION_COLORS);
 const VALID_STATUS_GROUPS = new Set<DbStatusGroup>(["todo", "doing", "done"]);
-const VALID_NUM_FORMATS = new Set<DbNumberFormat>(["number", "comma", "percent", "usd", "inr"]);
+const VALID_NUM_FORMATS = new Set<DbNumberFormat>([
+  "number",
+  "comma",
+  "percent",
+  "usd",
+  "inr",
+  "won",
+]);
 const NO_VALUE_OPS = new Set(["empty", "not_empty", "checked", "unchecked"]);
-
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 export function isDatabaseFilePath(relPath: string): boolean {
@@ -298,6 +535,10 @@ export function isOptionProp(type: DbPropType): boolean {
   return type === "select" || type === "multi_select" || type === "status";
 }
 
+export function isFilterGroupNode(node: DbFilterNode): node is DbFilterGroupNode {
+  return "items" in node && Array.isArray(node.items);
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -306,27 +547,40 @@ export function formatYmd(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-export function parseDateRangeValue(raw: unknown): { start: string; end: string } | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const [aRaw, bRaw] = trimmed.split("/", 2);
-  const dateRe = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/;
-  const mA = aRaw?.trim().match(dateRe);
-  if (!mA) return null;
-  const start = mA[2] ? `${mA[1]}T${mA[2]}` : mA[1];
-  const mB = bRaw?.trim().match(dateRe);
-  const endRaw = mB ? (mB[2] ? `${mB[1]}T${mB[2]}` : mB[1]) : "";
-  if (endRaw && endRaw < start) {
-    return { start: endRaw, end: start };
+export function normalizeFilesValue(raw: unknown): DbFileItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DbFileItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const src = typeof obj.src === "string" ? obj.src.trim() : "";
+    if (!src) continue;
+    const name =
+      typeof obj.name === "string" && obj.name.trim()
+        ? obj.name.trim()
+        : src.split("/").pop() || "File";
+    out.push({
+      name,
+      src,
+      ...(typeof obj.type === "string" && obj.type ? { type: obj.type } : {}),
+      ...(typeof obj.size === "number" && Number.isFinite(obj.size) ? { size: obj.size } : {}),
+    });
   }
-  return { start, end: endRaw };
+  return out;
+}
+
+export function getFileItems(val: DbPropValue): DbFileItem[] {
+  return normalizeFilesValue(val);
+}
+
+export function parseDateRangeValue(raw: unknown): { start: string; end: string } | null {
+  return splitDateRangeValue(raw);
 }
 
 export function formatDateRangeDisplay(raw: unknown): string {
   const range = parseDateRangeValue(raw);
   if (!range) return "";
-  const fmtSingle = (iso: string) => {
+  const fmtSingle = (iso: string, omitYear = false) => {
     const datePart = iso.slice(0, 10);
     const timePart = iso.length > 10 ? iso.slice(11) : "";
     const [y, m, d] = datePart.split("-").map(Number);
@@ -334,22 +588,27 @@ export function formatDateRangeDisplay(raw: unknown): string {
     const label = dt.toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
-      year: "numeric",
+      ...(omitYear ? {} : { year: "numeric" }),
     });
     return timePart ? `${label} ${timePart}` : label;
   };
   if (!range.end) return fmtSingle(range.start);
-  return `${fmtSingle(range.start)} → ${fmtSingle(range.end)}`;
+  const sameDay = range.start.slice(0, 10) === range.end.slice(0, 10);
+  if (sameDay && range.end.length > 10) {
+    return `${fmtSingle(range.start)} → ${range.end.slice(11)}`;
+  }
+  const sameYear = range.start.slice(0, 4) === range.end.slice(0, 4);
+  return `${fmtSingle(range.start)} → ${fmtSingle(range.end, sameYear)}`;
 }
 
 export function addDaysToYmd(ymd: string, delta: number): string {
   const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return ymd;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + delta);
-  return formatYmd(d);
+  return formatYmd(d) + (ymd.length > 10 ? ymd.slice(10) : "");
 }
 
-function resolveRelativeDateYmd(key: string): string {
+export function resolveRelativeDateYmd(key: string): string {
   const spec = DB_RELATIVE_DATES[key];
   if (!spec) return "";
   const d = new Date();
@@ -363,6 +622,107 @@ function resolveRelativeDateYmd(key: string): string {
     d.setDate(d.getDate() + spec.amount);
   }
   return formatYmd(d);
+}
+
+function normalizeButtonAction(raw: unknown): DbButtonAction {
+  const obj =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const kind = obj.kind === "open" || obj.kind === "url" ? obj.kind : "set";
+  const sets = Array.isArray(obj.sets)
+    ? obj.sets
+        .filter(
+          (s): s is Record<string, unknown> =>
+            Boolean(s) && typeof s === "object" && !Array.isArray(s),
+        )
+        .filter((s) => typeof s.prop === "string" && s.prop.trim() !== "")
+        .map((s) => ({
+          prop: s.prop as string,
+          value:
+            typeof s.value === "number"
+              ? String(s.value)
+              : typeof s.value === "string"
+                ? s.value
+                : "",
+        }))
+    : [];
+  return {
+    kind,
+    ...(sets.length > 0 ? { sets } : {}),
+    ...(typeof obj.url === "string" && obj.url ? { url: obj.url } : {}),
+  };
+}
+
+function normalizeFilterNodes(rawList: unknown, propIds: Set<string>, depth = 1): DbFilterNode[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: DbFilterNode[] = [];
+  rawList.forEach((item, idx) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return;
+    const obj = item as Record<string, unknown>;
+    if (Array.isArray(obj.items)) {
+      if (depth < DB_FILTER_MAX_DEPTH) {
+        out.push({
+          id: typeof obj.id === "string" && obj.id ? obj.id : `fg_${depth}_${idx}`,
+          group: obj.group === "or" ? "or" : "and",
+          items: normalizeFilterNodes(obj.items, propIds, depth + 1),
+        });
+      }
+      return;
+    }
+    if (typeof obj.prop === "string" && propIds.has(obj.prop)) {
+      out.push({
+        id: typeof obj.id === "string" && obj.id ? obj.id : `f_${depth}_${idx}`,
+        prop: obj.prop,
+        op: typeof obj.op === "string" ? obj.op : "contains",
+        value:
+          typeof obj.value === "string" || typeof obj.value === "number" ? String(obj.value) : "",
+      });
+    }
+  });
+  return out;
+}
+
+function flattenFilterRules(nodes: DbFilterNode[]): DbFilterRule[] {
+  const flat: DbFilterRule[] = [];
+  for (const node of nodes) {
+    if (isFilterGroupNode(node)) {
+      flat.push(...flattenFilterRules(node.items));
+    } else {
+      flat.push(node);
+    }
+  }
+  return flat;
+}
+
+function normalizeGroupConfig(raw: unknown): DbGroupConfig | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: DbGroupConfig = {};
+  if (
+    obj.by === "relative" ||
+    obj.by === "day" ||
+    obj.by === "week" ||
+    obj.by === "month" ||
+    obj.by === "year" ||
+    obj.by === "alpha" ||
+    obj.by === "exact" ||
+    obj.by === "group"
+  ) {
+    out.by = obj.by;
+  }
+  if (typeof obj.step === "number" && Number.isFinite(obj.step) && obj.step > 0) {
+    out.step = obj.step;
+  }
+  if (obj.sort === "asc" || obj.sort === "desc") out.sort = obj.sort;
+  if (obj.hideEmpty) out.hideEmpty = true;
+  if (Array.isArray(obj.collapsed)) {
+    out.collapsed = Array.from(
+      new Set(obj.collapsed.filter((x): x is string => typeof x === "string")),
+    );
+  }
+  if (Array.isArray(obj.hidden)) {
+    out.hidden = Array.from(new Set(obj.hidden.filter((x): x is string => typeof x === "string")));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function normalizeDatabaseDoc(
@@ -446,10 +806,13 @@ export function normalizeDatabaseDoc(
         prop.options.some((o) => o.id === p.defaultOption)
       ) {
         prop.defaultOption = p.defaultOption;
+        if (p.defaultBackfilled === p.defaultOption) {
+          prop.defaultBackfilled = p.defaultBackfilled;
+        }
       }
     }
 
-    if (type === "number" || type === "formula") {
+    if (type === "number" || type === "formula" || type === "rollup") {
       prop.format =
         typeof p.format === "string" && VALID_NUM_FORMATS.has(p.format as DbNumberFormat)
           ? (p.format as DbNumberFormat)
@@ -459,8 +822,30 @@ export function normalizeDatabaseDoc(
       prop.expr = typeof p.expr === "string" ? p.expr : "";
     }
     if (type === "unique_id") {
-      prop.prefix = typeof p.prefix === "string" ? p.prefix.slice(0, 12) : "";
+      prop.prefix =
+        typeof p.prefix === "string" ? p.prefix.replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, 12) : "";
       prop.next = typeof p.next === "number" && Number.isInteger(p.next) && p.next > 0 ? p.next : 1;
+    }
+    if (type === "relation") {
+      if (typeof p.targetDbPath === "string" && p.targetDbPath.trim()) {
+        prop.targetDbPath = p.targetDbPath.trim();
+      }
+      if (typeof p.pairPropId === "string" && p.pairPropId.trim()) {
+        prop.pairPropId = p.pairPropId.trim();
+      }
+    }
+    if (type === "rollup") {
+      prop.relPropId = typeof p.relPropId === "string" ? p.relPropId : "";
+      prop.targetPropId =
+        typeof p.targetPropId === "string" && p.targetPropId ? p.targetPropId : "title";
+      prop.rollupCalc =
+        typeof p.rollupCalc === "string" && p.rollupCalc in DB_ROLLUP_CALC_LABELS
+          ? (p.rollupCalc as DbRollupCalc)
+          : "show";
+    }
+    if (type === "button") {
+      prop.buttonLabel = typeof p.buttonLabel === "string" ? p.buttonLabel : "";
+      prop.buttonAction = normalizeButtonAction(p.buttonAction);
     }
 
     props.push(prop);
@@ -473,6 +858,36 @@ export function normalizeDatabaseDoc(
   }
 
   const propIds = new Set(props.map((p) => p.id));
+
+  const peopleRaw = Array.isArray(obj.people) ? obj.people : [];
+  const seenPersonIds = new Set<string>();
+  const people: DbPerson[] = [];
+  for (let i = 0; i < peopleRaw.length; i++) {
+    const item = peopleRaw[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const per = item as Record<string, unknown>;
+    let pid = typeof per.id === "string" && per.id.trim() ? per.id.trim() : `u_${i}`;
+    while (seenPersonIds.has(pid)) pid += "_";
+    seenPersonIds.add(pid);
+    const color =
+      typeof per.color === "string" && VALID_COLORS.has(per.color as DbOptionColor)
+        ? (per.color as DbOptionColor)
+        : DB_OPTION_COLORS[(people.length + 2) % DB_OPTION_COLORS.length];
+    people.push({
+      id: pid,
+      name:
+        typeof per.name === "string" && per.name.trim()
+          ? per.name.trim()
+          : `Person ${people.length + 1}`,
+      ...(typeof per.email === "string" && per.email.trim() ? { email: per.email.trim() } : {}),
+      color,
+    });
+  }
+  const defaultPersonId =
+    typeof obj.defaultPersonId === "string" && seenPersonIds.has(obj.defaultPersonId)
+      ? obj.defaultPersonId
+      : people[0]?.id;
+
   const rawViews = Array.isArray(obj.views) ? obj.views : [];
   const seenViewIds = new Set<string>();
   const views: DbView[] = [];
@@ -492,7 +907,7 @@ export function normalizeDatabaseDoc(
     if (v.widths && typeof v.widths === "object" && !Array.isArray(v.widths)) {
       for (const [k, w] of Object.entries(v.widths as Record<string, unknown>)) {
         if (propIds.has(k) && typeof w === "number" && Number.isFinite(w)) {
-          widths[k] = Math.max(80, Math.min(720, Math.round(w)));
+          widths[k] = Math.max(60, Math.min(800, Math.round(w)));
         }
       }
     }
@@ -506,23 +921,42 @@ export function normalizeDatabaseDoc(
       }
     }
 
+    const treeSource = Array.isArray(v.filterTree) ? v.filterTree : v.filters;
+    const filterTree = normalizeFilterNodes(treeSource, propIds, 1);
+    const flatFilters = flattenFilterRules(filterTree);
+
+    const groupCfg = normalizeGroupConfig(v.groupCfg);
+    const legacyGroupByStatus = Boolean(v.groupByStatusGroup) || groupCfg?.by === "group";
+    const resolvedGroupCfg =
+      legacyGroupByStatus && !groupCfg?.by ? { ...groupCfg, by: "group" as const } : groupCfg;
+
+    const tlRaw =
+      v.timeline && typeof v.timeline === "object" && !Array.isArray(v.timeline)
+        ? (v.timeline as Record<string, unknown>)
+        : null;
+
+    const chRaw =
+      v.chart && typeof v.chart === "object" && !Array.isArray(v.chart)
+        ? (v.chart as Record<string, unknown>)
+        : null;
+
+    const formRaw =
+      v.form && typeof v.form === "object" && !Array.isArray(v.form)
+        ? (v.form as Record<string, unknown>)
+        : null;
+
+    const colCalcRaw =
+      v.colCalc && typeof v.colCalc === "object" && !Array.isArray(v.colCalc)
+        ? (v.colCalc as Record<string, unknown>)
+        : null;
+
     const view: DbView = {
       id,
       name: typeof v.name === "string" && v.name.trim() ? v.name.trim() : DB_VIEW_LABELS[type],
       type,
       filterOp: v.filterOp === "or" ? "or" : "and",
-      filters: (Array.isArray(v.filters) ? v.filters : [])
-        .filter(
-          (f): f is Record<string, unknown> =>
-            Boolean(f) && typeof f === "object" && !Array.isArray(f),
-        )
-        .filter((f) => typeof f.prop === "string" && propIds.has(f.prop))
-        .map((f, idx) => ({
-          id: typeof f.id === "string" && f.id ? f.id : `f_${idx}`,
-          prop: f.prop as string,
-          op: typeof f.op === "string" ? f.op : "contains",
-          value: typeof f.value === "string" || typeof f.value === "number" ? String(f.value) : "",
-        })),
+      filters: flatFilters,
+      ...(filterTree.some(isFilterGroupNode) ? { filterTree } : {}),
       sorts: (Array.isArray(v.sorts) ? v.sorts : [])
         .filter(
           (s): s is Record<string, unknown> =>
@@ -543,56 +977,146 @@ export function normalizeDatabaseDoc(
       freezeCol:
         typeof v.freezeCol === "string" && propIds.has(v.freezeCol) ? v.freezeCol : undefined,
       group: typeof v.group === "string" && propIds.has(v.group) ? v.group : undefined,
-      groupByStatusGroup: Boolean(v.groupByStatusGroup),
+      ...(resolvedGroupCfg ? { groupCfg: resolvedGroupCfg } : {}),
+      groupByStatusGroup: legacyGroupByStatus,
+      ...(typeof v.subGroup === "string" && propIds.has(v.subGroup) && v.subGroup !== v.group
+        ? { subGroup: v.subGroup }
+        : {}),
+      ...(typeof v.subGroup === "string" &&
+      propIds.has(v.subGroup) &&
+      normalizeGroupConfig(v.subGroupCfg)
+        ? { subGroupCfg: normalizeGroupConfig(v.subGroupCfg) }
+        : {}),
+      ...(colCalcRaw &&
+      typeof colCalcRaw.prop === "string" &&
+      propIds.has(colCalcRaw.prop) &&
+      typeof colCalcRaw.fn === "string"
+        ? { colCalc: { prop: colCalcRaw.prop, fn: colCalcRaw.fn as DbCalcFn } }
+        : {}),
       dateProp: typeof v.dateProp === "string" && propIds.has(v.dateProp) ? v.dateProp : undefined,
+      ...(v.calMode === "month" ||
+      v.calMode === "week" ||
+      v.calMode === "day" ||
+      v.calMode === "list"
+        ? { calMode: v.calMode }
+        : {}),
       cardSize:
         v.cardSize === "small" || v.cardSize === "large" || v.cardSize === "medium"
           ? v.cardSize
           : "medium",
-      openMode: v.openMode === "center" ? "center" : "side",
+      ...(v.coverProp === "none" ||
+      v.coverProp === "body" ||
+      (typeof v.coverProp === "string" && propIds.has(v.coverProp))
+        ? { coverProp: v.coverProp }
+        : {}),
+      openMode: v.openMode === "center" || v.openMode === "full" ? v.openMode : "side",
+      ...(v.subMode === "parents" || v.subMode === "flat" ? { subMode: v.subMode } : {}),
+      ...(Array.isArray(v.subOpen)
+        ? {
+            subOpen: Array.from(
+              new Set(v.subOpen.filter((x): x is string => typeof x === "string" && x !== "")),
+            ),
+          }
+        : {}),
+      ...(v.locked ? { locked: true } : {}),
       calc,
-      ...(v.timeline && typeof v.timeline === "object" && !Array.isArray(v.timeline)
+      ...(tlRaw
         ? {
             timeline: {
-              unit: ["day", "week", "month", "quarter", "year"].includes(
-                String((v.timeline as Record<string, unknown>).unit),
-              )
-                ? ((v.timeline as Record<string, unknown>).unit as DbTimelineConfig["unit"])
+              unit: ["day", "week", "month", "quarter", "year"].includes(String(tlRaw.unit))
+                ? (tlRaw.unit as DbTimelineConfig["unit"])
                 : "month",
-              showTable: (v.timeline as Record<string, unknown>).showTable !== false,
+              showTable: tlRaw.showTable !== false,
+              ...(typeof tlRaw.endProp === "string" && propIds.has(tlRaw.endProp)
+                ? { endProp: tlRaw.endProp }
+                : {}),
+              ...(Array.isArray(tlRaw.cols)
+                ? {
+                    cols: tlRaw.cols.filter(
+                      (c): c is string => typeof c === "string" && propIds.has(c) && c !== "title",
+                    ),
+                  }
+                : {}),
+              ...(tlRaw.showDeps === false ? { showDeps: false } : {}),
             },
           }
         : {}),
-      ...(v.chart && typeof v.chart === "object" && !Array.isArray(v.chart)
+      ...(chRaw
         ? {
             chart: {
-              kind: ["bar", "hbar", "line", "donut"].includes(
-                String((v.chart as Record<string, unknown>).kind),
-              )
-                ? ((v.chart as Record<string, unknown>).kind as DbChartConfig["kind"])
+              kind: ["bar", "hbar", "line", "donut"].includes(String(chRaw.kind))
+                ? (chRaw.kind as DbChartConfig["kind"])
                 : "bar",
               xProp:
-                typeof (v.chart as Record<string, unknown>).xProp === "string" &&
-                propIds.has((v.chart as Record<string, unknown>).xProp as string)
-                  ? ((v.chart as Record<string, unknown>).xProp as string)
+                typeof chRaw.xProp === "string" && propIds.has(chRaw.xProp)
+                  ? chRaw.xProp
                   : undefined,
-              yProp:
-                typeof (v.chart as Record<string, unknown>).yProp === "string"
-                  ? ((v.chart as Record<string, unknown>).yProp as string)
-                  : "count",
-              agg: ["count", "sum", "avg", "min", "max"].includes(
-                String((v.chart as Record<string, unknown>).agg),
-              )
-                ? ((v.chart as Record<string, unknown>).agg as DbChartConfig["agg"])
+              yProp: typeof chRaw.yProp === "string" ? chRaw.yProp : "count",
+              agg: ["count", "sum", "avg", "min", "max"].includes(String(chRaw.agg))
+                ? (chRaw.agg as DbChartConfig["agg"])
                 : "count",
+              ...(typeof chRaw.groupProp === "string" && propIds.has(chRaw.groupProp)
+                ? { groupProp: chRaw.groupProp }
+                : {}),
+              ...(chRaw.xUnit === "day" ||
+              chRaw.xUnit === "week" ||
+              chRaw.xUnit === "month" ||
+              chRaw.xUnit === "year"
+                ? { xUnit: chRaw.xUnit }
+                : {}),
+              ...(chRaw.byGroup ? { byGroup: true } : {}),
+              ...(chRaw.sort === "val_desc" ||
+              chRaw.sort === "val_asc" ||
+              chRaw.sort === "label_asc" ||
+              chRaw.sort === "label_desc"
+                ? { sort: chRaw.sort }
+                : {}),
+              ...(chRaw.omitEmpty ? { omitEmpty: true } : {}),
+              ...(chRaw.palette === "mono" ||
+              chRaw.palette === "vivid" ||
+              chRaw.palette === "warm" ||
+              chRaw.palette === "cool"
+                ? { palette: chRaw.palette }
+                : {}),
+              ...(chRaw.height === "compact" || chRaw.height === "tall"
+                ? { height: chRaw.height }
+                : {}),
+              ...(typeof chRaw.showLegend === "boolean" ? { showLegend: chRaw.showLegend } : {}),
+              ...(typeof chRaw.showValues === "boolean" ? { showValues: chRaw.showValues } : {}),
+              ...(typeof chRaw.showGrid === "boolean" ? { showGrid: chRaw.showGrid } : {}),
             },
           }
         : {}),
-      ...(v.form && typeof v.form === "object" && !Array.isArray(v.form)
-        ? { form: v.form as DbFormConfig }
+      ...(formRaw
+        ? {
+            form: {
+              ...(typeof formRaw.title === "string" ? { title: formRaw.title } : {}),
+              ...(typeof formRaw.description === "string"
+                ? { description: formRaw.description }
+                : {}),
+              ...(Array.isArray(formRaw.fields)
+                ? {
+                    fields: formRaw.fields
+                      .filter(
+                        (f): f is Record<string, unknown> =>
+                          Boolean(f) && typeof f === "object" && !Array.isArray(f),
+                      )
+                      .filter((f) => typeof f.prop === "string" && propIds.has(f.prop))
+                      .map((f) => ({
+                        prop: f.prop as string,
+                        ...(typeof f.label === "string" ? { label: f.label } : {}),
+                        ...(typeof f.description === "string"
+                          ? { description: f.description }
+                          : {}),
+                        ...(f.required ? { required: true } : {}),
+                      })),
+                  }
+                : {}),
+            },
+          }
         : {}),
       ...(v.feed && typeof v.feed === "object" && !Array.isArray(v.feed)
-        ? { feed: v.feed as DbFeedConfig }
+        ? { feed: { showBody: (v.feed as Record<string, unknown>).showBody !== false } }
         : {}),
     };
 
@@ -620,6 +1144,7 @@ export function normalizeDatabaseDoc(
     views.push(makeDatabaseView("table", props, "v_table"));
   }
 
+  const propTypeMap = new Map(props.map((p) => [p.id, p]));
   const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
   const seenRowIds = new Set<string>();
   const now = new Date().toISOString();
@@ -637,7 +1162,14 @@ export function normalizeDatabaseDoc(
     if (r.props && typeof r.props === "object" && !Array.isArray(r.props)) {
       for (const [k, val] of Object.entries(r.props as Record<string, unknown>)) {
         if (!propIds.has(k) || k === "title") continue;
-        if (
+        const propDef = propTypeMap.get(k);
+        if (propDef?.type === "files") {
+          const normFiles = normalizeFilesValue(val);
+          if (normFiles.length > 0) rowProps[k] = normFiles;
+        } else if (propDef?.type === "date" && val != null && typeof val !== "string") {
+          const parsed = parseDateRangeValue(val);
+          if (parsed) rowProps[k] = parsed.end ? `${parsed.start}/${parsed.end}` : parsed.start;
+        } else if (
           typeof val === "string" ||
           typeof val === "number" ||
           typeof val === "boolean" ||
@@ -653,14 +1185,102 @@ export function normalizeDatabaseDoc(
     rows.push({
       id: rid,
       title: typeof r.title === "string" ? r.title : "",
-      icon: typeof r.icon === "string" ? r.icon : undefined,
+      ...(typeof r.icon === "string" && r.icon ? { icon: r.icon } : {}),
+      ...(typeof r.cover === "string" && r.cover ? { cover: r.cover } : {}),
+      ...(typeof r.coverPos === "number" && Number.isFinite(r.coverPos)
+        ? { coverPos: Math.max(0, Math.min(100, r.coverPos)) }
+        : {}),
       props: rowProps,
       body: typeof r.body === "string" ? r.body : "",
-      linkedNotePath: typeof r.linkedNotePath === "string" ? r.linkedNotePath : undefined,
+      ...(typeof r.linkedNotePath === "string" && r.linkedNotePath
+        ? { linkedNotePath: r.linkedNotePath }
+        : {}),
+      ...(r.isTemplate ? { isTemplate: true } : {}),
+      ...(typeof r.createdBy === "string" && r.createdBy ? { createdBy: r.createdBy } : {}),
+      ...(typeof r.lastEditedBy === "string" && r.lastEditedBy
+        ? { lastEditedBy: r.lastEditedBy }
+        : {}),
       createdAt: typeof r.createdAt === "string" && r.createdAt ? r.createdAt : now,
       updatedAt: typeof r.updatedAt === "string" && r.updatedAt ? r.updatedAt : now,
     });
   }
+
+  // Backfill missing/duplicate unique_id values (templates keep no ID), and one-time status defaults
+  for (const prop of props) {
+    if (
+      prop.type === "status" &&
+      prop.defaultOption &&
+      prop.defaultBackfilled !== prop.defaultOption
+    ) {
+      for (const row of rows) {
+        if (row.isTemplate) continue;
+        const cur = row.props[prop.id];
+        if (cur == null || cur === "") {
+          row.props[prop.id] = prop.defaultOption;
+        }
+      }
+      prop.defaultBackfilled = prop.defaultOption;
+    }
+    if (prop.type === "unique_id") {
+      const used = new Set<number>();
+      const todo: DbRow[] = [];
+      for (const row of rows) {
+        if (row.isTemplate) {
+          delete row.props[prop.id];
+          continue;
+        }
+        const cur = row.props[prop.id];
+        if (typeof cur === "number" && Number.isInteger(cur) && cur > 0 && !used.has(cur)) {
+          used.add(cur);
+        } else {
+          todo.push(row);
+        }
+      }
+      let nextSeq = Math.max(prop.next ?? 1, used.size ? Math.max(...used) + 1 : 1);
+      for (const row of todo) {
+        row.props[prop.id] = nextSeq++;
+      }
+      prop.next = nextSeq;
+    }
+  }
+
+  // Sub-items & Dependencies integrity normalization
+  const isRelProp = (id: unknown) =>
+    typeof id === "string" && propTypeMap.get(id)?.type === "relation";
+  let subitems: DbSubitemsConfig | undefined;
+  if (obj.subitems && typeof obj.subitems === "object" && !Array.isArray(obj.subitems)) {
+    const s = obj.subitems as Record<string, unknown>;
+    if (isRelProp(s.parentProp) && isRelProp(s.childrenProp) && s.parentProp !== s.childrenProp) {
+      subitems = { parentProp: s.parentProp as string, childrenProp: s.childrenProp as string };
+    }
+  }
+
+  let deps: DbDepsConfig | undefined;
+  if (obj.deps && typeof obj.deps === "object" && !Array.isArray(obj.deps)) {
+    const d = obj.deps as Record<string, unknown>;
+    if (
+      isRelProp(d.blockedByProp) &&
+      isRelProp(d.blockingProp) &&
+      d.blockedByProp !== d.blockingProp
+    ) {
+      const shift = d.shift === "gap" || d.shift === "none" ? d.shift : "overlap";
+      deps = {
+        blockedByProp: d.blockedByProp as string,
+        blockingProp: d.blockingProp as string,
+        shift,
+        ...(d.weekends ? { weekends: true } : {}),
+        ...(typeof d.dateProp === "string" && propTypeMap.get(d.dateProp)?.type === "date"
+          ? { dateProp: d.dateProp }
+          : {}),
+      };
+    }
+  }
+
+  const defaultTemplateId =
+    typeof obj.defaultTemplateId === "string" &&
+    rows.some((r) => r.id === obj.defaultTemplateId && r.isTemplate)
+      ? obj.defaultTemplateId
+      : undefined;
 
   const rawAutomations = Array.isArray(obj.automations) ? obj.automations : [];
   const automations: DbAutomation[] = rawAutomations
@@ -696,7 +1316,7 @@ export function normalizeDatabaseDoc(
         }));
       return {
         id: typeof a.id === "string" && a.id ? a.id : `auto_${idx}`,
-        name: typeof a.name === "string" && a.name ? a.name : "Automation",
+        name: typeof a.name === "string" ? a.name.slice(0, 120) : "Automation",
         enabled: a.enabled !== false,
         trigger,
         actions,
@@ -711,7 +1331,16 @@ export function normalizeDatabaseDoc(
     props,
     views,
     rows,
+    ...(people.length > 0 ? { people } : {}),
+    ...(defaultPersonId ? { defaultPersonId } : {}),
     ...(automations.length > 0 ? { automations } : {}),
+    ...(subitems ? { subitems } : {}),
+    ...(deps ? { deps } : {}),
+    ...(defaultTemplateId ? { defaultTemplateId } : {}),
+    ...(obj.locked ? { locked: true } : {}),
+    ...(typeof obj.linkedSourcePath === "string" && obj.linkedSourcePath.trim()
+      ? { linkedSourcePath: obj.linkedSourcePath.trim() }
+      : {}),
   };
 }
 
@@ -812,6 +1441,7 @@ export function createStarterDatabaseDoc(
       name: "Status",
       type: "status",
       defaultOption: "st_todo",
+      defaultBackfilled: "st_todo",
       options: defaultStatusOptions(),
     },
     {
@@ -853,6 +1483,8 @@ export function createStarterDatabaseDoc(
       description:
         "Portable Markdown database supporting Table, Board, Timeline, Chart, Calendar, Gallery, List, Feed, and Form views.",
       props,
+      people: [{ id: "me", name: "Me", color: "purple" }],
+      defaultPersonId: "me",
       views: [
         {
           id: "v_table",
@@ -879,31 +1511,6 @@ export function createStarterDatabaseDoc(
           group: statusId,
         },
         {
-          id: "v_timeline",
-          name: "Timeline",
-          type: "timeline",
-          filters: [],
-          filterOp: "and",
-          sorts: [],
-          hidden: [],
-          order: props.map((p) => p.id),
-          widths: {},
-          dateProp: dueId,
-          timeline: { unit: "week", showTable: true },
-        },
-        {
-          id: "v_chart",
-          name: "Chart",
-          type: "chart",
-          filters: [],
-          filterOp: "and",
-          sorts: [],
-          hidden: [],
-          order: props.map((p) => p.id),
-          widths: {},
-          chart: { kind: "bar", xProp: statusId, yProp: "count", agg: "count" },
-        },
-        {
           id: "v_calendar",
           name: "Calendar",
           type: "calendar",
@@ -916,98 +1523,74 @@ export function createStarterDatabaseDoc(
           dateProp: dueId,
         },
         {
-          id: "v_gallery",
-          name: "Gallery",
-          type: "gallery",
+          id: "v_timeline",
+          name: "Timeline",
+          type: "timeline",
           filters: [],
           filterOp: "and",
           sorts: [],
           hidden: [],
           order: props.map((p) => p.id),
           widths: {},
-          cardSize: "medium",
+          dateProp: dueId,
+          timeline: { unit: "day", showTable: true },
         },
         {
-          id: "v_list",
-          name: "List",
-          type: "list",
+          id: "v_chart",
+          name: "Chart",
+          type: "chart",
           filters: [],
           filterOp: "and",
           sorts: [],
           hidden: [],
           order: props.map((p) => p.id),
           widths: {},
-        },
-        {
-          id: "v_feed",
-          name: "Feed",
-          type: "feed",
-          filters: [],
-          filterOp: "and",
-          sorts: [],
-          hidden: [],
-          order: props.map((p) => p.id),
-          widths: {},
-          feed: { showBody: true },
-        },
-        {
-          id: "v_form",
-          name: "Form",
-          type: "form",
-          filters: [],
-          filterOp: "and",
-          sorts: [],
-          hidden: [],
-          order: props.map((p) => p.id),
-          widths: {},
+          chart: { kind: "bar", xProp: statusId, yProp: pointsId, agg: "sum" },
         },
       ],
       rows: [
         {
           id: "row_1",
-          icon: "🚀",
-          title: "Outline project milestones",
+          title: "Design database architecture",
           props: {
-            [statusId]: "st_doing",
+            [statusId]: "st_done",
             [priorityId]: "pr_high",
             [dueId]: `${today}/${plus2}`,
-            [tagsId]: ["tg_plan", "tg_ship"],
+            [tagsId]: ["tg_plan", "tg_design"],
             [pointsId]: 5,
             [doneId]: true,
           },
-          body: "## Notes\n\n- Break deliverables into small weekly goals\n- Link supporting notes using `[[WikiLinks]]`",
+          body: "## Notes\n\nOutlined core schema, views, and formula engine.",
           createdAt: now,
           updatedAt: now,
         },
         {
           id: "row_2",
-          icon: "🎨",
-          title: "Design visual moodboard",
+          title: "Draft user onboarding guide",
           props: {
-            [statusId]: "st_todo",
+            [statusId]: "st_doing",
             [priorityId]: "pr_med",
             [dueId]: `${plus2}/${plus5}`,
-            [tagsId]: ["tg_design"],
+            [tagsId]: ["tg_docs"],
             [pointsId]: 3,
             [doneId]: false,
           },
-          body: "Collect reference layouts and color tokens.",
+          body: "Include screenshots and keyboard shortcut callouts.",
           createdAt: now,
           updatedAt: now,
         },
         {
           id: "row_3",
-          icon: "✅",
-          title: "Publish starter docs",
+          title: "Prepare v1 release checklist",
           props: {
-            [statusId]: "st_done",
-            [priorityId]: "pr_low",
+            [statusId]: "st_todo",
+            [priorityId]: "pr_high",
             [dueId]: `${plus5}/${plus8}`,
-            [tagsId]: ["tg_docs"],
-            [pointsId]: 2,
-            [doneId]: true,
+            [tagsId]: ["tg_ship"],
+            [pointsId]: 8,
+            [doneId]: false,
           },
-          body: "All markdown pages exported cleanly.",
+          body: "Verify offline filesystem persistence and CSV export.",
           createdAt: now,
           updatedAt: now,
         },
@@ -1015,18 +1598,30 @@ export function createStarterDatabaseDoc(
     },
     title,
   );
-  if (initialView) {
+
+  if (initialView && !doc.views.some((v) => v.type === initialView)) {
+    doc.views.unshift(makeDatabaseView(initialView, doc.props, `v_${initialView}`));
+  } else if (initialView) {
     const idx = doc.views.findIndex((v) => v.type === initialView);
     if (idx > 0) {
       const [picked] = doc.views.splice(idx, 1);
       doc.views.unshift(picked);
     }
   }
+
   return doc;
 }
 
 export function createStarterDatabaseMarkdown(title: string): string {
   return serializeDatabaseMarkdown(createStarterDatabaseDoc(title));
+}
+
+export function getLiveRows(doc: ModusDatabaseDoc): DbRow[] {
+  return doc.rows.filter((r) => !r.isTemplate);
+}
+
+export function getTemplateRows(doc: ModusDatabaseDoc): DbRow[] {
+  return doc.rows.filter((r) => Boolean(r.isTemplate));
 }
 
 export function getOrderedProps(doc: ModusDatabaseDoc, view: DbView): DbProperty[] {
@@ -1059,12 +1654,269 @@ export function getPropOption(prop: DbProperty, optionId: unknown): DbSelectOpti
   return prop.options?.find((o) => o.id === optionId) ?? null;
 }
 
+export function getPersonName(doc: ModusDatabaseDoc, personId: string): string {
+  const person = doc.people?.find((p) => p.id === personId || p.name === personId);
+  return person?.name ?? personId;
+}
+
+export function getRelationTargetDoc(
+  doc: ModusDatabaseDoc,
+  prop: DbProperty,
+  externalDbs?: DbExternalDbMap,
+): ModusDatabaseDoc | null {
+  if (prop.type !== "relation") return null;
+  if (!prop.targetDbPath || prop.targetDbPath === SELF_DB_TARGET) return doc;
+  return externalDbs?.[prop.targetDbPath] ?? null;
+}
+
+export function getRelationRows(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  prop: DbProperty,
+  externalDbs?: DbExternalDbMap,
+): DbRow[] {
+  const raw = row.props[prop.id];
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const targetDoc = getRelationTargetDoc(doc, prop, externalDbs);
+  if (!targetDoc) return [];
+  const byId = new Map(targetDoc.rows.filter((r) => !r.isTemplate).map((r) => [r.id, r]));
+  const seen = new Set<string>();
+  const out: DbRow[] = [];
+  for (const id of raw) {
+    if (typeof id !== "string" || seen.has(id)) continue;
+    const hit = byId.get(id);
+    if (hit) {
+      seen.add(id);
+      out.push(hit);
+    }
+  }
+  return out;
+}
+
+export function isRowDone(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  prop?: DbProperty | null,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): boolean {
+  const target =
+    prop ??
+    doc.props.find((p) => p.type === "status") ??
+    doc.props.find((p) => p.type === "checkbox");
+  if (!target) return false;
+  if (target.type === "status") {
+    const opt = getPropOption(target, row.props[target.id]);
+    return opt?.group === "done";
+  }
+  const eff = effectivePropType(doc, target, formulaCache, externalDbs);
+  if (eff === "checkbox") {
+    return Boolean(getRowPropValue(doc, row, target, formulaCache, undefined, externalDbs));
+  }
+  return !isPropValueEmpty(doc, row, target, formulaCache, externalDbs);
+}
+
+export function getRollupKind(prop: DbProperty): "text" | "number" | "date" {
+  const calc = prop.rollupCalc ?? "show";
+  if (calc === "show" || calc === "show_unique") return "text";
+  if (calc === "earliest" || calc === "latest") return "date";
+  return "number";
+}
+
+function getValueItemsForRollup(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  prop: DbProperty,
+  formulaCache: Map<string, FxValue>,
+  stack: Set<string>,
+  externalDbs?: DbExternalDbMap,
+): string[] {
+  if (prop.type === "title") return row.title ? [row.title] : [];
+  if (prop.type === "multi_select") {
+    const ids = Array.isArray(row.props[prop.id]) ? (row.props[prop.id] as string[]) : [];
+    return ids.map((id) => getPropOption(prop, id)?.name ?? "").filter(Boolean);
+  }
+  if (DB_PERSON_PROPS.has(prop.type)) {
+    const raw = getRowPropValue(doc, row, prop, formulaCache, stack, externalDbs);
+    return (Array.isArray(raw) ? raw : [])
+      .map((id) => getPersonName(doc, String(id)))
+      .filter(Boolean);
+  }
+  if (prop.type === "relation") {
+    const rels = getRelationRows(doc, row, prop, externalDbs);
+    if (rels.length > 0) return rels.map((r) => r.title || "Untitled");
+    const raw = row.props[prop.id];
+    return Array.isArray(raw) ? raw.map(String).filter(Boolean) : [];
+  }
+  if (prop.type === "files") {
+    return getFileItems(row.props[prop.id]).map((f) => f.name);
+  }
+  if (prop.type === "rollup") {
+    const res = computeRollupResult(doc, row, prop, formulaCache, stack, externalDbs);
+    if (res.kind === "list") return res.list;
+    const text = res.value == null ? "" : String(res.value);
+    return text ? [text] : [];
+  }
+  const txt = getPropDisplayText(doc, row, prop, formulaCache, externalDbs);
+  return txt ? [txt] : [];
+}
+
+export function computeRollupResult(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  prop: DbProperty,
+  cache = new Map<string, FxValue>(),
+  stack = new Set<string>(),
+  externalDbs?: DbExternalDbMap,
+): { kind: "list" | "number" | "date"; list: string[]; value: DbPropValue } {
+  const rk = getRollupKind(prop);
+  const outKind: "list" | "number" | "date" = rk === "text" ? "list" : rk;
+  const cacheKey = `rollup:${doc.title}:${row.id}:${prop.id}`;
+  if (cache.has(cacheKey)) {
+    const cached = cache.get(cacheKey);
+    if (outKind === "list") {
+      const list = Array.isArray(cached) ? cached.map(String) : [];
+      return { kind: "list", list, value: list.join(", ") };
+    }
+    return {
+      kind: outKind,
+      list: [],
+      value: typeof cached === "string" || typeof cached === "number" ? cached : null,
+    };
+  }
+  if (stack.has(cacheKey)) {
+    return { kind: outKind, list: [], value: outKind === "list" ? "" : null };
+  }
+
+  stack.add(cacheKey);
+  try {
+    const relProp = doc.props.find((p) => p.id === prop.relPropId && p.type === "relation");
+    const targetDoc = relProp ? getRelationTargetDoc(doc, relProp, externalDbs) : null;
+    if (!relProp || !targetDoc) {
+      return { kind: outKind, list: [], value: outKind === "list" ? "" : null };
+    }
+    const targetProp =
+      targetDoc.props.find((p) => p.id === prop.targetPropId) ??
+      targetDoc.props.find((p) => p.id === "title") ??
+      targetDoc.props[0];
+    if (!targetProp) {
+      return { kind: outKind, list: [], value: outKind === "list" ? "" : null };
+    }
+    const rows = getRelationRows(doc, row, relProp, externalDbs);
+    const n = rows.length;
+    const calc = prop.rollupCalc ?? "show";
+    const items = () =>
+      rows.flatMap((r) =>
+        getValueItemsForRollup(targetDoc, r, targetProp, cache, stack, externalDbs),
+      );
+    const filled = () =>
+      rows.filter((r) => !isPropValueEmpty(targetDoc, r, targetProp, cache, externalDbs));
+    const pct = (part: number) => (n ? Math.round((part / n) * 1000) / 10 : null);
+    const tidy = (x: number) => Number(x.toFixed(10));
+
+    let listOut: string[] = [];
+    let scalarOut: DbPropValue = null;
+
+    if (calc === "show") {
+      listOut = items();
+      scalarOut = listOut.join(", ");
+    } else if (calc === "show_unique") {
+      listOut = Array.from(new Set(items()));
+      scalarOut = listOut.join(", ");
+    } else if (calc === "count") {
+      scalarOut = n;
+    } else if (calc === "count_values") {
+      scalarOut = items().length;
+    } else if (calc === "unique") {
+      scalarOut = new Set(items()).size;
+    } else if (calc === "empty") {
+      scalarOut = n - filled().length;
+    } else if (calc === "not_empty") {
+      scalarOut = filled().length;
+    } else if (calc === "percent_empty") {
+      scalarOut = pct(n - filled().length);
+    } else if (calc === "percent_not_empty") {
+      scalarOut = pct(filled().length);
+    } else if (
+      calc === "checked" ||
+      calc === "unchecked" ||
+      calc === "percent_checked" ||
+      calc === "percent_unchecked"
+    ) {
+      const checkedCount = rows.filter((r) => {
+        const eff = effectivePropType(targetDoc, targetProp, cache, externalDbs);
+        return eff === "checkbox"
+          ? Boolean(getRowPropValue(targetDoc, r, targetProp, cache, stack, externalDbs))
+          : !isPropValueEmpty(targetDoc, r, targetProp, cache, externalDbs);
+      }).length;
+      scalarOut =
+        calc === "checked"
+          ? checkedCount
+          : calc === "unchecked"
+            ? n - checkedCount
+            : calc === "percent_checked"
+              ? pct(checkedCount)
+              : pct(n - checkedCount);
+    } else if (calc === "percent_done") {
+      scalarOut = pct(
+        rows.filter((r) => isRowDone(targetDoc, r, targetProp, cache, externalDbs)).length,
+      );
+    } else if (calc === "earliest" || calc === "latest" || calc === "date_range") {
+      const ranges = rows
+        .map((r) =>
+          parseDateRangeValue(getRowPropValue(targetDoc, r, targetProp, cache, stack, externalDbs)),
+        )
+        .filter((d): d is { start: string; end: string } => Boolean(d));
+      if (ranges.length > 0) {
+        const starts = ranges.map((d) => d.start).toSorted();
+        const ends = ranges.map((d) => d.end || d.start).toSorted();
+        if (calc === "earliest") scalarOut = starts[0];
+        else if (calc === "latest") scalarOut = ends[ends.length - 1];
+        else {
+          const a = starts[0].slice(0, 10);
+          const b = ends[ends.length - 1].slice(0, 10);
+          scalarOut = Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
+        }
+      }
+    } else {
+      const nums = rows
+        .map((r) => {
+          const val = getRowPropValue(targetDoc, r, targetProp, cache, stack, externalDbs);
+          if (val == null || val === "" || typeof val === "boolean" || Array.isArray(val))
+            return null;
+          const num = typeof val === "number" ? val : Number(String(val).replace(/[,₹$₩%\s]/g, ""));
+          return Number.isFinite(num) ? num : null;
+        })
+        .filter((x): x is number => x !== null)
+        .toSorted((a, b) => a - b);
+      if (calc === "sum") {
+        scalarOut = n ? tidy(nums.reduce((a, b) => a + b, 0)) : null;
+      } else if (nums.length > 0) {
+        const sum = nums.reduce((a, b) => a + b, 0);
+        const mid = Math.floor(nums.length / 2);
+        if (calc === "avg") scalarOut = tidy(sum / nums.length);
+        else if (calc === "median")
+          scalarOut = tidy(nums.length % 2 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2);
+        else if (calc === "min") scalarOut = nums[0];
+        else if (calc === "max") scalarOut = nums[nums.length - 1];
+        else if (calc === "range") scalarOut = tidy(nums[nums.length - 1] - nums[0]);
+      }
+    }
+
+    cache.set(cacheKey, outKind === "list" ? listOut : (scalarOut as FxValue));
+    return { kind: outKind, list: listOut, value: scalarOut };
+  } finally {
+    stack.delete(cacheKey);
+  }
+}
+
 function rawFormulaValue(
   doc: ModusDatabaseDoc,
   row: DbRow,
   prop: DbProperty,
   cache: Map<string, FxValue>,
   stack: Set<string>,
+  externalDbs?: DbExternalDbMap,
 ): FxValue {
   const cacheKey = `${row.id}:${prop.id}`;
   if (cache.has(cacheKey)) return cache.get(cacheKey) ?? null;
@@ -1072,16 +1924,46 @@ function rawFormulaValue(
 
   stack.add(cacheKey);
   try {
+    const findProp = (nameOrId: string) =>
+      doc.props.find((p) => p.id === nameOrId) ??
+      doc.props.find((p) => p.name.toLowerCase() === nameOrId.toLowerCase());
+
     const res = evaluateFormula(prop.expr ?? "", {
+      rowId: row.id,
+      hasProp: (nameOrId) => Boolean(findProp(nameOrId)),
       getPropValue: (nameOrId) => {
-        const target =
-          doc.props.find((p) => p.id === nameOrId) ??
-          doc.props.find((p) => p.name.toLowerCase() === nameOrId.toLowerCase());
+        const target = findProp(nameOrId);
         if (!target) return null;
         if (target.type === "formula") {
-          return rawFormulaValue(doc, row, target, cache, stack);
+          return rawFormulaValue(doc, row, target, cache, stack, externalDbs);
         }
-        const v = getRowPropValue(doc, row, target, cache, stack);
+        if (target.type === "rollup") {
+          const r = computeRollupResult(doc, row, target, cache, stack, externalDbs);
+          if (r.kind === "date") return fxDateFromValue(r.value);
+          if (r.kind === "list") return r.list;
+          return typeof r.value === "number" ? r.value : null;
+        }
+        if (target.type === "date") {
+          return fxDateFromValue(row.props[target.id]);
+        }
+        if (target.type === "created_time" || target.type === "last_edited_time") {
+          return fxDateFromValue(target.type === "created_time" ? row.createdAt : row.updatedAt);
+        }
+        if (target.type === "relation") {
+          const rels = getRelationRows(doc, row, target, externalDbs);
+          if (rels.length > 0) return rels.map((r) => r.title || "");
+          const raw = row.props[target.id];
+          return Array.isArray(raw) ? raw.map(String) : [];
+        }
+        if (target.type === "files") {
+          return getFileItems(row.props[target.id]).map((f) => f.name);
+        }
+        if (DB_PERSON_PROPS.has(target.type)) {
+          const raw = getRowPropValue(doc, row, target, cache, stack, externalDbs);
+          return (Array.isArray(raw) ? raw : []).map((id) => getPersonName(doc, String(id)));
+        }
+        if (target.type === "button") return null;
+        const v = getRowPropValue(doc, row, target, cache, stack, externalDbs);
         if (v == null) return null;
         if (target.type === "select" || target.type === "status") {
           return getPropOption(target, v)?.name ?? "";
@@ -1095,7 +1977,7 @@ function rawFormulaValue(
           typeof v === "boolean" ||
           Array.isArray(v)
         ) {
-          return v;
+          return v as FxValue;
         }
         return null;
       },
@@ -1108,21 +1990,81 @@ function rawFormulaValue(
   }
 }
 
+export function inferFormulaResultType(
+  doc: ModusDatabaseDoc,
+  prop: DbProperty,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): "text" | "number" | "checkbox" | "date" {
+  if (prop.type !== "formula") return "text";
+  const cache = formulaCache ?? new Map<string, FxValue>();
+  for (const row of doc.rows) {
+    if (row.isTemplate) continue;
+    const val = rawFormulaValue(doc, row, prop, cache, new Set(), externalDbs);
+    if (val == null || val === "") continue;
+    if (val instanceof Date) return "date";
+    if (typeof val === "number") return "number";
+    if (typeof val === "boolean") return "checkbox";
+    return "text";
+  }
+  return "text";
+}
+
+export function effectivePropType(
+  doc: ModusDatabaseDoc,
+  prop: DbProperty,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): DbPropType {
+  if (prop.type === "formula") {
+    return inferFormulaResultType(doc, prop, formulaCache, externalDbs);
+  }
+  if (prop.type === "rollup") {
+    return getRollupKind(prop);
+  }
+  return prop.type;
+}
+
 export function getRowPropValue(
   doc: ModusDatabaseDoc,
   row: DbRow,
   prop: DbProperty,
   formulaCache?: Map<string, FxValue>,
   stack?: Set<string>,
+  externalDbs?: DbExternalDbMap,
 ): DbPropValue {
   if (prop.type === "title") return row.title;
   if (prop.type === "created_time") return row.createdAt;
   if (prop.type === "last_edited_time") return row.updatedAt;
+  if (prop.type === "created_by") {
+    const id = row.createdBy ?? doc.defaultPersonId;
+    return id ? [id] : [];
+  }
+  if (prop.type === "last_edited_by") {
+    const id = row.lastEditedBy ?? row.createdBy ?? doc.defaultPersonId;
+    return id ? [id] : [];
+  }
+  if (prop.type === "button") return undefined;
   if (prop.type === "formula") {
-    const val = rawFormulaValue(doc, row, prop, formulaCache ?? new Map(), stack ?? new Set());
-    if (val instanceof Date) return formatYmd(val);
-    if (Array.isArray(val)) return val.map((x) => (x == null ? "" : String(x)));
-    return val;
+    const val = rawFormulaValue(
+      doc,
+      row,
+      prop,
+      formulaCache ?? new Map(),
+      stack ?? new Set(),
+      externalDbs,
+    );
+    return fxValueToStorage(val as FxDate | FxValue) as DbPropValue;
+  }
+  if (prop.type === "rollup") {
+    return computeRollupResult(
+      doc,
+      row,
+      prop,
+      formulaCache ?? new Map(),
+      stack ?? new Set(),
+      externalDbs,
+    ).value;
   }
   return row.props[prop.id];
 }
@@ -1139,6 +2081,8 @@ export function formatNumberDisplay(value: unknown, format: DbNumberFormat = "nu
       return `$${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     case "inr":
       return `₹${num.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    case "won":
+      return `₩${num.toLocaleString()}`;
     default:
       return String(num);
   }
@@ -1149,17 +2093,26 @@ export function getPropDisplayText(
   row: DbRow,
   prop: DbProperty,
   formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
 ): string {
-  const val = getRowPropValue(doc, row, prop, formulaCache);
+  const val = getRowPropValue(doc, row, prop, formulaCache, undefined, externalDbs);
   if (val == null || val === "") return "";
-  switch (prop.type) {
+  if (prop.type === "button") return "";
+  if (prop.type === "rollup" && prop.rollupCalc?.startsWith("percent")) {
+    return typeof val === "number" ? `${val}%` : String(val);
+  }
+  const eff = effectivePropType(doc, prop, formulaCache, externalDbs);
+  if (prop.type === "formula") {
+    const raw = rawFormulaValue(doc, row, prop, formulaCache ?? new Map(), new Set(), externalDbs);
+    if (typeof raw === "boolean") return raw ? "✓" : "";
+    if (typeof raw === "number") return formatNumberDisplay(raw, prop.format);
+    if (raw instanceof Date) return formatDateRangeDisplay(val);
+    if (Array.isArray(raw)) return raw.map((x) => (x == null ? "" : String(x))).join(", ");
+    if (eff !== "text" && typeof val === "string" && val.startsWith("#")) return val;
+  }
+  switch (eff) {
     case "number":
       return formatNumberDisplay(val, prop.format);
-    case "formula":
-      if (typeof val === "number") return formatNumberDisplay(val, prop.format);
-      if (typeof val === "boolean") return val ? "✓" : "";
-      if (Array.isArray(val)) return val.join(", ");
-      return String(val);
     case "select":
     case "status":
       return getPropOption(prop, val)?.name ?? "";
@@ -1180,17 +2133,34 @@ export function getPropDisplayText(
         hour: "2-digit",
         minute: "2-digit",
       });
+    case "person":
+    case "created_by":
+    case "last_edited_by":
+      return (Array.isArray(val) ? val : []).map((id) => getPersonName(doc, String(id))).join(", ");
+    case "relation": {
+      const rels = getRelationRows(doc, row, prop, externalDbs);
+      if (rels.length > 0) return rels.map((r) => r.title || "Untitled").join(", ");
+      return (Array.isArray(val) ? val : []).map(String).join(", ");
+    }
+    case "files":
+      return getFileItems(val)
+        .map((f) => f.name)
+        .join(", ");
     case "unique_id":
       return prop.prefix ? `${prop.prefix}-${String(val)}` : String(val);
-    case "relation":
-      return (Array.isArray(val) ? val : []).join(", ");
     default:
-      return Array.isArray(val) ? val.join(", ") : String(val);
+      return Array.isArray(val) ? val.map(String).join(", ") : String(val);
   }
 }
 
-export function isPropValueEmpty(doc: ModusDatabaseDoc, row: DbRow, prop: DbProperty): boolean {
-  const v = getRowPropValue(doc, row, prop);
+export function isPropValueEmpty(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  prop: DbProperty,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): boolean {
+  const v = getRowPropValue(doc, row, prop, formulaCache, undefined, externalDbs);
   return v == null || v === "" || v === false || (Array.isArray(v) && v.length === 0);
 }
 
@@ -1206,6 +2176,9 @@ export function getFilterOpKind(type: DbPropType): FilterOpKind {
       return "option";
     case "multi_select":
     case "relation":
+    case "person":
+    case "created_by":
+    case "last_edited_by":
       return "multi";
     case "date":
     case "created_time":
@@ -1216,6 +2189,15 @@ export function getFilterOpKind(type: DbPropType): FilterOpKind {
     default:
       return "text";
   }
+}
+
+export function getFilterOpKindForProp(
+  doc: ModusDatabaseDoc,
+  prop: DbProperty,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): FilterOpKind {
+  return getFilterOpKind(effectivePropType(doc, prop, formulaCache, externalDbs));
 }
 
 export const FILTER_OPS_BY_KIND: Record<FilterOpKind, Array<{ op: string; label: string }>> = {
@@ -1271,9 +2253,11 @@ function matchFilterRule(
   prop: DbProperty,
   rule: DbFilterRule,
   formulaCache: Map<string, FxValue>,
-): boolean {
-  const kind = getFilterOpKind(prop.type);
-  const val = getRowPropValue(doc, row, prop, formulaCache);
+  externalDbs?: DbExternalDbMap,
+): boolean | null {
+  if (!NO_VALUE_OPS.has(rule.op) && !rule.value) return null;
+  const kind = getFilterOpKindForProp(doc, prop, formulaCache, externalDbs);
+  const val = getRowPropValue(doc, row, prop, formulaCache, undefined, externalDbs);
   const empty =
     val == null ||
     val === "" ||
@@ -1282,7 +2266,6 @@ function matchFilterRule(
 
   if (rule.op === "empty") return empty;
   if (rule.op === "not_empty") return !empty;
-  if (!NO_VALUE_OPS.has(rule.op) && !rule.value) return true;
 
   switch (kind) {
     case "checkbox":
@@ -1306,7 +2289,7 @@ function matchFilterRule(
       return rule.op === "is_not" ? !same : same;
     }
     case "multi": {
-      const has = Array.isArray(val) && val.includes(rule.value);
+      const has = Array.isArray(val) && val.map(String).includes(rule.value);
       return rule.op === "has_not" ? !has : has;
     }
     case "date": {
@@ -1315,8 +2298,9 @@ function matchFilterRule(
           ? resolveRelativeDateYmd(rule.value)
           : rule.value.slice(0, 10);
       if (!target) return true;
+      const eff = effectivePropType(doc, prop, formulaCache, externalDbs);
       const range =
-        prop.type === "date"
+        eff === "date"
           ? parseDateRangeValue(val)
           : typeof val === "string" && val
             ? { start: val.slice(0, 10), end: "" }
@@ -1332,7 +2316,7 @@ function matchFilterRule(
       return true;
     }
     default: {
-      const hay = getPropDisplayText(doc, row, prop, formulaCache).toLowerCase();
+      const hay = getPropDisplayText(doc, row, prop, formulaCache, externalDbs).toLowerCase();
       const needle = rule.value.toLowerCase();
       if (rule.op === "contains") return hay.includes(needle);
       if (rule.op === "not_contains") return !hay.includes(needle);
@@ -1344,33 +2328,78 @@ function matchFilterRule(
   }
 }
 
+function matchFilterNodeList(
+  doc: ModusDatabaseDoc,
+  row: DbRow,
+  nodes: DbFilterNode[],
+  op: "and" | "or",
+  propMap: Map<string, DbProperty>,
+  formulaCache: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): boolean | null {
+  let seen = false;
+  for (const node of nodes) {
+    const res = isFilterGroupNode(node)
+      ? matchFilterNodeList(doc, row, node.items, node.group, propMap, formulaCache, externalDbs)
+      : (() => {
+          const prop = propMap.get(node.prop);
+          return prop ? matchFilterRule(doc, row, prop, node, formulaCache, externalDbs) : null;
+        })();
+    if (res === null) continue;
+    seen = true;
+    if (op === "or" ? res : !res) return op === "or";
+  }
+  return seen ? op !== "or" : null;
+}
+
+export function getViewFilterNodes(view: DbView): DbFilterNode[] {
+  return view.filterTree && view.filterTree.length > 0 ? view.filterTree : view.filters;
+}
+
+export function setViewFilterNodes(view: DbView, nodes: DbFilterNode[]): DbView {
+  const flat = flattenFilterRules(nodes);
+  const hasGroups = nodes.some(isFilterGroupNode);
+  const next: DbView = {
+    ...view,
+    filters: flat,
+  };
+  if (hasGroups) next.filterTree = nodes;
+  else delete next.filterTree;
+  return next;
+}
+
 export function queryDatabaseRows(
   doc: ModusDatabaseDoc,
   view: DbView,
   searchQuery = "",
+  externalDbs?: DbExternalDbMap,
 ): { rows: DbRow[]; formulaCache: Map<string, FxValue> } {
   const formulaCache = new Map<string, FxValue>();
   const propMap = new Map(doc.props.map((p) => [p.id, p]));
-  const activeFilters = view.filters.filter(
-    (f) => propMap.has(f.prop) && (NO_VALUE_OPS.has(f.op) || f.value !== ""),
-  );
+  const filterNodes = getViewFilterNodes(view);
+  const q = searchQuery.trim().toLowerCase();
 
-  let rows = doc.rows.filter((row) => {
-    if (activeFilters.length > 0) {
-      const results = activeFilters.map((rule) => {
-        const prop = propMap.get(rule.prop);
-        return prop ? matchFilterRule(doc, row, prop, rule, formulaCache) : true;
-      });
-      const pass = view.filterOp === "or" ? results.some(Boolean) : results.every(Boolean);
-      if (!pass) return false;
+  let rows = getLiveRows(doc).filter((row) => {
+    if (filterNodes.length > 0) {
+      if (
+        matchFilterNodeList(
+          doc,
+          row,
+          filterNodes,
+          view.filterOp,
+          propMap,
+          formulaCache,
+          externalDbs,
+        ) === false
+      ) {
+        return false;
+      }
     }
-
-    const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
       row.title.toLowerCase().includes(q) ||
       doc.props.some((prop) =>
-        getPropDisplayText(doc, row, prop, formulaCache).toLowerCase().includes(q),
+        getPropDisplayText(doc, row, prop, formulaCache, externalDbs).toLowerCase().includes(q),
       )
     );
   });
@@ -1382,8 +2411,8 @@ export function queryDatabaseRows(
         for (const sort of view.sorts) {
           const prop = propMap.get(sort.prop);
           if (!prop) continue;
-          const ka = getSortKey(doc, a.row, prop, formulaCache);
-          const kb = getSortKey(doc, b.row, prop, formulaCache);
+          const ka = getSortKey(doc, a.row, prop, formulaCache, externalDbs);
+          const kb = getSortKey(doc, b.row, prop, formulaCache, externalDbs);
           if (ka === null && kb === null) continue;
           if (ka === null) return 1;
           if (kb === null) return -1;
@@ -1398,47 +2427,84 @@ export function queryDatabaseRows(
       .map((entry) => entry.row);
   }
 
+  // Respect "parents only" sub-item display mode
+  if (view.subMode === "parents" && doc.subitems) {
+    const parentProp = propMap.get(doc.subitems.parentProp);
+    if (parentProp) {
+      const liveIds = new Set(getLiveRows(doc).map((r) => r.id));
+      rows = rows.filter((row) => {
+        const val = row.props[parentProp.id];
+        return (
+          !Array.isArray(val) ||
+          !val.some((id) => typeof id === "string" && id !== row.id && liveIds.has(id))
+        );
+      });
+    }
+  }
+
   return { rows, formulaCache };
 }
+
+const STATUS_GROUP_ORDER: DbStatusGroup[] = ["todo", "doing", "done"];
 
 function getSortKey(
   doc: ModusDatabaseDoc,
   row: DbRow,
   prop: DbProperty,
   formulaCache: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
 ): string | number | null {
-  const val = getRowPropValue(doc, row, prop, formulaCache);
-  if (prop.type === "number" || prop.type === "unique_id") {
+  const val = getRowPropValue(doc, row, prop, formulaCache, undefined, externalDbs);
+  const eff = effectivePropType(doc, prop, formulaCache, externalDbs);
+  if (eff === "number" || eff === "unique_id") {
     const n = Number(val);
     return val == null || val === "" || !Number.isFinite(n) ? null : n;
   }
-  if (prop.type === "select" || prop.type === "status") {
+  if (eff === "select") {
     const idx = (prop.options ?? []).findIndex((o) => o.id === val);
     return idx < 0 ? null : idx;
   }
-  if (prop.type === "checkbox") return val ? 1 : 0;
-  if (prop.type === "date" || prop.type === "created_time" || prop.type === "last_edited_time") {
+  if (eff === "status") {
+    const idx = (prop.options ?? []).findIndex((o) => o.id === val);
+    if (idx < 0) return null;
+    const grp = prop.options?.[idx]?.group ?? "todo";
+    return STATUS_GROUP_ORDER.indexOf(grp) * 10000 + idx;
+  }
+  if (eff === "checkbox") return val ? 1 : 0;
+  if (eff === "date" || eff === "created_time" || eff === "last_edited_time") {
     return typeof val === "string" && val ? val : null;
   }
-  const text = getPropDisplayText(doc, row, prop, formulaCache);
+  const text = getPropDisplayText(doc, row, prop, formulaCache, externalDbs);
   return text || null;
 }
 
-/**
- * Notion-style Auto-Fill: builds a new row pre-populated with Status defaultOption,
- * active view AND-filters (so new rows appear immediately in filtered views),
- * and contextual presets (board column / calendar day).
- */
+function collectTopLevelAndFilters(nodes: DbFilterNode[], op: "and" | "or"): DbFilterRule[] {
+  if (op === "or" && nodes.length > 1) return [];
+  const out: DbFilterRule[] = [];
+  for (const node of nodes) {
+    if (isFilterGroupNode(node)) {
+      out.push(...collectTopLevelAndFilters(node.items, node.group));
+    } else {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
 export function createDatabaseRow(
   doc: ModusDatabaseDoc,
   view: DbView | null,
-  options?: { title?: string; preset?: Record<string, DbPropValue> },
+  options?: {
+    title?: string;
+    preset?: Record<string, DbPropValue>;
+    templateId?: string | "none";
+  },
 ): { nextDoc: ModusDatabaseDoc; row: DbRow } {
   const now = new Date().toISOString();
   const nextProps: DbProperty[] = doc.props.map((p) => ({ ...p }));
   const rowProps: Record<string, DbPropValue> = {};
 
-  // 1. Default status options
+  // 1. Default status options & unique IDs
   for (const prop of nextProps) {
     if (prop.type === "status" && prop.defaultOption) {
       rowProps[prop.id] = prop.defaultOption;
@@ -1450,9 +2516,33 @@ export function createDatabaseRow(
     }
   }
 
-  // 2. Auto-fill from active AND filters
-  if (view && view.filterOp === "and") {
-    for (const rule of view.filters) {
+  // 2. Apply template (explicit or defaultTemplateId unless templateId === "none")
+  let body = "";
+  let icon: string | undefined;
+  let cover: string | undefined;
+  let coverPos: number | undefined;
+  if (options?.templateId !== "none") {
+    const tplId = options?.templateId ?? doc.defaultTemplateId;
+    const tpl = tplId ? doc.rows.find((r) => r.id === tplId && r.isTemplate) : undefined;
+    if (tpl) {
+      if (tpl.icon) icon = tpl.icon;
+      if (tpl.cover) cover = tpl.cover;
+      if (tpl.coverPos !== undefined) coverPos = tpl.coverPos;
+      if (tpl.body) body = tpl.body;
+      for (const [k, v] of Object.entries(tpl.props)) {
+        const propDef = nextProps.find((p) => p.id === k);
+        if (!propDef || DB_READONLY_PROPS.has(propDef.type) || propDef.type === "title") continue;
+        if (v !== undefined) {
+          rowProps[k] = Array.isArray(v) ? (JSON.parse(JSON.stringify(v)) as DbPropValue) : v;
+        }
+      }
+    }
+  }
+
+  // 3. Auto-fill from top-level AND filters
+  if (view) {
+    const andRules = collectTopLevelAndFilters(getViewFilterNodes(view), view.filterOp);
+    for (const rule of andRules) {
       const prop = nextProps.find((p) => p.id === rule.prop);
       if (!prop || DB_READONLY_PROPS.has(prop.type) || prop.type === "title") continue;
       if (rule.op === "is" && (prop.type === "select" || prop.type === "status") && rule.value) {
@@ -1463,7 +2553,11 @@ export function createDatabaseRow(
         } else {
           rowProps[prop.id] = rule.value;
         }
-      } else if (rule.op === "has" && prop.type === "multi_select" && rule.value) {
+      } else if (
+        rule.op === "has" &&
+        (prop.type === "multi_select" || prop.type === "person") &&
+        rule.value
+      ) {
         rowProps[prop.id] = [rule.value];
       } else if (rule.op === "checked" && prop.type === "checkbox") {
         rowProps[prop.id] = true;
@@ -1472,7 +2566,10 @@ export function createDatabaseRow(
           rule.value in DB_RELATIVE_DATES ? resolveRelativeDateYmd(rule.value) : rule.value;
       } else if (
         (rule.op === "is" || rule.op === "contains") &&
-        (prop.type === "text" || prop.type === "url" || prop.type === "email") &&
+        (prop.type === "text" ||
+          prop.type === "url" ||
+          prop.type === "email" ||
+          prop.type === "phone") &&
         rule.value
       ) {
         rowProps[prop.id] = rule.value;
@@ -1480,7 +2577,7 @@ export function createDatabaseRow(
     }
   }
 
-  // 3. Apply explicit preset (e.g., Kanban column or Calendar date)
+  // 4. Explicit preset (Kanban column / Calendar day / Group / Sub-item parent)
   if (options?.preset) {
     for (const [k, v] of Object.entries(options.preset)) {
       if (v === undefined || v === null) delete rowProps[k];
@@ -1491,8 +2588,14 @@ export function createDatabaseRow(
   const rawRow: DbRow = {
     id: makeDbUid("row"),
     title: options?.title ?? "",
+    ...(icon ? { icon } : {}),
+    ...(cover ? { cover } : {}),
+    ...(coverPos !== undefined ? { coverPos } : {}),
     props: rowProps,
-    body: "",
+    body,
+    ...(doc.defaultPersonId
+      ? { createdBy: doc.defaultPersonId, lastEditedBy: doc.defaultPersonId }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -1508,8 +2611,16 @@ export function createDatabaseRow(
   };
 }
 
-export function getAvailableCalcsForProp(prop: DbProperty): Array<{ fn: DbCalcFn; label: string }> {
-  const kind = getFilterOpKind(prop.type);
+export function getAvailableCalcsForProp(
+  prop: DbProperty,
+  doc?: ModusDatabaseDoc,
+  formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): Array<{ fn: DbCalcFn; label: string }> {
+  if (prop.type === "button") return [];
+  const kind = doc
+    ? getFilterOpKindForProp(doc, prop, formulaCache, externalDbs)
+    : getFilterOpKind(prop.type);
   const base: Array<{ fn: DbCalcFn; label: string }> = [
     { fn: "count_all", label: "Count all" },
     { fn: "count_values", label: "Count values" },
@@ -1556,10 +2667,11 @@ export function computeColumnCalc(
   rows: DbRow[],
   fn: DbCalcFn,
   formulaCache?: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
 ): string {
   const n = rows.length;
   const pct = (part: number) => `${n === 0 ? 0 : Math.round((part / n) * 1000) / 10}%`;
-  const filledRows = rows.filter((r) => !isPropValueEmpty(doc, r, prop));
+  const filledRows = rows.filter((r) => !isPropValueEmpty(doc, r, prop, formulaCache, externalDbs));
 
   switch (fn) {
     case "count_all":
@@ -1567,16 +2679,17 @@ export function computeColumnCalc(
     case "count_values":
       return String(
         filledRows.reduce((acc, r) => {
-          const v = getRowPropValue(doc, r, prop, formulaCache);
+          const v = getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs);
           return acc + (Array.isArray(v) ? v.length : 1);
         }, 0),
       );
     case "unique": {
       const set = new Set<string>();
       for (const r of filledRows) {
-        const v = getRowPropValue(doc, r, prop, formulaCache);
-        if (Array.isArray(v)) v.forEach((x) => set.add(String(x)));
-        else set.add(getPropDisplayText(doc, r, prop, formulaCache));
+        const v = getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs);
+        if (Array.isArray(v))
+          v.forEach((x) => set.add(typeof x === "object" ? JSON.stringify(x) : String(x)));
+        else set.add(getPropDisplayText(doc, r, prop, formulaCache, externalDbs));
       }
       return String(set.size);
     }
@@ -1590,19 +2703,33 @@ export function computeColumnCalc(
       return pct(filledRows.length);
     case "checked":
       return String(
-        rows.filter((r) => Boolean(getRowPropValue(doc, r, prop, formulaCache))).length,
+        rows.filter((r) =>
+          Boolean(getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs)),
+        ).length,
       );
     case "unchecked":
-      return String(rows.filter((r) => !getRowPropValue(doc, r, prop, formulaCache)).length);
+      return String(
+        rows.filter((r) => !getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs))
+          .length,
+      );
     case "percent_checked":
-      return pct(rows.filter((r) => Boolean(getRowPropValue(doc, r, prop, formulaCache))).length);
+      return pct(
+        rows.filter((r) =>
+          Boolean(getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs)),
+        ).length,
+      );
     case "percent_unchecked":
-      return pct(rows.filter((r) => !getRowPropValue(doc, r, prop, formulaCache)).length);
+      return pct(
+        rows.filter((r) => !getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs))
+          .length,
+      );
     case "earliest":
     case "latest":
     case "date_range": {
       const dates = rows
-        .map((r) => parseDateRangeValue(getRowPropValue(doc, r, prop, formulaCache)))
+        .map((r) =>
+          parseDateRangeValue(getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs)),
+        )
         .filter((d): d is { start: string; end: string } => Boolean(d));
       if (dates.length === 0) return "—";
       const starts = dates.map((d) => d.start.slice(0, 10)).toSorted();
@@ -1615,7 +2742,7 @@ export function computeColumnCalc(
     default: {
       const nums = rows
         .map((r) => {
-          const v = getRowPropValue(doc, r, prop, formulaCache);
+          const v = getRowPropValue(doc, r, prop, formulaCache, undefined, externalDbs);
           const num = typeof v === "number" ? v : Number(v);
           return v == null || v === "" || !Number.isFinite(num) ? null : num;
         })
@@ -1644,24 +2771,40 @@ export function exportDatabaseToCsv(
   doc: ModusDatabaseDoc,
   rows: DbRow[],
   props: DbProperty[],
+  externalDbs?: DbExternalDbMap,
 ): string {
   const safeCell = (raw: string) => (/^[=+\-@]/.test(raw) ? `'${raw}` : raw);
-  const fields = props.map((p) => safeCell(p.name));
-  const data = rows.map((row) => props.map((p) => safeCell(getPropDisplayText(doc, row, p))));
+  const cleanProps = props.filter((p) => p.type !== "button");
+  const fields = cleanProps.map((p) => safeCell(p.name));
+  const data = rows.map((row) =>
+    cleanProps.map((p) => {
+      const eff = effectivePropType(doc, p, undefined, externalDbs);
+      const v = getRowPropValue(doc, row, p, undefined, undefined, externalDbs);
+      if (eff === "checkbox") return v ? "Yes" : "No";
+      if (eff === "date") return typeof v === "string" ? v.replace("/", " → ") : "";
+      if (eff === "number") {
+        return v == null
+          ? ""
+          : String(v) + (p.type === "rollup" && p.rollupCalc?.startsWith("percent") ? "%" : "");
+      }
+      if (eff === "files") {
+        return getFileItems(v)
+          .map((f) => (f.src.startsWith("modus-asset:") ? f.name : f.src))
+          .join(", ");
+      }
+      return safeCell(getPropDisplayText(doc, row, p, undefined, externalDbs));
+    }),
+  );
   return Papa.unparse({ fields, data }, { newline: "\r\n" });
 }
 
 export function sanitizeExternalCellUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const normalized = /^https?:|^mailto:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const normalized = /^https?:|^mailto:|^tel:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   return sanitizeVaultUrl(normalized);
 }
 
-/**
- * Resolves the primary Notion accent color for a row (from Status first, then Select, then Multi-select)
- * so Timeline bars, Calendar chips, and Gallery cards match Notion's cohesive color coding.
- */
 export function getRowAccentColor(
   doc: ModusDatabaseDoc,
   row: DbRow,
@@ -1679,7 +2822,7 @@ export function getRowAccentColor(
       const opt = getPropOption(prop, val);
       if (opt && opt.color !== "default") return opt.color;
     }
-    if (Array.isArray(val) && val.length > 0) {
+    if (Array.isArray(val) && val.length > 0 && typeof val[0] === "string") {
       const opt = getPropOption(prop, val[0]);
       if (opt && opt.color !== "default") return opt.color;
     }
@@ -1728,8 +2871,90 @@ export function applyAutomationsToRow(
   return changed ? { ...row, props: nextProps } : row;
 }
 
+export function inferColumnPropType(samples: string[]): DbPropType {
+  const xs = samples.map((s) => s.trim()).filter(Boolean);
+  if (xs.length === 0) return "text";
+  if (xs.every((v) => /^-?[\d,]*\.?\d+%?$/.test(v.replace(/[₩$₹\s]/g, "")))) return "number";
+  if (xs.every((v) => /^(yes|no|true|false|y|n|✓|✔|checked|unchecked)$/i.test(v)))
+    return "checkbox";
+  if (xs.every((v) => Boolean(parseLooseDateRangeString(v)))) return "date";
+  if (xs.every((v) => /^https?:\/\/\S+$/i.test(v))) return "url";
+  if (xs.every((v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))) return "email";
+  if (xs.every((v) => /^\+?[\d\s()-]{7,20}$/.test(v) && /\d{3}/.test(v))) return "phone";
+  const parts = xs.flatMap((v) => v.split(/\s*,\s*/).filter(Boolean));
+  if (
+    xs.some((v) => /,\s*/.test(v)) &&
+    parts.every((s) => s.length <= 30) &&
+    new Set(parts).size <= Math.max(12, xs.length)
+  ) {
+    return "multi_select";
+  }
+  const distinct = new Set(xs);
+  if (
+    xs.length >= 3 &&
+    distinct.size <= Math.max(2, Math.min(20, Math.ceil(xs.length / 2))) &&
+    xs.every((v) => v.length <= 40)
+  ) {
+    return "select";
+  }
+  return "text";
+}
+
+export function parseCsvValueForProp(prop: DbProperty, rawCell: string): DbPropValue {
+  const raw = rawCell.trim();
+  if (!raw) return undefined;
+  switch (prop.type) {
+    case "checkbox":
+      return /^(true|yes|y|1|✓|✔|checked)$/i.test(raw);
+    case "number": {
+      const cleaned = raw.replace(/[,$₹₩%\s]/g, "");
+      const n = parseFloat(cleaned);
+      return Number.isFinite(n) ? n : undefined;
+    }
+    case "date": {
+      const parsed = parseLooseDateRangeString(raw);
+      return parsed || undefined;
+    }
+    case "select":
+    case "status": {
+      const opts = prop.options ?? (prop.options = []);
+      let opt = opts.find((o) => o.name.toLowerCase() === raw.toLowerCase());
+      if (!opt) {
+        opt = {
+          id: makeDbUid("opt"),
+          name: raw,
+          color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
+          ...(prop.type === "status" ? { group: "todo" as const } : {}),
+        };
+        opts.push(opt);
+      }
+      return opt.id;
+    }
+    case "multi_select": {
+      const opts = prop.options ?? (prop.options = []);
+      return raw
+        .split(/\s*,\s*/)
+        .filter(Boolean)
+        .map((tag) => {
+          let opt = opts.find((o) => o.name.toLowerCase() === tag.toLowerCase());
+          if (!opt) {
+            opt = {
+              id: makeDbUid("opt"),
+              name: tag,
+              color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
+            };
+            opts.push(opt);
+          }
+          return opt.id;
+        });
+    }
+    default:
+      return raw;
+  }
+}
+
 export function parseCsvLines(csvText: string): string[][] {
-  const result = Papa.parse<string[]>(csvText, {
+  const result = Papa.parse<string[]>(csvText.replace(/^\uFEFF/, ""), {
     skipEmptyLines: "greedy",
   });
   return result.data.filter((row) => row.some((c) => c.trim() !== ""));
@@ -1745,24 +2970,17 @@ export function importCsvIntoDatabase(doc: ModusDatabaseDoc, csvText: string): M
     ...(p.options ? { options: p.options.map((o) => ({ ...o })) } : {}),
   }));
 
+  let titleColIdx = headers.findIndex((h) => /^(name|title|이름|제목)$/i.test(h));
+  if (titleColIdx < 0) titleColIdx = 0;
+
   const colPropMap: DbProperty[] = headers.map((header, idx) => {
-    const existing = nextProps.find((p) => p.name.toLowerCase() === header.toLowerCase());
+    if (idx === titleColIdx) return nextProps[0];
+    const existing = nextProps.find(
+      (p) => p.type !== "title" && p.name.toLowerCase() === header.toLowerCase(),
+    );
     if (existing) return existing;
-    if (idx === 0) return nextProps[0];
-    const sampleVals = parsed
-      .slice(1, 25)
-      .map((r) => (r[idx] ?? "").trim())
-      .filter(Boolean);
-    const isBool =
-      sampleVals.length > 0 && sampleVals.every((v) => /^(true|false|yes|no|✓)$/i.test(v));
-    const isNum = sampleVals.length > 0 && sampleVals.every((v) => /^-?\d+(?:[.,]\d+)?$/.test(v));
-    const isDate = sampleVals.length > 0 && sampleVals.every((v) => /^\d{4}-\d{2}-\d{2}/.test(v));
-    const newProp: DbProperty = {
-      id: makeDbUid("p"),
-      name: header,
-      type: isBool ? "checkbox" : isNum ? "number" : isDate ? "date" : "text",
-      ...(isNum ? { format: "number" } : {}),
-    };
+    const inferred = inferColumnPropType(parsed.slice(1, 30).map((r) => r[idx] ?? ""));
+    const newProp = createPropertyDefinition(inferred, header);
     nextProps.push(newProp);
     return newProp;
   });
@@ -1776,43 +2994,16 @@ export function importCsvIntoDatabase(doc: ModusDatabaseDoc, csvText: string): M
       if (!raw) return;
       if (prop.type === "title") {
         title = raw;
-      } else if (prop.type === "checkbox") {
-        rowProps[prop.id] = /^(true|yes|1|✓)$/i.test(raw);
-      } else if (prop.type === "number") {
-        const n = parseFloat(raw.replace(/,/g, ""));
-        if (Number.isFinite(n)) rowProps[prop.id] = n;
-      } else if (prop.type === "select" || prop.type === "status") {
-        const opts = prop.options ?? (prop.options = []);
-        let opt = opts.find((o) => o.name.toLowerCase() === raw.toLowerCase());
-        if (!opt) {
-          opt = {
-            id: makeDbUid("opt"),
-            name: raw,
-            color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
-            ...(prop.type === "status" ? { group: "todo" as const } : {}),
-          };
-          opts.push(opt);
-        }
-        rowProps[prop.id] = opt.id;
-      } else if (prop.type === "multi_select") {
-        const opts = prop.options ?? (prop.options = []);
-        rowProps[prop.id] = raw
-          .split(/\s*,\s*/)
-          .filter(Boolean)
-          .map((tag) => {
-            let opt = opts.find((o) => o.name.toLowerCase() === tag.toLowerCase());
-            if (!opt) {
-              opt = {
-                id: makeDbUid("opt"),
-                name: tag,
-                color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
-              };
-              opts.push(opt);
-            }
-            return opt.id;
-          });
       } else if (!DB_READONLY_PROPS.has(prop.type)) {
-        rowProps[prop.id] = raw;
+        const val = parseCsvValueForProp(prop, raw);
+        if (
+          val !== undefined &&
+          val !== "" &&
+          val !== false &&
+          !(Array.isArray(val) && val.length === 0)
+        ) {
+          rowProps[prop.id] = val;
+        }
       }
     });
 
@@ -1838,4 +3029,639 @@ export function importCsvIntoDatabase(doc: ModusDatabaseDoc, csvText: string): M
     },
     doc.title,
   );
+}
+
+export function createPropertyDefinition(
+  type: DbPropType,
+  name?: string,
+  id = makeDbUid("p"),
+  existingProps: DbProperty[] = [],
+): DbProperty {
+  return {
+    id,
+    name: name?.trim() || DB_PROP_LABELS[type],
+    type,
+    ...(type === "status"
+      ? { options: defaultStatusOptions(), defaultOption: "st_todo" }
+      : type === "select" || type === "multi_select"
+        ? { options: [] }
+        : {}),
+    ...(type === "number" || type === "formula" || type === "rollup"
+      ? { format: "number" as const }
+      : {}),
+    ...(type === "formula" ? { expr: "" } : {}),
+    ...(type === "unique_id" ? { prefix: "ID", next: 1 } : {}),
+    ...(type === "relation" ? { targetDbPath: SELF_DB_TARGET } : {}),
+    ...(type === "rollup"
+      ? {
+          relPropId: existingProps.find((p) => p.type === "relation")?.id ?? "",
+          targetPropId: "title",
+          rollupCalc: "show" as DbRollupCalc,
+        }
+      : {}),
+    ...(type === "button"
+      ? {
+          buttonLabel: name?.trim() || "Run",
+          buttonAction: { kind: "set" as const, sets: [] },
+        }
+      : {}),
+  };
+}
+
+export function addDatabaseProperty(
+  doc: ModusDatabaseDoc,
+  options: {
+    id?: string;
+    type: DbPropType;
+    name?: string;
+    afterPropId?: string;
+    beforePropId?: string;
+  },
+): { nextDoc: ModusDatabaseDoc; prop: DbProperty } {
+  const newProp = createPropertyDefinition(options.type, options.name, options.id, doc.props);
+
+  let nextRows = doc.rows;
+  if (newProp.type === "unique_id") {
+    let seq = newProp.next ?? 1;
+    nextRows = doc.rows.map((r) =>
+      r.isTemplate ? r : { ...r, props: { ...r.props, [newProp.id]: seq++ } },
+    );
+    newProp.next = seq;
+  }
+
+  const insertIntoList = (list: string[]): string[] => {
+    const clean = list.filter((x) => x !== newProp.id);
+    if (options.beforePropId) {
+      const idx = clean.indexOf(options.beforePropId);
+      if (idx >= 0) return [...clean.slice(0, idx), newProp.id, ...clean.slice(idx)];
+    }
+    if (options.afterPropId) {
+      const idx = clean.indexOf(options.afterPropId);
+      if (idx >= 0) return [...clean.slice(0, idx + 1), newProp.id, ...clean.slice(idx + 1)];
+    }
+    return [...clean, newProp.id];
+  };
+
+  let nextProps = [...doc.props, newProp];
+  if (options.beforePropId) {
+    const idx = doc.props.findIndex((p) => p.id === options.beforePropId);
+    if (idx >= 0) {
+      nextProps = [...doc.props.slice(0, idx), newProp, ...doc.props.slice(idx)];
+    }
+  } else if (options.afterPropId) {
+    const idx = doc.props.findIndex((p) => p.id === options.afterPropId);
+    if (idx >= 0) {
+      nextProps = [...doc.props.slice(0, idx + 1), newProp, ...doc.props.slice(idx + 1)];
+    }
+  }
+
+  const nextDoc: ModusDatabaseDoc = {
+    ...doc,
+    props: nextProps,
+    rows: nextRows,
+    views: doc.views.map((v) => ({
+      ...v,
+      order: insertIntoList(v.order),
+    })),
+  };
+  return { nextDoc, prop: newProp };
+}
+
+export function renameDatabaseProperty(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  nextNameRaw: string,
+): ModusDatabaseDoc {
+  const target = doc.props.find((p) => p.id === propId);
+  const nextName = nextNameRaw.trim();
+  if (!target || !nextName || target.name === nextName) return doc;
+  const oldName = target.name;
+  const duplicateOldExists = doc.props.some((p) => p.id !== propId && p.name === oldName);
+  return {
+    ...doc,
+    props: doc.props.map((p) => {
+      if (p.id === propId) return { ...p, name: nextName };
+      if (duplicateOldExists) return p;
+      if (p.type === "formula" && p.expr?.includes(oldName)) {
+        return { ...p, expr: fxRenameProp(p.expr, oldName, nextName) };
+      }
+      if (p.type === "button" && p.buttonAction?.url?.includes("{{")) {
+        return {
+          ...p,
+          buttonAction: {
+            ...p.buttonAction,
+            url: p.buttonAction.url.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (m, key: string) =>
+              key === oldName ? `{{${nextName}}}` : m,
+            ),
+          },
+        };
+      }
+      return p;
+    }),
+  };
+}
+
+function pruneFilterTreeProp(nodes: DbFilterNode[], propId: string): DbFilterNode[] {
+  const out: DbFilterNode[] = [];
+  for (const node of nodes) {
+    if (isFilterGroupNode(node)) {
+      const had = node.items.length > 0;
+      const nextItems = pruneFilterTreeProp(node.items, propId);
+      if (!had || nextItems.length > 0) {
+        out.push({ ...node, items: nextItems });
+      }
+    } else if (node.prop !== propId) {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+export function deleteDatabaseProperty(doc: ModusDatabaseDoc, propId: string): ModusDatabaseDoc {
+  const target = doc.props.find((p) => p.id === propId);
+  if (!target || target.type === "title") return doc;
+
+  const remainingProps = doc.props.filter((p) => p.id !== propId);
+  const subitemsRemoved =
+    doc.subitems && (doc.subitems.parentProp === propId || doc.subitems.childrenProp === propId);
+  const depsRemoved =
+    doc.deps && (doc.deps.blockedByProp === propId || doc.deps.blockingProp === propId);
+
+  return {
+    ...doc,
+    props: remainingProps,
+    ...(subitemsRemoved ? {} : doc.subitems ? { subitems: doc.subitems } : {}),
+    ...(!depsRemoved && doc.deps
+      ? {
+          deps: doc.deps.dateProp === propId ? { ...doc.deps, dateProp: undefined } : doc.deps,
+        }
+      : {}),
+    rows: doc.rows.map((r) => {
+      if (!(propId in r.props)) return r;
+      const nextProps = { ...r.props };
+      delete nextProps[propId];
+      return { ...r, props: nextProps };
+    }),
+    views: doc.views.map((v) => {
+      const nextCalc = v.calc ? { ...v.calc } : undefined;
+      if (nextCalc) delete nextCalc[propId];
+      const nextTree = v.filterTree ? pruneFilterTreeProp(v.filterTree, propId) : undefined;
+      const nextView: DbView = {
+        ...v,
+        order: v.order.filter((id) => id !== propId),
+        hidden: v.hidden.filter((id) => id !== propId),
+        wrapCols: v.wrapCols?.filter((id) => id !== propId),
+        filters: v.filters.filter((f) => f.prop !== propId),
+        ...(nextTree?.some(isFilterGroupNode) ? { filterTree: nextTree } : {}),
+        sorts: v.sorts.filter((s) => s.prop !== propId),
+        calc: nextCalc,
+        colCalc: v.colCalc?.prop === propId ? undefined : v.colCalc,
+        freezeCol: v.freezeCol === propId ? undefined : v.freezeCol,
+        coverProp: v.coverProp === propId ? undefined : v.coverProp,
+        subGroup: v.subGroup === propId ? undefined : v.subGroup,
+        subGroupCfg: v.subGroup === propId ? undefined : v.subGroupCfg,
+        group:
+          v.group === propId
+            ? remainingProps.find((p) => p.type === "status" || p.type === "select")?.id
+            : v.group,
+        groupCfg: v.group === propId ? undefined : v.groupCfg,
+        dateProp:
+          v.dateProp === propId ? remainingProps.find((p) => p.type === "date")?.id : v.dateProp,
+        ...(v.timeline
+          ? {
+              timeline: {
+                ...v.timeline,
+                endProp: v.timeline.endProp === propId ? undefined : v.timeline.endProp,
+                cols: v.timeline.cols?.filter((id) => id !== propId),
+              },
+            }
+          : {}),
+        ...(v.chart
+          ? {
+              chart: {
+                ...v.chart,
+                xProp: v.chart.xProp === propId ? remainingProps[0]?.id : v.chart.xProp,
+                yProp: v.chart.yProp === propId ? "count" : v.chart.yProp,
+                groupProp: v.chart.groupProp === propId ? undefined : v.chart.groupProp,
+              },
+            }
+          : {}),
+        ...(v.form?.fields
+          ? {
+              form: {
+                ...v.form,
+                fields: v.form.fields.filter((f) => f.prop !== propId),
+              },
+            }
+          : {}),
+        ...(subitemsRemoved ? { subMode: undefined, subOpen: undefined } : {}),
+      };
+      if (!nextTree?.some(isFilterGroupNode)) delete nextView.filterTree;
+      return nextView;
+    }),
+    ...(doc.automations
+      ? {
+          automations: doc.automations
+            .filter((a) => !(a.trigger.type === "edit" && a.trigger.prop === propId))
+            .map((a) => ({
+              ...a,
+              actions: a.actions.filter((act) => act.prop !== propId),
+            }))
+            .filter((a) => a.actions.length > 0),
+        }
+      : {}),
+  };
+}
+
+export function duplicateDatabaseProperty(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  cloneId = makeDbUid("p"),
+): { nextDoc: ModusDatabaseDoc; prop: DbProperty | null } {
+  const src = doc.props.find((p) => p.id === propId);
+  if (!src || src.type === "title") return { nextDoc: doc, prop: null };
+  const optIdMap = new Map<string, string>();
+  const clonedOptions = src.options?.map((o) => {
+    const newOptId = makeDbUid("opt");
+    optIdMap.set(o.id, newOptId);
+    return { ...o, id: newOptId };
+  });
+
+  const clonedProp: DbProperty = {
+    ...src,
+    id: cloneId,
+    name: `${src.name} (copy)`,
+    ...(clonedOptions ? { options: clonedOptions } : {}),
+    ...(src.defaultOption && optIdMap.has(src.defaultOption)
+      ? { defaultOption: optIdMap.get(src.defaultOption) }
+      : {}),
+    ...(src.type === "unique_id" ? { next: 1 } : {}),
+  };
+  delete clonedProp.pairPropId;
+  delete clonedProp.defaultBackfilled;
+
+  let seq = 1;
+  const nextRows = doc.rows.map((r) => {
+    if (clonedProp.type === "unique_id") {
+      if (r.isTemplate) return r;
+      return { ...r, props: { ...r.props, [cloneId]: seq++ } };
+    }
+    if (DB_READONLY_PROPS.has(clonedProp.type)) return r;
+    const raw = r.props[src.id];
+    if (raw === undefined) return r;
+    let copied: DbPropValue = raw;
+    if (isOptionProp(clonedProp.type)) {
+      if (Array.isArray(raw)) copied = raw.map((id) => optIdMap.get(String(id)) ?? String(id));
+      else if (typeof raw === "string") copied = optIdMap.get(raw) ?? raw;
+    } else if (Array.isArray(raw)) {
+      copied = JSON.parse(JSON.stringify(raw)) as DbPropValue;
+    }
+    return { ...r, props: { ...r.props, [cloneId]: copied } };
+  });
+  if (clonedProp.type === "unique_id") {
+    clonedProp.next = seq;
+  }
+
+  const srcIdx = doc.props.findIndex((p) => p.id === propId);
+  const nextProps = [...doc.props.slice(0, srcIdx + 1), clonedProp, ...doc.props.slice(srcIdx + 1)];
+
+  const nextDoc: ModusDatabaseDoc = {
+    ...doc,
+    props: nextProps,
+    rows: nextRows,
+    views: doc.views.map((v) => {
+      const idx = v.order.indexOf(propId);
+      const nextOrder =
+        idx >= 0
+          ? [...v.order.slice(0, idx + 1), cloneId, ...v.order.slice(idx + 1)]
+          : [...v.order, cloneId];
+      return { ...v, order: nextOrder };
+    }),
+  };
+
+  return { nextDoc, prop: clonedProp };
+}
+
+export function reorderDatabaseProperty(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  direction: "prev" | "next",
+  viewId?: string,
+): ModusDatabaseDoc {
+  const target = doc.props.find((p) => p.id === propId);
+  if (!target || target.type === "title") return doc;
+
+  const moveInOrder = (ids: string[], allProps: DbProperty[]): string[] => {
+    const full = Array.from(new Set([...ids, ...allProps.map((p) => p.id)])).filter((id) =>
+      allProps.some((p) => p.id === id),
+    );
+    const idx = full.indexOf(propId);
+    if (idx < 0) return full;
+    const swapIdx = direction === "prev" ? idx - 1 : idx + 1;
+    if (swapIdx < 1 || swapIdx >= full.length) return full;
+    const copy = [...full];
+    [copy[idx], copy[swapIdx]] = [copy[swapIdx], copy[idx]];
+    return copy;
+  };
+
+  if (viewId) {
+    return {
+      ...doc,
+      views: doc.views.map((v) =>
+        v.id === viewId ? { ...v, order: moveInOrder(v.order, doc.props) } : v,
+      ),
+    };
+  }
+
+  const nextOrderIds = moveInOrder(
+    doc.props.map((p) => p.id),
+    doc.props,
+  );
+  const propMap = new Map(doc.props.map((p) => [p.id, p]));
+  const nextProps = nextOrderIds
+    .map((id) => propMap.get(id))
+    .filter((p): p is DbProperty => Boolean(p));
+
+  return {
+    ...doc,
+    props: nextProps,
+    views: doc.views.map((v) => ({ ...v, order: moveInOrder(v.order, nextProps) })),
+  };
+}
+
+export function deleteDatabasePropertyOption(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  optionId: string,
+): ModusDatabaseDoc {
+  return {
+    ...doc,
+    props: doc.props.map((p) => {
+      if (p.id !== propId || !p.options) return p;
+      const remaining = p.options.filter((o) => o.id !== optionId);
+      const nextDefault = p.defaultOption === optionId ? remaining[0]?.id : p.defaultOption;
+      return { ...p, options: remaining, defaultOption: nextDefault };
+    }),
+    rows: doc.rows.map((r) => {
+      const val = r.props[propId];
+      if (val === optionId) {
+        const nextProps = { ...r.props };
+        delete nextProps[propId];
+        return { ...r, props: nextProps };
+      }
+      if (Array.isArray(val) && val.some((id) => id === optionId)) {
+        const filtered = val.filter(
+          (id): id is string => typeof id === "string" && id !== optionId,
+        );
+        const nextProps = { ...r.props };
+        if (filtered.length === 0) delete nextProps[propId];
+        else nextProps[propId] = filtered;
+        return { ...r, props: nextProps };
+      }
+      return r;
+    }),
+  };
+}
+
+export function toggleStatusDefaultOption(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  optionId: string,
+): ModusDatabaseDoc {
+  const target = doc.props.find((p) => p.id === propId);
+  if (!target || target.type !== "status" || !target.options?.some((o) => o.id === optionId)) {
+    return doc;
+  }
+  const clearing = target.defaultOption === optionId;
+  const nextDefault = clearing ? undefined : optionId;
+  const nextProps = doc.props.map((p) =>
+    p.id === propId
+      ? {
+          ...p,
+          defaultOption: nextDefault,
+          defaultBackfilled: nextDefault,
+        }
+      : p,
+  );
+  const nextRows = clearing
+    ? doc.rows
+    : doc.rows.map((r) => {
+        if (r.isTemplate) return r;
+        const cur = r.props[propId];
+        if (cur != null && cur !== "") return r;
+        return { ...r, props: { ...r.props, [propId]: optionId } };
+      });
+  return { ...doc, props: nextProps, rows: nextRows };
+}
+
+export function convertDatabasePropertyType(
+  doc: ModusDatabaseDoc,
+  propId: string,
+  nextType: DbPropType,
+): ModusDatabaseDoc {
+  const src = doc.props.find((p) => p.id === propId);
+  if (!src || src.type === "title" || nextType === "title" || src.type === nextType) {
+    return doc;
+  }
+
+  const oldType = src.type;
+  const oldOpts = src.options ?? [];
+  let nextOptions: DbSelectOption[] | undefined;
+
+  if (isOptionProp(nextType)) {
+    if (isOptionProp(oldType) && oldOpts.length > 0) {
+      nextOptions = oldOpts.map((o, idx) => ({
+        ...o,
+        ...(nextType === "status" && !o.group
+          ? { group: idx === 0 ? "todo" : idx === oldOpts.length - 1 ? "done" : "doing" }
+          : {}),
+      }));
+    } else if (nextType === "status") {
+      nextOptions = defaultStatusOptions();
+    } else {
+      nextOptions = [];
+    }
+  }
+
+  const ensureOptByName = (name: string): DbSelectOption => {
+    const opts = nextOptions ?? (nextOptions = []);
+    const existing = opts.find((o) => o.name.toLowerCase() === name.toLowerCase());
+    if (existing) return existing;
+    const created: DbSelectOption = {
+      id: makeDbUid("opt"),
+      name,
+      color: DB_OPTION_COLORS[(opts.length + 1) % DB_OPTION_COLORS.length],
+      ...(nextType === "status" ? { group: "todo" as const } : {}),
+    };
+    opts.push(created);
+    return created;
+  };
+
+  let uniqueSeq = 1;
+  const nextRows: DbRow[] = doc.rows.map((r) => {
+    const raw = r.props[propId];
+    const nextRowProps = { ...r.props };
+
+    if (nextType === "unique_id") {
+      if (r.isTemplate) {
+        delete nextRowProps[propId];
+      } else {
+        nextRowProps[propId] = uniqueSeq++;
+      }
+      return { ...r, props: nextRowProps };
+    }
+    if (DB_READONLY_PROPS.has(nextType)) {
+      delete nextRowProps[propId];
+      return { ...r, props: nextRowProps };
+    }
+    if (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0)) {
+      delete nextRowProps[propId];
+      return { ...r, props: nextRowProps };
+    }
+    if (isOptionProp(oldType) && isOptionProp(nextType)) {
+      if (nextType === "multi_select") {
+        nextRowProps[propId] = Array.isArray(raw) ? raw.map(String) : [String(raw)];
+      } else {
+        const firstId = Array.isArray(raw) ? String(raw[0] ?? "") : String(raw);
+        if (firstId) nextRowProps[propId] = firstId;
+        else delete nextRowProps[propId];
+      }
+      return { ...r, props: nextRowProps };
+    }
+
+    const displayText = getPropDisplayText(doc, r, src);
+    if (nextType === "select" || nextType === "status") {
+      const firstLabel = displayText.split(",")[0]?.trim();
+      if (firstLabel) nextRowProps[propId] = ensureOptByName(firstLabel).id;
+      else delete nextRowProps[propId];
+    } else if (nextType === "multi_select") {
+      const parts = displayText
+        .split(/\s*,\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parts.length > 0) nextRowProps[propId] = parts.map((p) => ensureOptByName(p).id);
+      else delete nextRowProps[propId];
+    } else if (nextType === "number") {
+      const num = typeof raw === "number" ? raw : parseFloat(String(raw).replace(/[,₹$₩%\s]/g, ""));
+      if (Number.isFinite(num)) nextRowProps[propId] = num;
+      else delete nextRowProps[propId];
+    } else if (nextType === "checkbox") {
+      nextRowProps[propId] =
+        typeof raw === "boolean" ? raw : /^(true|yes|1|✓)$/i.test(displayText.trim());
+    } else if (nextType === "date") {
+      const parsed = parseLooseDateRangeString(displayText);
+      if (parsed) nextRowProps[propId] = parsed;
+      else delete nextRowProps[propId];
+    } else if (nextType === "relation") {
+      if (Array.isArray(raw) && oldType === "relation") nextRowProps[propId] = raw;
+      else delete nextRowProps[propId];
+    } else if (nextType === "files") {
+      if (Array.isArray(raw) && oldType === "files") nextRowProps[propId] = raw;
+      else delete nextRowProps[propId];
+    } else if (nextType === "person") {
+      if (Array.isArray(raw) && DB_PERSON_PROPS.has(oldType)) nextRowProps[propId] = raw;
+      else delete nextRowProps[propId];
+    } else {
+      if (displayText) nextRowProps[propId] = displayText;
+      else delete nextRowProps[propId];
+    }
+    return { ...r, props: nextRowProps };
+  });
+
+  const baseNew = createPropertyDefinition(nextType, src.name, src.id, doc.props);
+  const nextProp: DbProperty = {
+    ...baseNew,
+    ...(nextOptions ? { options: nextOptions } : {}),
+    ...(nextType === "status"
+      ? {
+          defaultOption:
+            src.defaultOption && nextOptions?.some((o) => o.id === src.defaultOption)
+              ? src.defaultOption
+              : nextOptions?.[0]?.id,
+        }
+      : {}),
+    ...(nextType === "number" || nextType === "formula" || nextType === "rollup"
+      ? { format: src.format ?? "number" }
+      : {}),
+    ...(nextType === "formula" ? { expr: src.expr ?? "" } : {}),
+    ...(nextType === "unique_id" ? { prefix: src.prefix ?? "ID", next: uniqueSeq } : {}),
+  };
+
+  const nextProps = doc.props.map((p) => (p.id === propId ? nextProp : p));
+  const subitemsRemoved =
+    doc.subitems && (doc.subitems.parentProp === propId || doc.subitems.childrenProp === propId);
+  const depsRemoved =
+    doc.deps && (doc.deps.blockedByProp === propId || doc.deps.blockingProp === propId);
+
+  return {
+    ...doc,
+    props: nextProps,
+    rows: nextRows,
+    ...(subitemsRemoved ? { subitems: undefined } : {}),
+    ...(depsRemoved
+      ? { deps: undefined }
+      : doc.deps?.dateProp === propId && nextType !== "date"
+        ? { deps: { ...doc.deps, dateProp: undefined } }
+        : {}),
+    views: doc.views.map((v) => {
+      const nextCalc = v.calc ? { ...v.calc } : undefined;
+      if (nextCalc) delete nextCalc[propId];
+      return {
+        ...v,
+        calc: nextCalc,
+        colCalc: v.colCalc?.prop === propId ? undefined : v.colCalc,
+        group:
+          v.group === propId && !isOptionProp(nextType) && nextType !== "checkbox"
+            ? nextProps.find((p) => p.type === "status" || p.type === "select")?.id
+            : v.group,
+        groupCfg: v.group === propId ? undefined : v.groupCfg,
+        subGroupCfg: v.subGroup === propId ? undefined : v.subGroupCfg,
+        dateProp:
+          v.dateProp === propId && nextType !== "date"
+            ? nextProps.find((p) => p.type === "date")?.id
+            : v.dateProp,
+        ...(subitemsRemoved ? { subMode: undefined, subOpen: undefined } : {}),
+      };
+    }),
+  };
+}
+
+export function duplicateDatabaseView(
+  doc: ModusDatabaseDoc,
+  viewId: string,
+): { nextDoc: ModusDatabaseDoc; viewId: string } {
+  const src = doc.views.find((v) => v.id === viewId);
+  if (!src) return { nextDoc: doc, viewId };
+  const newId = makeDbUid("v");
+  const cloned = JSON.parse(JSON.stringify(src)) as DbView;
+  cloned.id = newId;
+  cloned.name = `${src.name} (copy)`;
+  cloned.locked = false;
+  const idx = doc.views.findIndex((v) => v.id === viewId);
+  const views = [...doc.views.slice(0, idx + 1), cloned, ...doc.views.slice(idx + 1)];
+  return { nextDoc: { ...doc, views }, viewId: newId };
+}
+
+export function switchDatabaseViewType(
+  doc: ModusDatabaseDoc,
+  viewId: string,
+  nextType: DbViewType,
+): ModusDatabaseDoc {
+  return {
+    ...doc,
+    views: doc.views.map((v) => {
+      if (v.id !== viewId || v.type === nextType) return v;
+      const defaults = makeDatabaseView(nextType, doc.props, v.id);
+      return {
+        ...defaults,
+        ...v,
+        type: nextType,
+        name: v.name === DB_VIEW_LABELS[v.type] ? DB_VIEW_LABELS[nextType] : v.name,
+        group: v.group ?? defaults.group,
+        dateProp: v.dateProp ?? defaults.dateProp,
+        timeline: v.timeline ?? defaults.timeline,
+        chart: v.chart ?? defaults.chart,
+      };
+    }),
+  };
 }

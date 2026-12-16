@@ -1724,6 +1724,10 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   return null;
                 }
               }}
+              onUpdateExternalFile={async (relPath, nextMarkdown) => {
+                await saveVaultFile(relPath, nextMarkdown);
+                await refreshVault();
+              }}
             />
           ) : (
             <BlockEditor
@@ -1745,6 +1749,10 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 } catch {
                   return null;
                 }
+              }}
+              onUpdateExternalFile={async (relPath, nextMarkdown) => {
+                await saveVaultFile(relPath, nextMarkdown);
+                await refreshVault();
               }}
             />
           )

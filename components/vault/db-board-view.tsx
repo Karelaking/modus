@@ -16,26 +16,49 @@ import {
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { PikaIcon } from "@pikaicons/react";
-import { PlusIcon, ThreeDotsMenuVerticalIcon } from "@pikaicons/core-free";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  ThreeDotsMenuVerticalIcon,
+} from "@pikaicons/core-free";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   DbCellValue,
   DbEmptyState,
   DbOptionPill,
   getNotionColorVars,
 } from "@/components/vault/db-cell-renderer";
+import { DbRowActionsMenu } from "@/components/vault/db-row-peek";
 import {
-  DB_STATUS_GROUP_LABELS,
+  computeColumnCalc,
+  type DbExternalDbMap,
   type DbOptionColor,
+  type DbPerson,
   type DbProperty,
   type DbPropValue,
   type DbRow,
   type DbSelectOption,
-  type DbStatusGroup,
   type DbView,
   getVisibleProps,
+  isRowDone,
   type ModusDatabaseDoc,
 } from "@/lib/modus-db";
+import {
+  buildDbGroups,
+  buildSubitemTree,
+  type DbGroupBucket,
+  getGroupPresetForNewRow,
+  getGroupValueForDrop,
+  getRowBlockers,
+} from "@/lib/modus-db-features";
 import type { FxValue } from "@/lib/modus-db-formula";
 import type { VaultFileRecord } from "@/lib/modus-vault";
 
@@ -45,23 +68,36 @@ export interface DbBoardViewProps {
   rows: DbRow[];
   hasActiveFilter?: boolean;
   formulaCache: Map<string, FxValue>;
+  externalDbs?: DbExternalDbMap;
   vaultFiles: VaultFileRecord[];
+  readOnlyMode?: boolean;
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
   onChangeOptionColor: (propId: string, optionId: string, color: DbOptionColor) => void;
   onAddRowWithPreset: (preset: Record<string, DbPropValue>) => void;
   onOpenRow: (rowId: string) => void;
+  onDuplicateRow?: (rowId: string) => void;
+  onDeleteRow?: (rowId: string) => void;
+  onAddSubitem?: (parentRowId: string) => void;
   onOpenVaultNote: (target: string) => void;
+  onUpdateView?: (patch: Partial<DbView>) => void;
+  onExecuteButton?: (rowId: string, prop: DbProperty) => void;
+  onUpdatePeople?: (people: DbPerson[], defaultPersonId?: string) => void;
+  onCreateLinkedRow?: (targetDbPath: string, title: string) => DbRow | null;
   onClearFilters?: () => void;
 }
 
-interface BoardBucket {
-  key: string;
-  label: string;
-  option?: DbSelectOption;
-  statusGroup?: DbStatusGroup;
-  rows: DbRow[];
-  presetValue: string;
+function getColumnMetricText(
+  doc: ModusDatabaseDoc,
+  view: DbView,
+  bucketRows: DbRow[],
+  formulaCache: Map<string, FxValue>,
+  externalDbs?: DbExternalDbMap,
+): string {
+  if (!view.colCalc) return String(bucketRows.length);
+  const prop = doc.props.find((p) => p.id === view.colCalc?.prop);
+  if (!prop) return String(bucketRows.length);
+  return computeColumnCalc(doc, prop, bucketRows, view.colCalc.fn, formulaCache, externalDbs);
 }
 
 function BoardCardContent({
@@ -69,29 +105,51 @@ function BoardCardContent({
   row,
   cardProps,
   formulaCache,
+  externalDbs,
   vaultFiles,
+  readOnlyMode = false,
   dragHandleProps,
+  subKidsCount,
+  subDoneCount,
+  blockedCount,
   onUpdateValue,
   onAddOption,
   onChangeOptionColor,
   onOpenRow,
+  onDuplicateRow,
+  onDeleteRow,
+  onAddSubitem,
   onOpenVaultNote,
+  onExecuteButton,
+  onUpdatePeople,
+  onCreateLinkedRow,
 }: {
   doc: ModusDatabaseDoc;
   row: DbRow;
   cardProps: DbProperty[];
   formulaCache: Map<string, FxValue>;
+  externalDbs?: DbExternalDbMap;
   vaultFiles: VaultFileRecord[];
+  readOnlyMode?: boolean;
   dragHandleProps?: React.ButtonHTMLAttributes<HTMLButtonElement>;
+  subKidsCount: number;
+  subDoneCount: number;
+  blockedCount: number;
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
   onChangeOptionColor: (propId: string, optionId: string, color: DbOptionColor) => void;
   onOpenRow: (rowId: string) => void;
+  onDuplicateRow?: (rowId: string) => void;
+  onDeleteRow?: (rowId: string) => void;
+  onAddSubitem?: (parentRowId: string) => void;
   onOpenVaultNote: (target: string) => void;
+  onExecuteButton?: (rowId: string, prop: DbProperty) => void;
+  onUpdatePeople?: (people: DbPerson[], defaultPersonId?: string) => void;
+  onCreateLinkedRow?: (targetDbPath: string, title: string) => DbRow | null;
 }) {
   return (
     <>
-      <div className="mb-1.5 flex items-start justify-between gap-1.5">
+      <div className="mb-1.5 flex items-start justify-between gap-1">
         <button
           type="button"
           onClick={() => onOpenRow(row.id)}
@@ -102,26 +160,71 @@ function BoardCardContent({
             {row.title || <span className="text-muted-foreground">Untitled</span>}
           </span>
         </button>
-        {dragHandleProps && (
-          <button
-            type="button"
-            aria-label={`Move ${row.title || "card"}`}
-            title="Drag to move column (or press Space then Arrow keys)"
-            {...dragHandleProps}
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex size-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-80 hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple active:cursor-grabbing"
-          >
-            <PikaIcon icon={ThreeDotsMenuVerticalIcon} className="size-3.5" aria-hidden="true" />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-0.5">
+          <div className="opacity-0 transition-opacity group-hover:opacity-100">
+            <DbRowActionsMenu
+              row={row}
+              doc={doc}
+              readOnlyMode={readOnlyMode}
+              onOpenRow={onOpenRow}
+              onDuplicateRow={onDuplicateRow}
+              onAddSubitem={onAddSubitem}
+              onDeleteRow={onDeleteRow}
+            />
+          </div>
+          {dragHandleProps && !readOnlyMode && (
+            <button
+              type="button"
+              aria-label={`Move ${row.title || "card"}`}
+              title="Drag to move"
+              {...dragHandleProps}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex size-5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-80 hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple active:cursor-grabbing"
+            >
+              <PikaIcon icon={ThreeDotsMenuVerticalIcon} className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {(subKidsCount > 0 || blockedCount > 0) && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+          {subKidsCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded bg-surface px-1.5 py-0.5 font-medium text-muted-foreground">
+              <span>
+                ↳ {subDoneCount}/{subKidsCount}
+              </span>
+              <span className="inline-block h-1 w-8 overflow-hidden rounded-full bg-border">
+                <span
+                  className="block h-full bg-brand-purple"
+                  style={{ width: `${Math.round((subDoneCount / subKidsCount) * 100)}%` }}
+                />
+              </span>
+            </span>
+          )}
+          {blockedCount > 0 && (
+            <span
+              style={{
+                backgroundColor: getNotionColorVars("red").bg,
+                color: getNotionColorVars("red").fg,
+              }}
+              className="rounded px-1.5 py-0.5 font-medium"
+            >
+              Blocked ({blockedCount})
+            </span>
+          )}
+        </div>
+      )}
+
       {cardProps.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {cardProps.map((prop) => {
             const raw = row.props[prop.id];
             if (
               prop.type !== "formula" &&
+              prop.type !== "rollup" &&
               prop.type !== "checkbox" &&
+              prop.type !== "button" &&
               (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0))
             ) {
               return null;
@@ -135,12 +238,18 @@ function BoardCardContent({
                     row={row}
                     prop={prop}
                     compact
+                    readOnlyMode={readOnlyMode}
                     formulaCache={formulaCache}
+                    externalDbs={externalDbs}
                     vaultFiles={vaultFiles}
                     onUpdateValue={onUpdateValue}
                     onAddOption={onAddOption}
                     onChangeOptionColor={onChangeOptionColor}
+                    onOpenRow={onOpenRow}
                     onOpenVaultNote={onOpenVaultNote}
+                    onExecuteButton={onExecuteButton}
+                    onUpdatePeople={onUpdatePeople}
+                    onCreateLinkedRow={onCreateLinkedRow}
                   />
                 </div>
               </div>
@@ -153,19 +262,32 @@ function BoardCardContent({
 }
 
 function DraggableBoardCard(props: {
+  dragId: string;
   doc: ModusDatabaseDoc;
   row: DbRow;
   cardProps: DbProperty[];
   formulaCache: Map<string, FxValue>;
+  externalDbs?: DbExternalDbMap;
   vaultFiles: VaultFileRecord[];
+  readOnlyMode?: boolean;
+  subKidsCount: number;
+  subDoneCount: number;
+  blockedCount: number;
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
   onChangeOptionColor: (propId: string, optionId: string, color: DbOptionColor) => void;
   onOpenRow: (rowId: string) => void;
+  onDuplicateRow?: (rowId: string) => void;
+  onDeleteRow?: (rowId: string) => void;
+  onAddSubitem?: (parentRowId: string) => void;
   onOpenVaultNote: (target: string) => void;
+  onExecuteButton?: (rowId: string, prop: DbProperty) => void;
+  onUpdatePeople?: (people: DbPerson[], defaultPersonId?: string) => void;
+  onCreateLinkedRow?: (targetDbPath: string, title: string) => DbRow | null;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: props.row.id,
+    id: props.dragId,
+    disabled: props.readOnlyMode,
   });
 
   return (
@@ -176,7 +298,9 @@ function DraggableBoardCard(props: {
         opacity: isDragging ? 0.35 : 1,
       }}
       onPointerDown={
-        listeners?.onPointerDown as React.PointerEventHandler<HTMLDivElement> | undefined
+        !props.readOnlyMode
+          ? (listeners?.onPointerDown as React.PointerEventHandler<HTMLDivElement> | undefined)
+          : undefined
       }
       className="group cursor-grab rounded-lg border border-border/80 bg-card p-3 shadow-xs transition-[border-color,box-shadow] hover:border-brand-purple/45 hover:shadow-sm active:cursor-grabbing"
     >
@@ -193,38 +317,70 @@ function DraggableBoardCard(props: {
   );
 }
 
-function DroppableBoardColumn({
+function DroppableBoardCell({
+  dropId,
   bucket,
+  swimKey,
   groupProp,
   doc,
+  view,
   cardProps,
   formulaCache,
+  externalDbs,
   vaultFiles,
+  readOnlyMode = false,
+  subTree,
+  doneProp,
+  showHeader,
   onUpdateValue,
   onAddOption,
   onChangeOptionColor,
   onAddRowWithPreset,
   onOpenRow,
+  onDuplicateRow,
+  onDeleteRow,
+  onAddSubitem,
   onOpenVaultNote,
+  onUpdateView,
+  onExecuteButton,
+  onUpdatePeople,
+  onCreateLinkedRow,
 }: {
-  bucket: BoardBucket;
+  dropId: string;
+  bucket: DbGroupBucket;
+  swimKey?: string;
   groupProp: DbProperty;
   doc: ModusDatabaseDoc;
+  view: DbView;
   cardProps: DbProperty[];
   formulaCache: Map<string, FxValue>;
+  externalDbs?: DbExternalDbMap;
   vaultFiles: VaultFileRecord[];
+  readOnlyMode?: boolean;
+  subTree: ReturnType<typeof buildSubitemTree>;
+  doneProp: DbProperty | undefined;
+  showHeader: boolean;
   onUpdateValue: (rowId: string, propId: string, nextVal: DbPropValue) => void;
   onAddOption: (propId: string, name: string, color?: DbOptionColor) => DbSelectOption | null;
   onChangeOptionColor: (propId: string, optionId: string, color: DbOptionColor) => void;
   onAddRowWithPreset: (preset: Record<string, DbPropValue>) => void;
   onOpenRow: (rowId: string) => void;
+  onDuplicateRow?: (rowId: string) => void;
+  onDeleteRow?: (rowId: string) => void;
+  onAddSubitem?: (parentRowId: string) => void;
   onOpenVaultNote: (target: string) => void;
+  onUpdateView?: (patch: Partial<DbView>) => void;
+  onExecuteButton?: (rowId: string, prop: DbProperty) => void;
+  onUpdatePeople?: (people: DbPerson[], defaultPersonId?: string) => void;
+  onCreateLinkedRow?: (targetDbPath: string, title: string) => DbRow | null;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: bucket.key });
-  const colColor =
+  const { setNodeRef, isOver } = useDroppable({ id: dropId });
+  const colColor: DbOptionColor =
     bucket.option?.color ??
-    (bucket.statusGroup === "done" ? "green" : bucket.statusGroup === "doing" ? "blue" : "default");
+    (bucket.key === "g:done" ? "green" : bucket.key === "g:doing" ? "blue" : "default");
   const colVars = getNotionColorVars(colColor);
+  const metricText = getColumnMetricText(doc, view, bucket.rows, formulaCache, externalDbs);
+  const preset = getGroupPresetForNewRow(doc, view, bucket.key, swimKey, externalDbs);
 
   return (
     <section
@@ -241,56 +397,145 @@ function DroppableBoardColumn({
         isOver ? "border-brand-purple/50 bg-brand-purple-soft/50" : "border-border/75"
       }`}
     >
-      {/* Column Header */}
-      <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-        <div className="flex min-w-0 items-center gap-2">
-          {bucket.option ? (
-            <DbOptionPill option={bucket.option} isStatus={groupProp.type === "status"} />
-          ) : (
-            <span className="text-xs font-semibold text-foreground">{bucket.label}</span>
-          )}
-          <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
-            {bucket.rows.length}
-          </span>
+      {showHeader && (
+        <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            {bucket.option ? (
+              <DbOptionPill option={bucket.option} isStatus={groupProp.type === "status"} />
+            ) : (
+              <span className="truncate text-xs font-semibold text-foreground">{bucket.label}</span>
+            )}
+            <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
+              {metricText}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            {onUpdateView && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`Column options for ${bucket.label}`}
+                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-card hover:text-foreground"
+                >
+                  ···
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onUpdateView({
+                        groupCfg: {
+                          ...view.groupCfg,
+                          hideEmpty: !view.groupCfg?.hideEmpty,
+                        },
+                      })
+                    }
+                  >
+                    {view.groupCfg?.hideEmpty ? "Show empty columns" : "Hide empty columns"}
+                  </DropdownMenuItem>
+                  {bucket.key && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onUpdateView({
+                          groupCfg: {
+                            ...view.groupCfg,
+                            hidden: Array.from(
+                              new Set([...(view.groupCfg?.hidden ?? []), bucket.key]),
+                            ),
+                          },
+                        })
+                      }
+                    >
+                      Hide group
+                    </DropdownMenuItem>
+                  )}
+                  {(view.groupCfg?.hidden?.length ?? 0) > 0 && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onUpdateView({
+                          groupCfg: { ...view.groupCfg, hidden: undefined },
+                        })
+                      }
+                    >
+                      Show all hidden groups
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => onUpdateView({ colCalc: undefined })}>
+                    Metric: Row count
+                  </DropdownMenuItem>
+                  {doc.props
+                    .filter((p) => p.type === "number")
+                    .map((np) => (
+                      <DropdownMenuItem
+                        key={np.id}
+                        onClick={() => onUpdateView({ colCalc: { prop: np.id, fn: "sum" } })}
+                      >
+                        Metric: Sum of {np.name}
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {!readOnlyMode && (
+              <button
+                type="button"
+                aria-label={`Add item to ${bucket.label}`}
+                onClick={() => onAddRowWithPreset(preset)}
+                className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-brand-purple"
+              >
+                <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
+      )}
+
+      {/* Cards */}
+      <div className="flex min-h-8 flex-col gap-2">
+        {bucket.rows.map((row) => {
+          const kids = subTree?.kids.get(row.id) ?? [];
+          const doneCount = doneProp ? kids.filter((k) => isRowDone(doc, k, doneProp)).length : 0;
+          const blockedCount = getRowBlockers(doc, row).length;
+          return (
+            <DraggableBoardCard
+              key={`${dropId}:${row.id}`}
+              dragId={`${dropId}::${row.id}`}
+              doc={doc}
+              row={row}
+              cardProps={cardProps}
+              formulaCache={formulaCache}
+              externalDbs={externalDbs}
+              vaultFiles={vaultFiles}
+              readOnlyMode={readOnlyMode}
+              subKidsCount={kids.length}
+              subDoneCount={doneCount}
+              blockedCount={blockedCount}
+              onUpdateValue={onUpdateValue}
+              onAddOption={onAddOption}
+              onChangeOptionColor={onChangeOptionColor}
+              onOpenRow={onOpenRow}
+              onDuplicateRow={onDuplicateRow}
+              onDeleteRow={onDeleteRow}
+              onAddSubitem={onAddSubitem}
+              onOpenVaultNote={onOpenVaultNote}
+              onExecuteButton={onExecuteButton}
+              onUpdatePeople={onUpdatePeople}
+              onCreateLinkedRow={onCreateLinkedRow}
+            />
+          );
+        })}
+      </div>
+
+      {!readOnlyMode && (
         <button
           type="button"
-          aria-label={`Add item to ${bucket.label}`}
-          onClick={() => onAddRowWithPreset({ [groupProp.id]: bucket.presetValue })}
-          className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-brand-purple"
+          onClick={() => onAddRowWithPreset(preset)}
+          className="mt-0.5 flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-brand-purple"
         >
           <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+          <span>New</span>
         </button>
-      </div>
-
-      {/* Cards List */}
-      <div className="flex min-h-8 flex-col gap-2">
-        {bucket.rows.map((row) => (
-          <DraggableBoardCard
-            key={row.id}
-            doc={doc}
-            row={row}
-            cardProps={cardProps}
-            formulaCache={formulaCache}
-            vaultFiles={vaultFiles}
-            onUpdateValue={onUpdateValue}
-            onAddOption={onAddOption}
-            onChangeOptionColor={onChangeOptionColor}
-            onOpenRow={onOpenRow}
-            onOpenVaultNote={onOpenVaultNote}
-          />
-        ))}
-      </div>
-
-      {/* Footer Add Card (Auto-fills column status/select + active filters) */}
-      <button
-        type="button"
-        onClick={() => onAddRowWithPreset({ [groupProp.id]: bucket.presetValue })}
-        className="mt-0.5 flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-brand-purple"
-      >
-        <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-        <span>New</span>
-      </button>
+      )}
     </section>
   );
 }
@@ -301,16 +546,29 @@ export function DbBoardView({
   rows,
   hasActiveFilter = false,
   formulaCache,
+  externalDbs,
   vaultFiles,
+  readOnlyMode = false,
   onUpdateValue,
   onAddOption,
   onChangeOptionColor,
   onAddRowWithPreset,
   onOpenRow,
+  onDuplicateRow,
+  onDeleteRow,
+  onAddSubitem,
   onOpenVaultNote,
+  onUpdateView,
+  onExecuteButton,
+  onUpdatePeople,
+  onCreateLinkedRow,
   onClearFilters,
 }: DbBoardViewProps) {
-  const [activeDragId, setActiveDragId] = React.useState<string | null>(null);
+  const [activeDrag, setActiveDrag] = React.useState<{
+    rowId: string;
+    gKey: string;
+    sKey?: string;
+  } | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -324,90 +582,122 @@ export function DbBoardView({
       null,
     [doc.props, view.group],
   );
+  const subGroupProp = React.useMemo(
+    () =>
+      view.subGroup && view.subGroup !== groupProp?.id
+        ? (doc.props.find((p) => p.id === view.subGroup) ?? null)
+        : null,
+    [doc.props, groupProp?.id, view.subGroup],
+  );
+
+  const groupCfg = view.groupCfg ?? (view.groupByStatusGroup ? { by: "group" as const } : {});
 
   const cardProps = React.useMemo(
     () =>
       getVisibleProps(doc, view).filter(
-        (p) => p.type !== "title" && (p.id !== groupProp?.id || view.groupByStatusGroup),
+        (p) =>
+          p.type !== "title" &&
+          (p.id !== groupProp?.id || groupCfg.by === "group") &&
+          p.id !== subGroupProp?.id,
       ),
-    [doc, groupProp?.id, view],
+    [doc, groupCfg.by, groupProp?.id, subGroupProp?.id, view],
   );
 
-  const buckets = React.useMemo((): BoardBucket[] => {
+  const buckets = React.useMemo(() => {
     if (!groupProp) return [];
-    const options = groupProp.options ?? [];
-
-    if (groupProp.type === "status" && view.groupByStatusGroup) {
-      const groups: DbStatusGroup[] = ["todo", "doing", "done"];
-      return groups.map((grp) => {
-        const matchingIds = new Set(options.filter((o) => o.group === grp).map((o) => o.id));
-        const firstOptId = options.find((o) => o.group === grp)?.id ?? "";
-        return {
-          key: `g:${grp}`,
-          label: DB_STATUS_GROUP_LABELS[grp],
-          statusGroup: grp,
-          presetValue: firstOptId,
-          rows: rows.filter((r) => {
-            const val = r.props[groupProp.id];
-            if (typeof val !== "string" || !val) return grp === "todo";
-            return matchingIds.has(val);
-          }),
-        };
-      });
-    }
-
-    const optIds = new Set(options.map((o) => o.id));
-    const unassigned = rows.filter((r) => {
-      const val = r.props[groupProp.id];
-      return typeof val !== "string" || !optIds.has(val);
+    return buildDbGroups(doc, groupProp, groupCfg, rows, {
+      includeEmptyBucket: true,
+      emptyFirst: true,
+      formulaCache,
+      externalDbs,
     });
+  }, [doc, externalDbs, formulaCache, groupCfg, groupProp, rows]);
 
-    const result: BoardBucket[] = [];
-    if (unassigned.length > 0 || options.length === 0) {
-      result.push({
-        key: "__none__",
-        label: "No status",
-        presetValue: "",
-        rows: unassigned,
-      });
-    }
-    for (const opt of options) {
-      result.push({
-        key: opt.id,
-        label: opt.name,
-        option: opt,
-        presetValue: opt.id,
-        rows: rows.filter((r) => r.props[groupProp.id] === opt.id),
-      });
-    }
-    return result;
-  }, [groupProp, rows, view.groupByStatusGroup]);
+  const swimlanes = React.useMemo(() => {
+    if (!subGroupProp) return [];
+    return buildDbGroups(doc, subGroupProp, view.subGroupCfg ?? {}, rows, {
+      includeEmptyBucket: true,
+      emptyFirst: false,
+      formulaCache,
+      externalDbs,
+    });
+  }, [doc, externalDbs, formulaCache, rows, subGroupProp, view.subGroupCfg]);
+
+  const subTree = React.useMemo(() => buildSubitemTree(doc), [doc]);
+  const doneProp = React.useMemo(
+    () =>
+      doc.props.find((p) => p.type === "status") ?? doc.props.find((p) => p.type === "checkbox"),
+    [doc.props],
+  );
 
   if (!groupProp) {
     return (
       <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
-        Add a <strong>Status</strong> or <strong>Select</strong> property to use Board view.
+        Select a property to group by in View Settings or add a Status / Select field.
       </div>
     );
   }
 
-  const activeDragRow = activeDragId ? (rows.find((r) => r.id === activeDragId) ?? null) : null;
+  const activeDragRow = activeDrag ? (rows.find((r) => r.id === activeDrag.rowId) ?? null) : null;
+
+  const parseDropKey = (id: string): { gKey: string; sKey?: string } => {
+    const clean = id.includes("::") ? id.split("::")[0] : id;
+    const sep = clean.indexOf("@@");
+    if (sep >= 0) return { gKey: clean.slice(0, sep), sKey: clean.slice(sep + 2) };
+    return { gKey: clean };
+  };
 
   const handleDragStart = (event: DragStartEvent) => {
-    setActiveDragId(String(event.active.id));
+    const raw = String(event.active.id);
+    const [dropPart, rowId] = raw.split("::");
+    const parsed = parseDropKey(dropPart);
+    setActiveDrag({ rowId, gKey: parsed.gKey, sKey: parsed.sKey });
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    setActiveDragId(null);
+    const prevDrag = activeDrag;
+    setActiveDrag(null);
     const overId = event.over?.id ? String(event.over.id) : null;
-    if (!overId) return;
-    const rowId = String(event.active.id);
-    // Find bucket matching overId directly, or bucket containing a card whose id matches overId
-    const targetBucket =
-      buckets.find((b) => b.key === overId) ??
-      buckets.find((b) => b.rows.some((r) => r.id === overId));
-    if (!targetBucket) return;
-    onUpdateValue(rowId, groupProp.id, targetBucket.presetValue);
+    if (!overId || !prevDrag) return;
+    const row = rows.find((r) => r.id === prevDrag.rowId);
+    if (!row) return;
+    const target = parseDropKey(overId);
+    const nextGroupVal = getGroupValueForDrop(
+      doc,
+      row,
+      groupProp,
+      groupCfg,
+      target.gKey,
+      prevDrag.gKey,
+      externalDbs,
+    );
+    if (nextGroupVal !== undefined) {
+      onUpdateValue(row.id, groupProp.id, nextGroupVal);
+    }
+    if (subGroupProp && target.sKey !== undefined) {
+      const nextSubVal = getGroupValueForDrop(
+        doc,
+        row,
+        subGroupProp,
+        view.subGroupCfg ?? {},
+        target.sKey,
+        prevDrag.sKey,
+        externalDbs,
+      );
+      if (nextSubVal !== undefined) {
+        onUpdateValue(row.id, subGroupProp.id, nextSubVal);
+      }
+    }
+  };
+
+  const toggleSwimFold = (swimKey: string) => {
+    if (!onUpdateView) return;
+    const cur = new Set(view.subGroupCfg?.collapsed ?? []);
+    if (cur.has(swimKey)) cur.delete(swimKey);
+    else cur.add(swimKey);
+    onUpdateView({
+      subGroupCfg: { ...view.subGroupCfg, collapsed: Array.from(cur) },
+    });
   };
 
   return (
@@ -427,25 +717,141 @@ export function DbBoardView({
           />
         </div>
       )}
-      <div className="flex w-full gap-3.5 overflow-x-auto pb-3">
-        {buckets.map((bucket) => (
-          <DroppableBoardColumn
-            key={bucket.key}
-            bucket={bucket}
-            groupProp={groupProp}
-            doc={doc}
-            cardProps={cardProps}
-            formulaCache={formulaCache}
-            vaultFiles={vaultFiles}
-            onUpdateValue={onUpdateValue}
-            onAddOption={onAddOption}
-            onChangeOptionColor={onChangeOptionColor}
-            onAddRowWithPreset={onAddRowWithPreset}
-            onOpenRow={onOpenRow}
-            onOpenVaultNote={onOpenVaultNote}
-          />
-        ))}
-      </div>
+
+      {subGroupProp ? (
+        <div className="space-y-4 overflow-x-auto pb-3">
+          {/* Shared column headers across swimlanes */}
+          <div className="flex gap-3.5 px-1">
+            {buckets.map((bucket) => (
+              <div
+                key={bucket.key || "__empty__"}
+                className="flex w-72 shrink-0 items-center justify-between px-2"
+              >
+                <div className="flex items-center gap-2">
+                  {bucket.option ? (
+                    <DbOptionPill option={bucket.option} isStatus={groupProp.type === "status"} />
+                  ) : (
+                    <span className="text-xs font-semibold text-foreground">{bucket.label}</span>
+                  )}
+                  <span className="tabular-nums text-[11px] text-muted-foreground">
+                    {bucket.rows.length}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {swimlanes.map((lane) => {
+            const laneFolded = (view.subGroupCfg?.collapsed ?? []).includes(lane.key);
+            const laneSet = new Set(lane.rows.map((r) => r.id));
+            return (
+              <div
+                key={lane.key || "__empty_swim__"}
+                className="space-y-2 rounded-xl border border-border/70 bg-surface/20 p-2.5"
+              >
+                <div className="flex items-center gap-2 px-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleSwimFold(lane.key)}
+                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
+                  >
+                    <PikaIcon
+                      icon={laneFolded ? ChevronRightIcon : ChevronDownIcon}
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {lane.option ? (
+                    <DbOptionPill option={lane.option} isStatus={subGroupProp.type === "status"} />
+                  ) : (
+                    <span className="text-xs font-semibold text-foreground">{lane.label}</span>
+                  )}
+                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                    ({lane.rows.length})
+                  </span>
+                </div>
+                {!laneFolded && (
+                  <div className="flex gap-3.5">
+                    {buckets.map((bucket) => {
+                      const cellBucket: DbGroupBucket = {
+                        ...bucket,
+                        rows: bucket.rows.filter((r) => laneSet.has(r.id)),
+                      };
+                      const dropId = `${bucket.key}@@${lane.key}`;
+                      return (
+                        <DroppableBoardCell
+                          key={dropId}
+                          dropId={dropId}
+                          bucket={cellBucket}
+                          swimKey={lane.key}
+                          groupProp={groupProp}
+                          doc={doc}
+                          view={view}
+                          cardProps={cardProps}
+                          formulaCache={formulaCache}
+                          externalDbs={externalDbs}
+                          vaultFiles={vaultFiles}
+                          readOnlyMode={readOnlyMode}
+                          subTree={subTree}
+                          doneProp={doneProp}
+                          showHeader={false}
+                          onUpdateValue={onUpdateValue}
+                          onAddOption={onAddOption}
+                          onChangeOptionColor={onChangeOptionColor}
+                          onAddRowWithPreset={onAddRowWithPreset}
+                          onOpenRow={onOpenRow}
+                          onDuplicateRow={onDuplicateRow}
+                          onDeleteRow={onDeleteRow}
+                          onAddSubitem={onAddSubitem}
+                          onOpenVaultNote={onOpenVaultNote}
+                          onUpdateView={onUpdateView}
+                          onExecuteButton={onExecuteButton}
+                          onUpdatePeople={onUpdatePeople}
+                          onCreateLinkedRow={onCreateLinkedRow}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex w-full gap-3.5 overflow-x-auto pb-3">
+          {buckets.map((bucket) => (
+            <DroppableBoardCell
+              key={bucket.key || "__empty__"}
+              dropId={bucket.key}
+              bucket={bucket}
+              groupProp={groupProp}
+              doc={doc}
+              view={view}
+              cardProps={cardProps}
+              formulaCache={formulaCache}
+              externalDbs={externalDbs}
+              vaultFiles={vaultFiles}
+              readOnlyMode={readOnlyMode}
+              subTree={subTree}
+              doneProp={doneProp}
+              showHeader
+              onUpdateValue={onUpdateValue}
+              onAddOption={onAddOption}
+              onChangeOptionColor={onChangeOptionColor}
+              onAddRowWithPreset={onAddRowWithPreset}
+              onOpenRow={onOpenRow}
+              onDuplicateRow={onDuplicateRow}
+              onDeleteRow={onDeleteRow}
+              onAddSubitem={onAddSubitem}
+              onOpenVaultNote={onOpenVaultNote}
+              onUpdateView={onUpdateView}
+              onExecuteButton={onExecuteButton}
+              onUpdatePeople={onUpdatePeople}
+              onCreateLinkedRow={onCreateLinkedRow}
+            />
+          ))}
+        </div>
+      )}
 
       <DragOverlay>
         {activeDragRow ? (
@@ -455,7 +861,12 @@ export function DbBoardView({
               row={activeDragRow}
               cardProps={cardProps}
               formulaCache={formulaCache}
+              externalDbs={externalDbs}
               vaultFiles={vaultFiles}
+              readOnlyMode={readOnlyMode}
+              subKidsCount={0}
+              subDoneCount={0}
+              blockedCount={0}
               onUpdateValue={onUpdateValue}
               onAddOption={onAddOption}
               onChangeOptionColor={onChangeOptionColor}

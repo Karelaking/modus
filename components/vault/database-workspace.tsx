@@ -3,7 +3,10 @@
 import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   CalendarIcon,
+  ChevronDownIcon,
   ClipboardCheckIcon,
   ClockIcon,
   DatabaseIcon,
@@ -15,10 +18,13 @@ import {
   GraphBarLineIcon,
   GridDashboard02Icon,
   LayoutGridStackLeftIcon,
+  LockCloseIcon,
+  MultipleCrossCancelIcon,
   PlusIcon,
   SearchIcon,
   Settings01Icon,
   SparkleAi01Icon,
+  TagIcon,
   UploadBarUpIcon,
 } from "@pikaicons/core-free";
 
@@ -27,9 +33,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DbChartView,
@@ -40,15 +48,25 @@ import {
 import { DbBoardView } from "@/components/vault/db-board-view";
 import { createNewOptionObject, nextOptionColorForProp } from "@/components/vault/db-cell-renderer";
 import { DbCalendarView, DbGalleryView, DbListView } from "@/components/vault/db-extra-views";
+import { DbPropertiesSidebar } from "@/components/vault/db-property-editor";
 import { DbRowPeek } from "@/components/vault/db-row-peek";
 import { DbTableView } from "@/components/vault/db-table-view";
 import {
+  DbAutomationsDialog,
+  DbCsvMergeDialog,
+  DbFilterTreeBuilder,
+  DbViewSettingsContent,
+} from "@/components/vault/db-workspace-panels";
+import {
+  addDatabaseProperty,
   applyAutomationsToRow,
+  convertDatabasePropertyType,
   createDatabaseRow,
-  DB_PROP_LABELS,
-  DB_RELATIVE_DATES,
+  createPropertyDefinition,
   DB_VIEW_LABELS,
   type DbAutomation,
+  type DbExternalDbMap,
+  type DbFilterNode,
   type DbOptionColor,
   type DbProperty,
   type DbPropType,
@@ -57,17 +75,39 @@ import {
   type DbSelectOption,
   type DbView,
   type DbViewType,
-  defaultStatusOptions,
+  deleteDatabaseProperty,
+  deleteDatabasePropertyOption,
+  duplicateDatabaseProperty,
+  duplicateDatabaseView,
   exportDatabaseToCsv,
-  FILTER_OPS_BY_KIND,
-  getFilterOpKind,
-  importCsvIntoDatabase,
+  getTemplateRows,
+  getViewFilterNodes,
+  isDatabaseFilePath,
+  isFilterGroupNode,
   isOptionProp,
   makeDatabaseView,
   makeDbUid,
   type ModusDatabaseDoc,
+  parseDatabaseMarkdown,
   queryDatabaseRows,
+  renameDatabaseProperty,
+  reorderDatabaseProperty,
+  serializeDatabaseMarkdown,
+  setViewFilterNodes,
+  switchDatabaseViewType,
+  toggleStatusDefaultOption,
 } from "@/lib/modus-db";
+import {
+  applyCascadeDependencyShifts,
+  applySelfRelationEdit,
+  applyTemplateToExistingRow,
+  depReaches,
+  duplicateRowInDoc,
+  executeButtonAction,
+  exportDatabaseToHtml,
+  exportDatabaseToMarkdown,
+  pairSelfRelationProperty,
+} from "@/lib/modus-db-features";
 import type { VaultEditorSettings, VaultFileRecord } from "@/lib/modus-vault";
 
 export interface DatabaseWorkspaceProps {
@@ -79,6 +119,7 @@ export interface DatabaseWorkspaceProps {
   variant?: "page" | "inline";
   onOpenWikiLink: (target: string) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+  onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
   onRemoveInlineBlock?: () => void;
 }
 
@@ -104,53 +145,189 @@ export function getDbViewIcon(type: DbViewType) {
   }
 }
 
+function summarizeFilterNode(doc: ModusDatabaseDoc, node: DbFilterNode): string {
+  if (isFilterGroupNode(node)) {
+    const inner = node.items.map((n) => summarizeFilterNode(doc, n)).filter(Boolean);
+    return inner.length ? `(${inner.join(` ${node.group.toUpperCase()} `)})` : "";
+  }
+  const p = doc.props.find((x) => x.id === node.prop);
+  if (!p) return "";
+  return `${p.name} ${node.op}${node.value ? ` ${node.value}` : ""}`;
+}
+
 export function DatabaseWorkspace({
-  doc,
-  onChangeDoc,
+  doc: hostDoc,
+  onChangeDoc: onChangeHostDoc,
   allFiles,
   settings,
   currentFilePath,
   variant = "page",
   onOpenWikiLink,
   onCreateStandaloneNote,
+  onUpdateExternalFile,
   onRemoveInlineBlock,
 }: DatabaseWorkspaceProps) {
-  const [activeViewId, setActiveViewId] = React.useState<string>(() => doc.views[0]?.id ?? "");
+  const [activeViewId, setActiveViewId] = React.useState<string>(() => hostDoc.views[0]?.id ?? "");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [peekRowId, setPeekRowId] = React.useState<string | null>(null);
+  const [propertiesDialog, setPropertiesDialog] = React.useState<{
+    open: boolean;
+    target: string | null;
+  }>({ open: false, target: null });
+  const [automationsOpen, setAutomationsOpen] = React.useState(false);
+  const [viewSettingsOpen, setViewSettingsOpen] = React.useState(false);
+  const [filterOpen, setFilterOpen] = React.useState(false);
+  const [csvMergeState, setCsvMergeState] = React.useState<{ open: boolean; text: string | null }>({
+    open: false,
+    text: null,
+  });
+  const [notice, setNotice] = React.useState<{ kind: "success" | "error"; text: string } | null>(
+    null,
+  );
   const csvInputRef = React.useRef<HTMLInputElement | null>(null);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+
+  React.useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const lastPathRef = React.useRef(currentFilePath);
   React.useEffect(() => {
     if (lastPathRef.current !== currentFilePath) {
       lastPathRef.current = currentFilePath;
-      setActiveViewId(doc.views[0]?.id ?? "");
+      setActiveViewId(hostDoc.views[0]?.id ?? "");
       setSearchQuery("");
       setPeekRowId(null);
     }
-  }, [currentFilePath, doc.views]);
+  }, [currentFilePath, hostDoc.views]);
+
+  // Parse other .db.md files in the vault for cross-DB relations, rollups, and Linked DBs
+  const externalDbs = React.useMemo<DbExternalDbMap>(() => {
+    const map: DbExternalDbMap = {};
+    for (const f of allFiles) {
+      if (f.path === currentFilePath || !isDatabaseFilePath(f.path)) continue;
+      map[f.path] = parseDatabaseMarkdown(f.content, f.title);
+    }
+    return map;
+  }, [allFiles, currentFilePath]);
+
+  const linkedSourceDoc = hostDoc.linkedSourcePath
+    ? (externalDbs[hostDoc.linkedSourcePath] ?? null)
+    : null;
+  const isLinkedView = Boolean(linkedSourceDoc);
+
+  // Merge host views with source DB schema & rows when viewing a Linked Database
+  const doc = React.useMemo<ModusDatabaseDoc>(() => {
+    if (!linkedSourceDoc) return hostDoc;
+    return {
+      ...linkedSourceDoc,
+      title: hostDoc.title || linkedSourceDoc.title,
+      views: hostDoc.views,
+      linkedSourcePath: hostDoc.linkedSourcePath,
+    };
+  }, [hostDoc, linkedSourceDoc]);
+
+  const onChangeDoc = React.useCallback(
+    (updater: (prev: ModusDatabaseDoc) => ModusDatabaseDoc) => {
+      if (isLinkedView && hostDoc.linkedSourcePath && linkedSourceDoc) {
+        const nextMerged = updater(doc);
+        // Split local views back to hostDoc, push source data to linkedSourceDoc if callback exists
+        onChangeHostDoc((prev) => ({
+          ...prev,
+          title: nextMerged.title,
+          views: nextMerged.views,
+        }));
+        if (onUpdateExternalFile) {
+          const nextSource: ModusDatabaseDoc = {
+            ...linkedSourceDoc,
+            props: nextMerged.props,
+            rows: nextMerged.rows,
+            people: nextMerged.people,
+            defaultPersonId: nextMerged.defaultPersonId,
+            subitems: nextMerged.subitems,
+            deps: nextMerged.deps,
+            automations: nextMerged.automations,
+            defaultTemplateId: nextMerged.defaultTemplateId,
+            locked: nextMerged.locked,
+          };
+          void onUpdateExternalFile(
+            hostDoc.linkedSourcePath,
+            serializeDatabaseMarkdown(nextSource),
+          );
+        }
+        return;
+      }
+      onChangeHostDoc(updater);
+    },
+    [
+      doc,
+      hostDoc.linkedSourcePath,
+      isLinkedView,
+      linkedSourceDoc,
+      onChangeHostDoc,
+      onUpdateExternalFile,
+    ],
+  );
 
   const activeView = React.useMemo(
     () => doc.views.find((v) => v.id === activeViewId) ?? doc.views[0],
     [activeViewId, doc.views],
   );
 
+  const readOnlyMode = Boolean(
+    doc.locked || activeView?.locked || (isLinkedView && !onUpdateExternalFile),
+  );
+
   const deferredSearch = React.useDeferredValue(searchQuery);
   const { rows: filteredRows, formulaCache } = React.useMemo(
-    () => queryDatabaseRows(doc, activeView, deferredSearch),
-    [activeView, deferredSearch, doc],
+    () => queryDatabaseRows(doc, activeView, deferredSearch, externalDbs),
+    [activeView, deferredSearch, doc, externalDbs],
   );
+
+  const templates = React.useMemo(() => getTemplateRows(doc), [doc]);
 
   const handleUpdateValue = React.useCallback(
     (rowId: string, propId: string, nextVal: DbPropValue) => {
+      if (readOnlyMode) return;
       const now = new Date().toISOString();
-      onChangeDoc((prev) => ({
-        ...prev,
-        rows: prev.rows.map((r) => {
+      onChangeDoc((prev) => {
+        const targetProp = prev.props.find((p) => p.id === propId);
+        // Handle self/paired relation updates atomically
+        if (
+          targetProp?.type === "relation" &&
+          Array.isArray(nextVal) &&
+          targetProp.targetDbPath === "__self__"
+        ) {
+          const syncedDoc = applySelfRelationEdit(prev, rowId, propId, nextVal.map(String));
+          return {
+            ...syncedDoc,
+            rows: syncedDoc.rows.map((r) => {
+              if (r.id !== rowId) return r;
+              const withEditor = prev.defaultPersonId
+                ? { ...r, lastEditedBy: prev.defaultPersonId }
+                : r;
+              return applyAutomationsToRow(syncedDoc, withEditor, {
+                type: "edit",
+                propId,
+                newVal: r.props[propId],
+              });
+            }),
+          };
+        }
+
+        const nextRows = prev.rows.map((r) => {
           if (r.id !== rowId) return r;
           if (propId === "title") {
-            return { ...r, title: typeof nextVal === "string" ? nextVal : "", updatedAt: now };
+            return {
+              ...r,
+              title: typeof nextVal === "string" ? nextVal : "",
+              ...(prev.defaultPersonId ? { lastEditedBy: prev.defaultPersonId } : {}),
+              updatedAt: now,
+            };
           }
           const nextProps = { ...r.props };
           if (
@@ -164,16 +341,117 @@ export function DatabaseWorkspace({
           } else {
             nextProps[propId] = nextVal;
           }
-          const updated: DbRow = { ...r, props: nextProps, updatedAt: now };
+          const updated: DbRow = {
+            ...r,
+            props: nextProps,
+            ...(prev.defaultPersonId ? { lastEditedBy: prev.defaultPersonId } : {}),
+            updatedAt: now,
+          };
           return applyAutomationsToRow(prev, updated, { type: "edit", propId, newVal: nextVal });
-        }),
-      }));
+        });
+
+        return { ...prev, rows: nextRows };
+      });
     },
-    [onChangeDoc],
+    [onChangeDoc, readOnlyMode],
+  );
+
+  const handleUpdateTimelineSpan = React.useCallback(
+    (rowId: string, startYmd: string, endYmd: string) => {
+      if (readOnlyMode || !activeView) return;
+      onChangeDoc((prev) => {
+        const dp =
+          prev.props.find((p) => p.id === activeView.dateProp && p.type === "date") ??
+          prev.props.find((p) => p.type === "date");
+        if (!dp) return prev;
+        const epId =
+          activeView.timeline?.endProp && activeView.timeline.endProp !== dp.id
+            ? activeView.timeline.endProp
+            : undefined;
+        const now = new Date().toISOString();
+        const updatedDoc: ModusDatabaseDoc = {
+          ...prev,
+          rows: prev.rows.map((r) => {
+            if (r.id !== rowId) return r;
+            const props = { ...r.props };
+            if (epId) {
+              props[dp.id] = startYmd;
+              props[epId] = endYmd;
+            } else {
+              props[dp.id] = endYmd !== startYmd ? `${startYmd}/${endYmd}` : startYmd;
+            }
+            return { ...r, props, updatedAt: now };
+          }),
+        };
+        const cascaded = applyCascadeDependencyShifts(updatedDoc, [rowId], dp.id, epId);
+        if (cascaded.shiftedCount > 0) {
+          setNotice({
+            kind: "success",
+            text: `Shifted ${cascaded.shiftedCount} dependent item${cascaded.shiftedCount === 1 ? "" : "s"}.`,
+          });
+        }
+        return cascaded.nextDoc;
+      });
+    },
+    [activeView, onChangeDoc, readOnlyMode],
+  );
+
+  const handleLinkDependency = React.useCallback(
+    (predId: string, succId: string) => {
+      if (readOnlyMode) return;
+      onChangeDoc((prev) => {
+        if (!prev.deps || predId === succId) return prev;
+        if (depReaches(prev, prev.deps.blockingProp, succId, predId)) {
+          setNotice({ kind: "error", text: "Circular dependency is not allowed." });
+          return prev;
+        }
+        const succ = prev.rows.find((r) => r.id === succId);
+        const curBlockedBy = Array.isArray(succ?.props[prev.deps.blockedByProp])
+          ? (succ!.props[prev.deps.blockedByProp] as string[])
+          : [];
+        if (curBlockedBy.includes(predId)) return prev;
+        const linkedDoc = applySelfRelationEdit(prev, succId, prev.deps.blockedByProp, [
+          ...curBlockedBy,
+          predId,
+        ]);
+        const dpId =
+          activeView?.dateProp ??
+          prev.deps.dateProp ??
+          prev.props.find((p) => p.type === "date")?.id;
+        if (!dpId) return linkedDoc;
+        const epId =
+          activeView?.timeline?.endProp && activeView.timeline.endProp !== dpId
+            ? activeView.timeline.endProp
+            : undefined;
+        return applyCascadeDependencyShifts(linkedDoc, [predId], dpId, epId).nextDoc;
+      });
+    },
+    [activeView, onChangeDoc, readOnlyMode],
+  );
+
+  const handleUnlinkDependency = React.useCallback(
+    (predId: string, succId: string) => {
+      if (readOnlyMode) return;
+      onChangeDoc((prev) => {
+        if (!prev.deps) return prev;
+        const succ = prev.rows.find((r) => r.id === succId);
+        const curBlockedBy = Array.isArray(succ?.props[prev.deps.blockedByProp])
+          ? (succ!.props[prev.deps.blockedByProp] as string[])
+          : [];
+        return applySelfRelationEdit(
+          prev,
+          succId,
+          prev.deps.blockedByProp,
+          curBlockedBy.filter((id) => id !== predId),
+        );
+      });
+    },
+    [onChangeDoc, readOnlyMode],
   );
 
   const handleUpdateRowIcon = React.useCallback(
     (rowId: string, nextIcon: string) => {
+      if (readOnlyMode) return;
       const now = new Date().toISOString();
       onChangeDoc((prev) => ({
         ...prev,
@@ -182,7 +460,21 @@ export function DatabaseWorkspace({
         ),
       }));
     },
-    [onChangeDoc],
+    [onChangeDoc, readOnlyMode],
+  );
+
+  const handleUpdateRowCover = React.useCallback(
+    (rowId: string, cover?: string, coverPos?: number) => {
+      if (readOnlyMode) return;
+      const now = new Date().toISOString();
+      onChangeDoc((prev) => ({
+        ...prev,
+        rows: prev.rows.map((r) =>
+          r.id === rowId ? { ...r, cover, coverPos, updatedAt: now } : r,
+        ),
+      }));
+    },
+    [onChangeDoc, readOnlyMode],
   );
 
   const handleAddOption = React.useCallback(
@@ -224,29 +516,206 @@ export function DatabaseWorkspace({
   );
 
   const handleAddRow = React.useCallback(
-    (preset?: Record<string, DbPropValue>, openPeek = false, title?: string) => {
-      let createdId = "";
+    (
+      preset?: Record<string, DbPropValue>,
+      openPeek = false,
+      title?: string,
+      templateId?: string | "none",
+    ): DbRow | undefined => {
+      let created: DbRow | undefined;
       onChangeDoc((prev) => {
-        const res = createDatabaseRow(prev, activeView, { preset, title });
-        createdId = res.row.id;
+        const res = createDatabaseRow(prev, activeView, { preset, title, templateId });
+        created = res.row;
         return res.nextDoc;
       });
-      if (openPeek && createdId) {
-        setPeekRowId(createdId);
+      if (openPeek && created) {
+        setPeekRowId(created.id);
       }
+      return created;
     },
     [activeView, onChangeDoc],
   );
 
   const handleDeleteRows = React.useCallback(
     (rowIds: string[]) => {
+      if (readOnlyMode) return;
       const targetSet = new Set(rowIds);
+      onChangeDoc((prev) => {
+        const remaining = prev.rows.filter((r) => !targetSet.has(r.id));
+        const cleaned = remaining.map((r) => {
+          let changed = false;
+          const nextProps = { ...r.props };
+          for (const p of prev.props) {
+            if (p.type !== "relation") continue;
+            const raw = nextProps[p.id];
+            if (Array.isArray(raw) && raw.some((id) => targetSet.has(String(id)))) {
+              const filtered = raw.map(String).filter((id) => !targetSet.has(id));
+              if (filtered.length > 0) nextProps[p.id] = filtered;
+              else delete nextProps[p.id];
+              changed = true;
+            }
+          }
+          return changed ? { ...r, props: nextProps } : r;
+        });
+        return {
+          ...prev,
+          rows: cleaned,
+          ...(prev.defaultTemplateId && targetSet.has(prev.defaultTemplateId)
+            ? { defaultTemplateId: undefined }
+            : {}),
+        };
+      });
+    },
+    [onChangeDoc, readOnlyMode],
+  );
+
+  const handleDuplicateRows = React.useCallback(
+    (rowIds: string[]) => {
+      if (readOnlyMode) return;
+      onChangeDoc((prev) => {
+        let next = prev;
+        for (const id of rowIds) {
+          next = duplicateRowInDoc(next, id).nextDoc;
+        }
+        return next;
+      });
+    },
+    [onChangeDoc, readOnlyMode],
+  );
+
+  const handleAddSubitem = React.useCallback(
+    (parentRowId: string, title = "") => {
+      if (readOnlyMode || !doc.subitems) return;
+      let createdId = "";
+      const now = new Date().toISOString();
+      onChangeDoc((prev) => {
+        if (!prev.subitems) return prev;
+        const res = createDatabaseRow(prev, activeView, {
+          title,
+          preset: { [prev.subitems.parentProp]: [parentRowId] },
+        });
+        createdId = res.row.id;
+        // Sync parent's childrenProp + expand parent in view
+        const withPair = applySelfRelationEdit(res.nextDoc, res.row.id, prev.subitems.parentProp, [
+          parentRowId,
+        ]);
+        return {
+          ...withPair,
+          views: withPair.views.map((v) =>
+            v.id === activeView?.id
+              ? { ...v, subOpen: Array.from(new Set([...(v.subOpen ?? []), parentRowId])) }
+              : v,
+          ),
+          rows: withPair.rows.map((r) => (r.id === res.row.id ? { ...r, updatedAt: now } : r)),
+        };
+      });
+      if (!title && createdId) setPeekRowId(createdId);
+    },
+    [activeView, doc.subitems, onChangeDoc, readOnlyMode],
+  );
+
+  const handleMakeTopLevel = React.useCallback(
+    (rowId: string) => {
+      if (readOnlyMode || !doc.subitems) return;
+      onChangeDoc((prev) =>
+        prev.subitems ? applySelfRelationEdit(prev, rowId, prev.subitems.parentProp, []) : prev,
+      );
+    },
+    [doc.subitems, onChangeDoc, readOnlyMode],
+  );
+
+  const handleToggleSubOpen = React.useCallback(
+    (rowId: string) => {
+      if (!activeView) return;
+      const cur = new Set(activeView.subOpen ?? []);
+      if (cur.has(rowId)) cur.delete(rowId);
+      else cur.add(rowId);
       onChangeDoc((prev) => ({
         ...prev,
-        rows: prev.rows.filter((r) => !targetSet.has(r.id)),
+        views: prev.views.map((v) =>
+          v.id === activeView.id ? { ...v, subOpen: Array.from(cur) } : v,
+        ),
       }));
     },
-    [onChangeDoc],
+    [activeView, onChangeDoc],
+  );
+
+  const handleReorderRows = React.useCallback(
+    (
+      draggedRowId: string,
+      targetRowId: string,
+      position: "before" | "after" | "into",
+      groupPatch?: Record<string, DbPropValue>,
+    ) => {
+      if (readOnlyMode) return;
+      onChangeDoc((prev) => {
+        let next = prev;
+        if (groupPatch) {
+          next = {
+            ...next,
+            rows: next.rows.map((r) =>
+              r.id === draggedRowId ? { ...r, props: { ...r.props, ...groupPatch } } : r,
+            ),
+          };
+        }
+        if (next.subitems) {
+          if (position === "into") {
+            next = applySelfRelationEdit(next, draggedRowId, next.subitems.parentProp, [
+              targetRowId,
+            ]);
+          } else {
+            const targetRow = next.rows.find((r) => r.id === targetRowId);
+            const targetParent = targetRow?.props[next.subitems.parentProp];
+            const parentIds = Array.isArray(targetParent) ? targetParent.map(String) : [];
+            next = applySelfRelationEdit(next, draggedRowId, next.subitems.parentProp, parentIds);
+          }
+        }
+        const dragged = next.rows.find((r) => r.id === draggedRowId);
+        if (!dragged) return next;
+        const without = next.rows.filter((r) => r.id !== draggedRowId);
+        const refIdx = without.findIndex((r) => r.id === targetRowId);
+        if (refIdx < 0) return next;
+        const insertAt = position === "before" ? refIdx : refIdx + 1;
+        return {
+          ...next,
+          rows: [...without.slice(0, insertAt), dragged, ...without.slice(insertAt)],
+        };
+      });
+    },
+    [onChangeDoc, readOnlyMode],
+  );
+
+  const handleCreateTemplate = React.useCallback(() => {
+    if (readOnlyMode) return;
+    const now = new Date().toISOString();
+    const id = makeDbUid("tpl");
+    const tplRow: DbRow = {
+      id,
+      title: "New template",
+      isTemplate: true,
+      props: {},
+      body: "",
+      createdAt: now,
+      updatedAt: now,
+    };
+    onChangeDoc((prev) => ({
+      ...prev,
+      rows: [...prev.rows, tplRow],
+    }));
+    setPeekRowId(id);
+  }, [onChangeDoc, readOnlyMode]);
+
+  const handleExecuteButton = React.useCallback(
+    (rowId: string, prop: DbProperty) => {
+      if (readOnlyMode || !prop.buttonAction) return;
+      const result = executeButtonAction(doc, rowId, prop.buttonAction, externalDbs);
+      if (result.nextDoc !== doc) {
+        onChangeDoc(() => result.nextDoc);
+      }
+      if (result.openRowId) setPeekRowId(result.openRowId);
+      if (result.openUrl) window.open(result.openUrl, "_blank", "noopener,noreferrer");
+    },
+    [doc, externalDbs, onChangeDoc, readOnlyMode],
   );
 
   const handleUpdateView = React.useCallback(
@@ -283,32 +752,45 @@ export function DatabaseWorkspace({
   }, [activeView, doc.views, onChangeDoc]);
 
   const handleAddProperty = React.useCallback(
-    (type: DbPropType) => {
+    (type: DbPropType, name?: string, afterPropId?: string): DbProperty => {
       const id = makeDbUid("p");
-      const newProp: DbProperty = {
-        id,
-        name: DB_PROP_LABELS[type],
-        type,
-        ...(type === "status"
-          ? { options: defaultStatusOptions(), defaultOption: "st_todo" }
-          : type === "select" || type === "multi_select"
-            ? { options: [] }
-            : {}),
-        ...(type === "number" || type === "formula" ? { format: "number" } : {}),
-        ...(type === "formula" ? { expr: "" } : {}),
-        ...(type === "unique_id" ? { prefix: "ID", next: 1 } : {}),
-      };
+      const preview = createPropertyDefinition(type, name, id, doc.props);
+      onChangeDoc((prev) => addDatabaseProperty(prev, { id, type, name, afterPropId }).nextDoc);
+      return preview;
+    },
+    [doc.props, onChangeDoc],
+  );
 
-      onChangeDoc((prev) => ({
-        ...prev,
-        props: [...prev.props, newProp],
-        views: prev.views.map((v) => ({
-          ...v,
-          order: v.order.includes(id) ? v.order : [...v.order, id],
-        })),
-      }));
+  const handleInsertPropertyRelative = React.useCallback(
+    (anchorPropId: string, side: "left" | "right", type: DbPropType) => {
+      const id = makeDbUid("p");
+      onChangeDoc(
+        (prev) =>
+          addDatabaseProperty(prev, {
+            id,
+            type,
+            ...(side === "left" ? { beforePropId: anchorPropId } : { afterPropId: anchorPropId }),
+          }).nextDoc,
+      );
+      setPropertiesDialog({ open: true, target: id });
     },
     [onChangeDoc],
+  );
+
+  const handleReorderColumnTo = React.useCallback(
+    (propId: string, targetPropId: string) => {
+      if (!activeView || propId === targetPropId) return;
+      const base = Array.from(new Set([...activeView.order, ...doc.props.map((p) => p.id)])).filter(
+        (id) => doc.props.some((p) => p.id === id),
+      );
+      const fromIdx = base.indexOf(propId);
+      const toIdx = base.indexOf(targetPropId);
+      if (fromIdx < 1 || toIdx < 1) return;
+      base.splice(fromIdx, 1);
+      base.splice(toIdx, 0, propId);
+      handleUpdateView({ order: base });
+    },
+    [activeView, doc.props, handleUpdateView],
   );
 
   const handleUpdateProperty = React.useCallback(
@@ -321,45 +803,105 @@ export function DatabaseWorkspace({
     [onChangeDoc],
   );
 
-  const handleDeleteProperty = React.useCallback(
-    (propId: string) => {
-      if (propId === "title") return;
-      onChangeDoc((prev) => ({
-        ...prev,
-        props: prev.props.filter((p) => p.id !== propId),
-        views: prev.views.map((v) => ({
-          ...v,
-          order: v.order.filter((id) => id !== propId),
-          hidden: v.hidden.filter((id) => id !== propId),
-          filters: v.filters.filter((f) => f.prop !== propId),
-          sorts: v.sorts.filter((s) => s.prop !== propId),
-          freezeCol: v.freezeCol === propId ? undefined : v.freezeCol,
-          group: v.group === propId ? undefined : v.group,
-          dateProp: v.dateProp === propId ? undefined : v.dateProp,
-        })),
-      }));
+  const handleRenameProperty = React.useCallback(
+    (propId: string, nextName: string) => {
+      onChangeDoc((prev) => renameDatabaseProperty(prev, propId, nextName));
     },
     [onChangeDoc],
   );
 
-  const handleExportCsv = () => {
-    const csv = exportDatabaseToCsv(doc, filteredRows, doc.props);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const handleChangePropertyType = React.useCallback(
+    (propId: string, nextType: DbPropType) => {
+      onChangeDoc((prev) => convertDatabasePropertyType(prev, propId, nextType));
+    },
+    [onChangeDoc],
+  );
+
+  const handleDeleteProperty = React.useCallback(
+    (propId: string) => {
+      onChangeDoc((prev) => deleteDatabaseProperty(prev, propId));
+    },
+    [onChangeDoc],
+  );
+
+  const handleDuplicateProperty = React.useCallback(
+    (propId: string): DbProperty | null => {
+      const cloneId = makeDbUid("p");
+      const preview = duplicateDatabaseProperty(doc, propId, cloneId).prop;
+      onChangeDoc((prev) => duplicateDatabaseProperty(prev, propId, cloneId).nextDoc);
+      return preview;
+    },
+    [doc, onChangeDoc],
+  );
+
+  const handleReorderProperty = React.useCallback(
+    (propId: string, direction: "prev" | "next", viewId?: string) => {
+      onChangeDoc((prev) => reorderDatabaseProperty(prev, propId, direction, viewId));
+    },
+    [onChangeDoc],
+  );
+
+  const handleDeleteOption = React.useCallback(
+    (propId: string, optionId: string) => {
+      onChangeDoc((prev) => deleteDatabasePropertyOption(prev, propId, optionId));
+    },
+    [onChangeDoc],
+  );
+
+  const downloadFile = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${doc.title || "database"}.csv`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportDatabaseToCsv(doc, filteredRows, doc.props, externalDbs);
+    downloadFile(`${doc.title || "database"}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8");
+  };
+
+  const handleExportMarkdown = () => {
+    if (!activeView) return;
+    const md = exportDatabaseToMarkdown(doc, activeView, filteredRows, doc.props, externalDbs);
+    void navigator.clipboard?.writeText(md);
+    setNotice({ kind: "success", text: "Copied Markdown table to clipboard." });
+  };
+
+  const handleExportHtml = () => {
+    if (!activeView) return;
+    const html = exportDatabaseToHtml(doc, activeView, filteredRows, doc.props, externalDbs);
+    downloadFile(`${doc.title || "database"}.html`, html, "text/html;charset=utf-8");
   };
 
   const handleImportCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
-    const text = await f.text();
-    onChangeDoc((prev) => importCsvIntoDatabase(prev, text));
+    try {
+      const text = await f.text();
+      if (!text.trim()) {
+        setNotice({ kind: "error", text: `"${f.name}" is empty.` });
+        return;
+      }
+      setCsvMergeState({ open: true, text });
+    } catch {
+      setNotice({ kind: "error", text: `Could not read "${f.name}".` });
+    }
   };
+
+  const filterNodes = activeView ? getViewFilterNodes(activeView) : [];
+  const hasActiveFilter = searchQuery.trim().length > 0 || filterNodes.length > 0;
+
+  const handleClearFilters = React.useCallback(() => {
+    setSearchQuery("");
+    setSearchOpen(false);
+    if (activeView && (activeView.filters.length > 0 || (activeView.filterTree?.length ?? 0) > 0)) {
+      handleUpdateView({ filters: [], filterTree: undefined });
+    }
+  }, [activeView, handleUpdateView]);
 
   const handlePromoteToNote = React.useCallback(
     async (row: DbRow) => {
@@ -383,12 +925,13 @@ export function DatabaseWorkspace({
     [currentFilePath, onChangeDoc, onCreateStandaloneNote],
   );
 
-  const noValueOps = new Set(["empty", "not_empty", "checked", "unchecked"]);
-  const groupableProps = doc.props.filter((p) => p.type === "status" || p.type === "select");
-  const dateProps = doc.props.filter((p) => p.type === "date");
+  const otherDatabaseFiles = React.useMemo(
+    () => allFiles.filter((f) => isDatabaseFilePath(f.path) && f.path !== currentFilePath),
+    [allFiles, currentFilePath],
+  );
 
   return (
-    <div className="flex w-full flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3">
       <input
         ref={csvInputRef}
         type="file"
@@ -397,13 +940,39 @@ export function DatabaseWorkspace({
         className="hidden"
       />
 
+      {notice && (
+        <div
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+            notice.kind === "error"
+              ? "border-destructive/30 bg-destructive/10 text-destructive"
+              : "border-success/30 bg-success/10 text-foreground"
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotice(null)}
+            className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
+          >
+            <PikaIcon icon={MultipleCrossCancelIcon} className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Header */}
       {variant === "page" ? (
         <header className="space-y-1">
           <Input
             value={doc.title}
+            readOnly={readOnlyMode}
             onChange={(e) => onChangeDoc((prev) => ({ ...prev, title: e.target.value }))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
             aria-label="Database title"
-            className="h-auto border-0 bg-transparent px-0 font-heading text-2xl font-semibold tracking-tight shadow-none focus-visible:ring-0 sm:text-3xl"
+            className="-mx-1 h-auto rounded-md border-0 bg-transparent px-1 font-heading text-2xl font-semibold tracking-tight shadow-none transition-colors hover:bg-surface/60 focus-visible:bg-surface/70 focus-visible:ring-2 focus-visible:ring-brand-purple/40 sm:text-3xl"
           />
           {doc.description && <p className="text-xs text-muted-foreground">{doc.description}</p>}
         </header>
@@ -417,25 +986,51 @@ export function DatabaseWorkspace({
             />
             <Input
               value={doc.title}
+              readOnly={readOnlyMode && !isLinkedView}
               onChange={(e) => onChangeDoc((prev) => ({ ...prev, title: e.target.value }))}
               aria-label="Inline database title"
               className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 font-heading text-base font-semibold tracking-tight shadow-none focus-visible:ring-1 focus-visible:ring-brand-purple/40"
             />
-            <span className="hidden rounded-md bg-brand-purple-soft px-1.5 py-0.5 text-[10px] font-medium text-brand-purple sm:inline">
-              Inline DB · {doc.rows.length} rows
-            </span>
+            {isLinkedView && (
+              <span className="rounded-md bg-brand-purple-soft px-1.5 py-0.5 text-[10px] font-medium text-brand-purple">
+                Linked: {linkedSourceDoc?.title}
+              </span>
+            )}
+            {otherDatabaseFiles.length > 0 && (
+              <NativeSelect
+                size="sm"
+                aria-label="Link source database"
+                value={hostDoc.linkedSourcePath ?? ""}
+                onChange={(e) =>
+                  onChangeHostDoc((prev) => ({
+                    ...prev,
+                    linkedSourcePath: e.target.value || undefined,
+                  }))
+                }
+                className="h-7 text-[11px]"
+              >
+                <NativeSelectOption value="">Inline data</NativeSelectOption>
+                {otherDatabaseFiles.map((f) => (
+                  <NativeSelectOption key={f.path} value={f.path}>
+                    Link: {f.title}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => csvInputRef.current?.click()}
-              className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
-            >
-              <PikaIcon icon={UploadBarUpIcon} className="size-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Import</span>
-            </Button>
+            {!readOnlyMode && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => csvInputRef.current?.click()}
+                className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+              >
+                <PikaIcon icon={UploadBarUpIcon} className="size-3" aria-hidden="true" />
+                <span className="hidden sm:inline">Import</span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -463,80 +1058,125 @@ export function DatabaseWorkspace({
         </div>
       )}
 
-      {/* View Switcher Tabs + Filter / Sort / Automations / Settings / Search / New Bar */}
+      {/* Main Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/70 pb-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
-          {doc.views.map((view) => {
-            const active = view.id === activeView?.id;
-            const Icon = getDbViewIcon(view.type);
-            return (
-              <button
-                key={view.id}
-                type="button"
-                onClick={() => setActiveViewId(view.id)}
-                className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "border-border bg-card text-foreground shadow-xs"
-                    : "border-transparent text-muted-foreground hover:bg-surface hover:text-foreground"
-                }`}
-              >
-                <PikaIcon
-                  icon={Icon}
-                  className={`size-3.5 ${active ? "text-brand-purple" : ""}`}
-                  aria-hidden="true"
-                />
-                <span>{view.name}</span>
-              </button>
-            );
-          })}
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <div
+            role="tablist"
+            aria-label="Database views"
+            className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5"
+          >
+            {doc.views.map((view, idx) => {
+              const active = view.id === activeView?.id;
+              const Icon = getDbViewIcon(view.type);
+              return (
+                <button
+                  key={view.id}
+                  ref={(el) => {
+                    tabRefs.current[view.id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  onClick={(e) => {
+                    if (active) setViewSettingsOpen((v) => !v);
+                    else setActiveViewId(view.id);
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                  onKeyDown={(e) => {
+                    let targetIdx: number | null = null;
+                    if (e.key === "ArrowRight") targetIdx = (idx + 1) % doc.views.length;
+                    else if (e.key === "ArrowLeft")
+                      targetIdx = (idx - 1 + doc.views.length) % doc.views.length;
+                    else if (e.key === "Home") targetIdx = 0;
+                    else if (e.key === "End") targetIdx = doc.views.length - 1;
+                    if (targetIdx !== null) {
+                      e.preventDefault();
+                      const nextView = doc.views[targetIdx];
+                      if (nextView) {
+                        setActiveViewId(nextView.id);
+                        tabRefs.current[nextView.id]?.focus();
+                      }
+                    }
+                  }}
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                    active
+                      ? "border-border bg-card text-foreground shadow-xs"
+                      : "border-transparent text-muted-foreground hover:bg-surface/75 hover:text-foreground"
+                  }`}
+                >
+                  <PikaIcon
+                    icon={Icon}
+                    className={`size-3.5 ${active ? "text-brand-purple" : "opacity-75"}`}
+                    aria-hidden="true"
+                  />
+                  <span>{view.name}</span>
+                  {view.locked && (
+                    <PikaIcon
+                      icon={LockCloseIcon}
+                      className="size-3 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Add view"
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground"
+              aria-label="Add database view"
+              title="Add view"
+              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Add view</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-40">
-              {(Object.keys(DB_VIEW_LABELS) as DbViewType[]).map((type) => (
-                <DropdownMenuItem key={type} onClick={() => handleAddView(type)}>
-                  {DB_VIEW_LABELS[type]}
+              {(Object.keys(DB_VIEW_LABELS) as DbViewType[]).map((vt) => (
+                <DropdownMenuItem key={vt} onClick={() => handleAddView(vt)}>
+                  <PikaIcon icon={getDbViewIcon(vt)} className="size-3.5 text-muted-foreground" />
+                  <span>{DB_VIEW_LABELS[vt]}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
 
-        {/* Right Toolbar */}
-        <div className="flex flex-wrap items-center gap-1">
+        {/* Right Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
           {searchOpen && (
             <Input
-              type="search"
+              ref={searchInputRef}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter rows..."
+              placeholder="Search rows…"
               aria-label="Search database rows"
-              className="h-8 w-36 text-xs"
+              className="h-8 w-44 text-xs"
             />
           )}
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Search rows"
+            aria-label="Toggle row search"
+            title="Search"
             onClick={() => {
-              if (searchOpen) setSearchQuery("");
-              setSearchOpen((prev) => !prev);
+              setSearchOpen((prev) => {
+                const next = !prev;
+                if (next) requestAnimationFrame(() => searchInputRef.current?.focus());
+                else setSearchQuery("");
+                return next;
+              });
             }}
-            className={searchOpen ? "bg-surface text-foreground" : "text-muted-foreground"}
+            className={searchOpen ? "bg-surface text-brand-purple" : "text-muted-foreground"}
           >
             <PikaIcon icon={SearchIcon} className="size-3.5" aria-hidden="true" />
           </Button>
 
-          {/* Filter Popover */}
+          {/* Nested Filter Popover */}
           {activeView && (
-            <Popover>
+            <Popover open={filterOpen} onOpenChange={setFilterOpen}>
               <PopoverTrigger
                 render={
                   <Button
@@ -544,7 +1184,7 @@ export function DatabaseWorkspace({
                     variant="ghost"
                     size="sm"
                     className={`h-8 gap-1 px-2 text-xs ${
-                      activeView.filters.length > 0
+                      filterNodes.length > 0
                         ? "bg-brand-purple-soft text-brand-purple"
                         : "text-muted-foreground"
                     }`}
@@ -552,174 +1192,23 @@ export function DatabaseWorkspace({
                 }
               >
                 <PikaIcon icon={FilterFunnelIcon} className="size-3.5" aria-hidden="true" />
-                <span>
-                  Filter
-                  {activeView.filters.length > 0 ? ` (${activeView.filters.length})` : ""}
-                </span>
+                <span>Filter{filterNodes.length > 0 ? ` (${filterNodes.length})` : ""}</span>
               </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-[min(26rem,calc(100vw-2rem))] space-y-2.5 p-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground">Filters</span>
-                  {activeView.filters.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateView({
-                          filterOp: activeView.filterOp === "and" ? "or" : "and",
-                        })
-                      }
-                      className="cursor-pointer rounded border border-border px-2 py-0.5 text-[11px] font-medium hover:bg-surface"
-                    >
-                      Match: {activeView.filterOp.toUpperCase()}
-                    </button>
-                  )}
-                </div>
-
-                {activeView.filters.map((rule) => {
-                  const prop = doc.props.find((p) => p.id === rule.prop) ?? doc.props[0];
-                  const kind = getFilterOpKind(prop.type);
-                  const ops = FILTER_OPS_BY_KIND[kind];
-                  return (
-                    <div key={rule.id} className="flex flex-wrap items-center gap-1.5">
-                      <select
-                        value={rule.prop}
-                        aria-label="Filter property"
-                        onChange={(e) => {
-                          const nextProp = doc.props.find((p) => p.id === e.target.value);
-                          const nextOps =
-                            FILTER_OPS_BY_KIND[getFilterOpKind(nextProp?.type ?? "text")];
-                          handleUpdateView({
-                            filters: activeView.filters.map((f) =>
-                              f.id === rule.id
-                                ? {
-                                    ...f,
-                                    prop: e.target.value,
-                                    op: nextOps[0]?.op ?? "contains",
-                                    value: "",
-                                  }
-                                : f,
-                            ),
-                          });
-                        }}
-                        className="h-7 rounded border border-border bg-background px-1.5 text-xs"
-                      >
-                        {doc.props.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        value={rule.op}
-                        aria-label="Filter operator"
-                        onChange={(e) =>
-                          handleUpdateView({
-                            filters: activeView.filters.map((f) =>
-                              f.id === rule.id ? { ...f, op: e.target.value } : f,
-                            ),
-                          })
-                        }
-                        className="h-7 rounded border border-border bg-background px-1.5 text-xs"
-                      >
-                        {ops.map((item) => (
-                          <option key={item.op} value={item.op}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      {!noValueOps.has(rule.op) &&
-                        (isOptionProp(prop.type) ? (
-                          <select
-                            value={rule.value}
-                            aria-label="Filter option"
-                            onChange={(e) =>
-                              handleUpdateView({
-                                filters: activeView.filters.map((f) =>
-                                  f.id === rule.id ? { ...f, value: e.target.value } : f,
-                                ),
-                              })
-                            }
-                            className="h-7 flex-1 rounded border border-border bg-background px-1.5 text-xs"
-                          >
-                            <option value="">Any</option>
-                            {(prop.options ?? []).map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.name}
-                              </option>
-                            ))}
-                          </select>
-                        ) : kind === "date" ? (
-                          <select
-                            value={rule.value}
-                            aria-label="Filter relative date"
-                            onChange={(e) =>
-                              handleUpdateView({
-                                filters: activeView.filters.map((f) =>
-                                  f.id === rule.id ? { ...f, value: e.target.value } : f,
-                                ),
-                              })
-                            }
-                            className="h-7 flex-1 rounded border border-border bg-background px-1.5 text-xs"
-                          >
-                            <option value="">Choose date…</option>
-                            {Object.entries(DB_RELATIVE_DATES).map(([k, spec]) => (
-                              <option key={k} value={k}>
-                                {spec.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <Input
-                            value={rule.value}
-                            onChange={(e) =>
-                              handleUpdateView({
-                                filters: activeView.filters.map((f) =>
-                                  f.id === rule.id ? { ...f, value: e.target.value } : f,
-                                ),
-                              })
-                            }
-                            placeholder="Value…"
-                            className="h-7 flex-1 text-xs"
-                          />
-                        ))}
-
-                      <button
-                        type="button"
-                        aria-label="Remove filter"
-                        onClick={() =>
-                          handleUpdateView({
-                            filters: activeView.filters.filter((f) => f.id !== rule.id),
-                          })
-                        }
-                        className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:text-destructive"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    handleUpdateView({
-                      filters: [
-                        ...activeView.filters,
-                        { id: makeDbUid("flt"), prop: "title", op: "contains", value: "" },
-                      ],
-                    })
-                  }
-                  className="h-7 w-full text-xs"
-                >
-                  + Add filter rule
-                </Button>
+              <PopoverContent align="end" className="w-[min(30rem,calc(100vw-2rem))] p-3">
+                <DbFilterTreeBuilder
+                  doc={doc}
+                  view={activeView}
+                  formulaCache={formulaCache}
+                  externalDbs={externalDbs}
+                  onUpdateNodes={(nodes, rootOp) => {
+                    const updated = setViewFilterNodes(
+                      { ...activeView, ...(rootOp ? { filterOp: rootOp } : {}) },
+                      nodes,
+                    );
+                    handleUpdateView(updated);
+                  }}
+                  onClearAll={() => handleUpdateView({ filters: [], filterTree: undefined })}
+                />
               </PopoverContent>
             </Popover>
           )}
@@ -746,13 +1235,13 @@ export function DatabaseWorkspace({
                   Sort{activeView.sorts.length > 0 ? ` (${activeView.sorts.length})` : ""}
                 </span>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 space-y-2.5 p-3">
-                <div className="text-xs font-semibold text-foreground">Sort</div>
+              <PopoverContent align="end" className="w-72 space-y-2 p-3">
+                <span className="block text-xs font-semibold text-foreground">Sort rules</span>
                 {activeView.sorts.map((sort, idx) => (
                   <div key={`${sort.prop}-${idx}`} className="flex items-center gap-1.5">
-                    <select
+                    <NativeSelect
+                      size="sm"
                       value={sort.prop}
-                      aria-label="Sort property"
                       onChange={(e) =>
                         handleUpdateView({
                           sorts: activeView.sorts.map((s, i) =>
@@ -760,14 +1249,14 @@ export function DatabaseWorkspace({
                           ),
                         })
                       }
-                      className="h-7 flex-1 rounded border border-border bg-background px-1.5 text-xs"
+                      className="flex-1 text-xs"
                     >
                       {doc.props.map((p) => (
-                        <option key={p.id} value={p.id}>
+                        <NativeSelectOption key={p.id} value={p.id}>
                           {p.name}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <button
                       type="button"
                       onClick={() =>
@@ -777,9 +1266,14 @@ export function DatabaseWorkspace({
                           ),
                         })
                       }
-                      className="h-7 cursor-pointer rounded border border-border px-2 text-xs hover:bg-surface"
+                      className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border px-2 text-xs hover:bg-surface"
                     >
-                      {sort.desc ? "Desc" : "Asc"}
+                      <PikaIcon
+                        icon={sort.desc ? ArrowDownIcon : ArrowUpIcon}
+                        className="size-3"
+                        aria-hidden="true"
+                      />
+                      <span>{sort.desc ? "Desc" : "Asc"}</span>
                     </button>
                     <button
                       type="button"
@@ -789,9 +1283,9 @@ export function DatabaseWorkspace({
                           sorts: activeView.sorts.filter((_, i) => i !== idx),
                         })
                       }
-                      className="cursor-pointer rounded px-1.5 text-xs text-muted-foreground hover:text-destructive"
+                      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
                     >
-                      ×
+                      <PikaIcon icon={MultipleCrossCancelIcon} className="size-3.5" />
                     </button>
                   </div>
                 ))}
@@ -801,7 +1295,10 @@ export function DatabaseWorkspace({
                   size="sm"
                   onClick={() =>
                     handleUpdateView({
-                      sorts: [...activeView.sorts, { prop: "title", desc: false }],
+                      sorts: [
+                        ...activeView.sorts,
+                        { prop: doc.props[0]?.id ?? "title", desc: false },
+                      ],
                     })
                   }
                   className="h-7 w-full text-xs"
@@ -812,117 +1309,44 @@ export function DatabaseWorkspace({
             </Popover>
           )}
 
-          {/* Automations Popover */}
-          <Popover>
-            <PopoverTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Database automations"
-                  title="Automations"
-                  className={
-                    (doc.automations?.length ?? 0) > 0
-                      ? "text-brand-purple"
-                      : "text-muted-foreground"
-                  }
-                />
+          {/* Properties Sidebar Trigger */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setPropertiesDialog({ open: true, target: null })}
+            title="Search, select, add, or edit database properties"
+            className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <PikaIcon icon={TagIcon} className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Properties</span>
+            <span className="rounded bg-surface px-1 py-0.25 tabular-nums text-[10px] text-muted-foreground">
+              {doc.props.length}
+            </span>
+          </Button>
+
+          {/* Automations Dialog Trigger */}
+          {!readOnlyMode && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Database automations"
+              title="Automations"
+              onClick={() => setAutomationsOpen(true)}
+              className={
+                (doc.automations?.filter((a) => a.enabled).length ?? 0) > 0
+                  ? "text-brand-purple"
+                  : "text-muted-foreground"
               }
             >
               <PikaIcon icon={SparkleAi01Icon} className="size-3.5" aria-hidden="true" />
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 space-y-2.5 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-foreground">Automations</span>
-                <span className="text-[11px] text-muted-foreground">
-                  {(doc.automations ?? []).length} rules
-                </span>
-              </div>
-              {(doc.automations ?? []).length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">
-                  Add an automatic rule when a row is added or edited.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {(doc.automations ?? []).map((auto) => (
-                    <div
-                      key={auto.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-surface/60 px-2 py-1.5 text-xs"
-                    >
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={auto.enabled}
-                          onChange={(e) =>
-                            onChangeDoc((prev) => ({
-                              ...prev,
-                              automations: (prev.automations ?? []).map((a) =>
-                                a.id === auto.id ? { ...a, enabled: e.target.checked } : a,
-                              ),
-                            }))
-                          }
-                          className="accent-brand-purple"
-                        />
-                        <span className="truncate font-medium">{auto.name}</span>
-                      </label>
-                      <button
-                        type="button"
-                        aria-label="Delete automation"
-                        onClick={() =>
-                          onChangeDoc((prev) => ({
-                            ...prev,
-                            automations: (prev.automations ?? []).filter((a) => a.id !== auto.id),
-                          }))
-                        }
-                        className="cursor-pointer text-muted-foreground hover:text-destructive"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {dateProps[0] && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const statusProp = doc.props.find((p) => p.type === "status");
-                    const doneOpt = statusProp?.options?.find((o) => o.group === "done");
-                    const newRule: DbAutomation =
-                      statusProp && doneOpt
-                        ? {
-                            id: makeDbUid("auto"),
-                            name: `When Done → set ${dateProps[0].name} to Today`,
-                            enabled: true,
-                            trigger: { type: "edit", prop: statusProp.id, to: doneOpt.id },
-                            actions: [{ prop: dateProps[0].id, now: true }],
-                          }
-                        : {
-                            id: makeDbUid("auto"),
-                            name: `On new row → set ${dateProps[0].name} to Today`,
-                            enabled: true,
-                            trigger: { type: "add" },
-                            actions: [{ prop: dateProps[0].id, now: true }],
-                          };
-                    onChangeDoc((prev) => ({
-                      ...prev,
-                      automations: [...(prev.automations ?? []), newRule],
-                    }));
-                  }}
-                  className="h-7 w-full text-xs"
-                >
-                  + Add smart date automation
-                </Button>
-              )}
-            </PopoverContent>
-          </Popover>
+            </Button>
+          )}
 
           {/* View Settings Popover */}
           {activeView && (
-            <Popover>
+            <Popover open={viewSettingsOpen} onOpenChange={setViewSettingsOpen}>
               <PopoverTrigger
                 render={
                   <Button
@@ -937,196 +1361,215 @@ export function DatabaseWorkspace({
               >
                 <PikaIcon icon={Settings01Icon} className="size-3.5" aria-hidden="true" />
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-64 space-y-3 p-3 text-xs">
-                <div className="space-y-1">
-                  <span className="font-semibold text-foreground">View name</span>
-                  <Input
-                    value={activeView.name}
-                    onChange={(e) => handleUpdateView({ name: e.target.value })}
-                    className="h-7 text-xs"
-                  />
-                </div>
-
-                {activeView.type === "board" && groupableProps.length > 0 && (
-                  <div className="space-y-1.5">
-                    <span className="font-semibold text-foreground">Group by</span>
-                    <select
-                      value={activeView.group ?? ""}
-                      aria-label="Board group property"
-                      onChange={(e) => handleUpdateView({ group: e.target.value })}
-                      className="h-7 w-full rounded border border-border bg-background px-2 text-xs"
-                    >
-                      {groupableProps.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    {doc.props.find((p) => p.id === activeView.group)?.type === "status" && (
-                      <label className="flex cursor-pointer items-center gap-1.5 pt-0.5">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeView.groupByStatusGroup)}
-                          onChange={(e) =>
-                            handleUpdateView({ groupByStatusGroup: e.target.checked })
-                          }
-                          className="accent-brand-purple"
-                        />
-                        <span>Group by To-do / In progress / Done</span>
-                      </label>
-                    )}
-                  </div>
-                )}
-
-                {(activeView.type === "calendar" || activeView.type === "timeline") &&
-                  dateProps.length > 0 && (
-                    <div className="space-y-1">
-                      <span className="font-semibold text-foreground">Date property</span>
-                      <select
-                        value={activeView.dateProp ?? ""}
-                        aria-label="Date property"
-                        onChange={(e) => handleUpdateView({ dateProp: e.target.value })}
-                        className="h-7 w-full rounded border border-border bg-background px-2 text-xs"
-                      >
-                        {dateProps.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                {activeView.type === "gallery" && (
-                  <div className="space-y-1">
-                    <span className="font-semibold text-foreground">Card size</span>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(["small", "medium", "large"] as const).map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => handleUpdateView({ cardSize: sz })}
-                          className={`cursor-pointer rounded border py-1 capitalize ${
-                            activeView.cardSize === sz
-                              ? "border-brand-purple bg-brand-purple-soft text-brand-purple"
-                              : "border-border bg-surface"
-                          }`}
-                        >
-                          {sz}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <span className="font-semibold text-foreground">Visible properties</span>
-                  <div className="max-h-36 space-y-1 overflow-y-auto">
-                    {doc.props
-                      .filter((p) => p.type !== "title")
-                      .map((p) => {
-                        const visible = !activeView.hidden.includes(p.id);
-                        return (
-                          <label
-                            key={p.id}
-                            className="flex cursor-pointer items-center justify-between rounded px-1.5 py-0.5 hover:bg-surface"
-                          >
-                            <span className="truncate">{p.name}</span>
-                            <input
-                              type="checkbox"
-                              checked={visible}
-                              onChange={(e) =>
-                                handleUpdateView({
-                                  hidden: e.target.checked
-                                    ? activeView.hidden.filter((id) => id !== p.id)
-                                    : [...activeView.hidden, p.id],
-                                })
-                              }
-                              className="accent-brand-purple"
-                            />
-                          </label>
-                        );
-                      })}
-                  </div>
-                </div>
-
-                {doc.views.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleDeleteActiveView}
-                    className="h-7 w-full border-destructive/30 text-xs text-destructive hover:bg-destructive/10"
-                  >
-                    Delete this view
-                  </Button>
-                )}
+              <PopoverContent align="end" className="w-72 p-3">
+                <DbViewSettingsContent
+                  doc={doc}
+                  view={activeView}
+                  onUpdateView={handleUpdateView}
+                  onSwitchLayout={(nextType) =>
+                    onChangeDoc((prev) => switchDatabaseViewType(prev, activeView.id, nextType))
+                  }
+                  onDuplicateView={() => {
+                    const res = duplicateDatabaseView(doc, activeView.id);
+                    onChangeDoc(() => res.nextDoc);
+                    setActiveViewId(res.viewId);
+                  }}
+                  onDeleteView={doc.views.length > 1 ? handleDeleteActiveView : undefined}
+                  onUpdateDoc={(nextDoc) => onChangeDoc(() => nextDoc)}
+                  onClose={() => setViewSettingsOpen(false)}
+                />
               </PopoverContent>
             </Popover>
           )}
 
+          {/* CSV / Markdown / HTML Export & Import */}
           {variant === "page" && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Import CSV"
-                title="Import CSV into database"
-                onClick={() => csvInputRef.current?.click()}
-                className="text-muted-foreground"
-              >
-                <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Export CSV"
-                title="Export filtered rows to CSV"
-                onClick={handleExportCsv}
-                className="text-muted-foreground"
-              >
-                <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
-              </Button>
-            </>
+            <div className="flex items-center gap-0.5">
+              {!readOnlyMode && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Import or merge CSV"
+                  title="Import / Merge CSV"
+                  onClick={() => csvInputRef.current?.click()}
+                  className="text-muted-foreground"
+                >
+                  <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Export database"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground"
+                >
+                  <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
+                  <span>Export</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuItem onClick={handleExportCsv}>Download CSV</DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleExportMarkdown}>
+                    Copy Markdown table
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleExportHtml}>
+                    Download HTML table
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           )}
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => handleAddRow(undefined, activeView?.type !== "table")}
-            className="h-8 gap-1.5 rounded-lg bg-brand-purple px-3 text-xs font-medium text-brand-purple-foreground hover:bg-brand-purple/90"
-          >
-            <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-            <span>New</span>
-          </Button>
+          {/* Split + New & Templates Button */}
+          {!readOnlyMode && (
+            <div className="flex items-center">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleAddRow(undefined, activeView?.type !== "table")}
+                className="h-8 gap-1 rounded-l-lg rounded-r-none bg-brand-purple px-2.5 text-xs font-medium text-brand-purple-foreground hover:bg-brand-purple/90"
+              >
+                <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
+                <span>New</span>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Row templates"
+                  className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90"
+                >
+                  <PikaIcon icon={ChevronDownIcon} className="size-3" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem
+                    onClick={() => handleAddRow(undefined, true, undefined, "none")}
+                  >
+                    📄 Empty row
+                  </DropdownMenuItem>
+                  {templates.length > 0 && <DropdownMenuSeparator />}
+                  {templates.map((tpl) => (
+                    <DropdownMenuItem
+                      key={tpl.id}
+                      onClick={() => handleAddRow(undefined, true, undefined, tpl.id)}
+                    >
+                      <span className="mr-1.5">{tpl.icon || "📝"}</span>
+                      <span className="flex-1 truncate">{tpl.title || "Untitled template"}</span>
+                      {doc.defaultTemplateId === tpl.id && (
+                        <span className="ml-1 text-[10px] text-brand-purple">Default</span>
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                  {templates.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {templates.map((tpl) => (
+                        <DropdownMenuItem
+                          key={`edit-${tpl.id}`}
+                          onClick={() => setPeekRowId(tpl.id)}
+                        >
+                          Edit template: {tpl.title || "Untitled"}
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleCreateTemplate}>+ New template</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Active View Body */}
+      {/* Active Filter & Sort Summary Chips Bar */}
+      {(filterNodes.length > 0 || (activeView?.sorts.length ?? 0) > 0) && activeView && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {filterNodes.map((n, idx) => {
+            const label = summarizeFilterNode(doc, n);
+            if (!label) return null;
+            return (
+              <button
+                key={`${n.id}-${idx}`}
+                type="button"
+                onClick={() => setFilterOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-purple/30 bg-brand-purple-soft/60 px-2.5 py-0.5 font-medium text-brand-purple hover:bg-brand-purple-soft"
+              >
+                <PikaIcon icon={FilterFunnelIcon} className="size-3" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+          {activeView.sorts.map((s) => {
+            const prop = doc.props.find((p) => p.id === s.prop);
+            if (!prop) return null;
+            return (
+              <button
+                key={`chip-sort-${s.prop}`}
+                type="button"
+                onClick={() =>
+                  handleUpdateView({
+                    sorts: activeView.sorts.map((x) =>
+                      x.prop === s.prop ? { ...x, desc: !x.desc } : x,
+                    ),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground hover:border-brand-purple/40"
+              >
+                <PikaIcon icon={s.desc ? ArrowDownIcon : ArrowUpIcon} className="size-3" />
+                <span>{prop.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* View Content */}
       {activeView?.type === "table" && (
         <DbTableView
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
+          searchActive={searchQuery.trim().length > 0}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onUpdateRowIcon={handleUpdateRowIcon}
           onAddOption={handleAddOption}
           onChangeOptionColor={handleChangeOptionColor}
           onAddRow={() => handleAddRow()}
+          onAddRowWithPreset={(preset) => handleAddRow(preset, false)}
           onDeleteRows={handleDeleteRows}
+          onDuplicateRows={handleDuplicateRows}
+          onReorderRows={handleReorderRows}
+          onAddSubitem={handleAddSubitem}
+          onMakeTopLevel={handleMakeTopLevel}
+          onToggleSubOpen={handleToggleSubOpen}
+          onBulkUpdateDoc={(next) => onChangeDoc(() => next)}
           onOpenRow={(id) => setPeekRowId(id)}
           onOpenVaultNote={onOpenWikiLink}
           onResizeColumn={(propId, width) =>
             handleUpdateView({ widths: { ...activeView.widths, [propId]: width } })
           }
           onUpdateView={handleUpdateView}
-          onAddProperty={handleAddProperty}
+          onAddProperty={(type, name) => handleAddProperty(type, name)}
+          onInsertPropertyRelative={handleInsertPropertyRelative}
+          onReorderColumnTo={handleReorderColumnTo}
           onUpdateProperty={handleUpdateProperty}
+          onRenameProperty={handleRenameProperty}
           onDeleteProperty={handleDeleteProperty}
+          onEditProperty={(propId) => setPropertiesDialog({ open: true, target: propId })}
+          onDuplicateProperty={(propId) => handleDuplicateProperty(propId)}
+          onMoveProperty={(propId, direction) =>
+            handleReorderProperty(propId, direction, activeView.id)
+          }
+          onManageProperties={() => setPropertiesDialog({ open: true, target: null })}
+          onOpenAddPropertySidebar={() => setPropertiesDialog({ open: true, target: "__add__" })}
+          onExecuteButton={handleExecuteButton}
+          onUpdatePeople={(people, defaultPersonId) =>
+            onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+          }
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1135,14 +1578,26 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onAddOption={handleAddOption}
           onChangeOptionColor={handleChangeOptionColor}
           onAddRowWithPreset={(preset) => handleAddRow(preset, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onDuplicateRow={(id) => handleDuplicateRows([id])}
+          onDeleteRow={(id) => handleDeleteRows([id])}
+          onAddSubitem={handleAddSubitem}
           onOpenVaultNote={onOpenWikiLink}
+          onUpdateView={handleUpdateView}
+          onExecuteButton={handleExecuteButton}
+          onUpdatePeople={(people, defaultPersonId) =>
+            onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+          }
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1151,10 +1606,21 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
+          searchActive={searchQuery.trim().length > 0}
+          formulaCache={formulaCache}
+          externalDbs={externalDbs}
+          vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
+          onUpdateTimelineSpan={handleUpdateTimelineSpan}
+          onLinkDependency={handleLinkDependency}
+          onUnlinkDependency={handleUnlinkDependency}
+          onToggleSubOpen={handleToggleSubOpen}
           onUpdateView={handleUpdateView}
           onAddRowWithPreset={(preset) => handleAddRow(preset, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1163,8 +1629,12 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           onUpdateView={handleUpdateView}
+          onOpenRow={(id) => setPeekRowId(id)}
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1173,14 +1643,29 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
+          searchActive={searchQuery.trim().length > 0}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onAddOption={handleAddOption}
           onChangeOptionColor={handleChangeOptionColor}
           onAddRow={(preset) => handleAddRow(preset, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onDuplicateRow={(id) => handleDuplicateRows([id])}
+          onDeleteRow={(id) => handleDeleteRows([id])}
+          onAddSubitem={handleAddSubitem}
+          onMakeTopLevel={handleMakeTopLevel}
+          onToggleSubOpen={handleToggleSubOpen}
+          onUpdateView={handleUpdateView}
           onOpenVaultNote={onOpenWikiLink}
+          onExecuteButton={handleExecuteButton}
+          onUpdatePeople={(people, defaultPersonId) =>
+            onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+          }
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1189,14 +1674,27 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onAddOption={handleAddOption}
           onChangeOptionColor={handleChangeOptionColor}
           onAddRow={(preset) => handleAddRow(preset, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onDuplicateRow={(id) => handleDuplicateRows([id])}
+          onDeleteRow={(id) => handleDeleteRows([id])}
+          onAddSubitem={handleAddSubitem}
+          onMakeTopLevel={handleMakeTopLevel}
+          onUpdateView={handleUpdateView}
           onOpenVaultNote={onOpenWikiLink}
+          onExecuteButton={handleExecuteButton}
+          onUpdatePeople={(people, defaultPersonId) =>
+            onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+          }
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1205,13 +1703,18 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onAddOption={handleAddOption}
           onAddRow={(preset) => handleAddRow(preset, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onUpdateView={handleUpdateView}
           onOpenVaultNote={onOpenWikiLink}
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1220,14 +1723,24 @@ export function DatabaseWorkspace({
           doc={doc}
           view={activeView}
           rows={filteredRows}
+          hasActiveFilter={hasActiveFilter}
           formulaCache={formulaCache}
+          externalDbs={externalDbs}
           vaultFiles={allFiles}
+          readOnlyMode={readOnlyMode}
           onUpdateValue={handleUpdateValue}
           onAddOption={handleAddOption}
           onChangeOptionColor={handleChangeOptionColor}
           onAddRow={() => handleAddRow(undefined, true)}
           onOpenRow={(id) => setPeekRowId(id)}
+          onDuplicateRow={(id) => handleDuplicateRows([id])}
+          onDeleteRow={(id) => handleDeleteRows([id])}
           onOpenVaultNote={onOpenWikiLink}
+          onExecuteButton={handleExecuteButton}
+          onUpdatePeople={(people, defaultPersonId) =>
+            onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+          }
+          onClearFilters={handleClearFilters}
         />
       )}
 
@@ -1235,24 +1748,36 @@ export function DatabaseWorkspace({
         <DbFormView
           doc={doc}
           view={activeView}
+          externalDbs={externalDbs}
+          vaultFiles={allFiles}
+          onUpdateView={handleUpdateView}
+          onAddProperty={(type, name) => handleAddProperty(type, name)}
           onSubmitNewRow={(title, preset) => handleAddRow(preset, false, title)}
+          onOpenRow={(id) => setPeekRowId(id)}
         />
       )}
 
-      {/* Row Side Peek Drawer */}
+      {/* Row Peek (Side / Center / Full) */}
       <DbRowPeek
         doc={doc}
         rows={filteredRows}
         activeRowId={peekRowId}
+        openMode={activeView?.openMode ?? "side"}
         formulaCache={formulaCache}
+        externalDbs={externalDbs}
         vaultFiles={allFiles}
         settings={settings}
         currentFilePath={currentFilePath}
+        readOnlyMode={readOnlyMode}
         onClose={() => setPeekRowId(null)}
+        onChangeOpenMode={(mode) => handleUpdateView({ openMode: mode })}
         onSelectRow={(id) => setPeekRowId(id)}
         onUpdateRowTitle={(rowId, nextTitle) => handleUpdateValue(rowId, "title", nextTitle)}
+        onUpdateRowIcon={handleUpdateRowIcon}
+        onUpdateRowCover={handleUpdateRowCover}
         onUpdateValue={handleUpdateValue}
         onUpdateRowBody={(rowId, nextBody) => {
+          if (readOnlyMode) return;
           const now = new Date().toISOString();
           onChangeDoc((prev) => ({
             ...prev,
@@ -1264,8 +1789,87 @@ export function DatabaseWorkspace({
         onAddOption={handleAddOption}
         onChangeOptionColor={handleChangeOptionColor}
         onDeleteRow={(rowId) => handleDeleteRows([rowId])}
+        onDuplicateRow={(rowId) => handleDuplicateRows([rowId])}
+        onAddSubitem={handleAddSubitem}
+        onApplyTemplate={(rowId, tplId) =>
+          onChangeDoc((prev) => applyTemplateToExistingRow(prev, rowId, tplId))
+        }
+        onSetDefaultTemplate={(templateId) =>
+          onChangeDoc((prev) => ({ ...prev, defaultTemplateId: templateId }))
+        }
         onPromoteToNote={handlePromoteToNote}
         onOpenVaultNote={onOpenWikiLink}
+        onExecuteButton={handleExecuteButton}
+        onUpdatePeople={(people, defaultPersonId) =>
+          onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+        }
+        onAddProperty={(type, name) => handleAddProperty(type, name)}
+        onEditProperty={(propId) => setPropertiesDialog({ open: true, target: propId })}
+        onDeleteProperty={handleDeleteProperty}
+        onManageProperties={() => setPropertiesDialog({ open: true, target: null })}
+        onOpenAddPropertySidebar={() => setPropertiesDialog({ open: true, target: "__add__" })}
+      />
+
+      {/* Searchable Slide Sidebar for Properties (Left on Desktop, Bottom on Mobile) */}
+      <DbPropertiesSidebar
+        open={propertiesDialog.open}
+        onOpenChange={(open) => setPropertiesDialog((prev) => ({ ...prev, open }))}
+        doc={doc}
+        activeView={activeView}
+        formulaCache={formulaCache}
+        externalDbs={externalDbs}
+        initialTarget={propertiesDialog.target}
+        onAddProperty={(type, name) => handleAddProperty(type, name)}
+        onUpdateProperty={handleUpdateProperty}
+        onRenameProperty={handleRenameProperty}
+        onChangePropertyType={handleChangePropertyType}
+        onDeleteProperty={handleDeleteProperty}
+        onDuplicateProperty={handleDuplicateProperty}
+        onReorderProperty={(propId, direction) => handleReorderProperty(propId, direction)}
+        onTogglePropertyVisible={
+          activeView
+            ? (propId, visible) =>
+                handleUpdateView({
+                  hidden: visible
+                    ? activeView.hidden.filter((id) => id !== propId)
+                    : Array.from(new Set([...activeView.hidden, propId])),
+                })
+            : undefined
+        }
+        onAddOption={handleAddOption}
+        onChangeOptionColor={handleChangeOptionColor}
+        onDeleteOption={handleDeleteOption}
+        onToggleStatusDefault={(propId, optionId) =>
+          onChangeDoc((prev) => toggleStatusDefaultOption(prev, propId, optionId))
+        }
+        onPairSelfRelation={(propId) =>
+          onChangeDoc((prev) => pairSelfRelationProperty(prev, propId))
+        }
+        onUpdatePeople={(people, defaultPersonId) =>
+          onChangeDoc((prev) => ({ ...prev, people, defaultPersonId }))
+        }
+      />
+
+      {/* Automations Modal */}
+      <DbAutomationsDialog
+        open={automationsOpen}
+        onOpenChange={setAutomationsOpen}
+        doc={doc}
+        onUpdateAutomations={(automations: DbAutomation[]) =>
+          onChangeDoc((prev) => ({ ...prev, automations }))
+        }
+      />
+
+      {/* CSV Merge / Upsert Dialog */}
+      <DbCsvMergeDialog
+        open={csvMergeState.open}
+        csvText={csvMergeState.text}
+        doc={doc}
+        onOpenChange={(open) => setCsvMergeState((prev) => ({ ...prev, open }))}
+        onApply={(nextDoc, summary) => {
+          onChangeDoc(() => nextDoc);
+          setNotice({ kind: "success", text: summary });
+        }}
       />
     </div>
   );

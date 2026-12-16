@@ -66,6 +66,7 @@ export interface BlockEditorProps {
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
   onDownloadMarkdown: () => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+  onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
 }
 
 const OutlinePanelContent = React.memo(function OutlinePanelContent({
@@ -202,6 +203,7 @@ function BlockEditorSession({
   onOpenOrCreateCanvas,
   onDownloadMarkdown,
   onCreateStandaloneNote,
+  onUpdateExternalFile,
 }: BlockEditorProps) {
   const initialSplit = React.useMemo(() => splitFrontmatter(file.content), [file.content]);
   const [frontmatter, setFrontmatter] = React.useState(initialSplit.frontmatter);
@@ -566,6 +568,7 @@ function BlockEditorSession({
                   settings={settings}
                   onOpenWikiLink={onOpenWikiLink}
                   onCreateStandaloneNote={onCreateStandaloneNote}
+                  onUpdateExternalFile={onUpdateExternalFile}
                   onChangeBody={handleBlockNoteBodyChange}
                   scrollHandlerRef={headingScrollRef}
                   openSlashMenuRef={openSlashMenuRef}

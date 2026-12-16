@@ -32,6 +32,7 @@ export interface VaultDatabaseViewProps {
   onOpenWikiLink: (target: string) => void;
   onDownloadMarkdown: () => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
+  onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
 }
 
 export function VaultDatabaseView({
@@ -45,6 +46,7 @@ export function VaultDatabaseView({
   onOpenWikiLink,
   onDownloadMarkdown,
   onCreateStandaloneNote,
+  onUpdateExternalFile,
 }: VaultDatabaseViewProps) {
   const [doc, setDoc] = React.useState<ModusDatabaseDoc>(() =>
     parseDatabaseMarkdown(file.content, file.title),
@@ -54,23 +56,29 @@ export function VaultDatabaseView({
 
   const lastFilePathRef = React.useRef(file.path);
 
+  const docRef = React.useRef(doc);
+  React.useEffect(() => {
+    docRef.current = doc;
+  }, [doc]);
+
   React.useEffect(() => {
     if (lastFilePathRef.current !== file.path) {
       lastFilePathRef.current = file.path;
-      setDoc(parseDatabaseMarkdown(file.content, file.title));
+      const parsed = parseDatabaseMarkdown(file.content, file.title);
+      docRef.current = parsed;
+      setDoc(parsed);
       setRawSource(file.content);
     }
   }, [file.content, file.path, file.title]);
 
   const commitDoc = React.useCallback(
     (updater: (prev: ModusDatabaseDoc) => ModusDatabaseDoc) => {
-      setDoc((prev) => {
-        const next = updater(prev);
-        const serialized = serializeDatabaseMarkdown(next);
-        setRawSource(serialized);
-        onChangeMarkdown(serialized);
-        return next;
-      });
+      const next = updater(docRef.current);
+      docRef.current = next;
+      const serialized = serializeDatabaseMarkdown(next);
+      setDoc(next);
+      setRawSource(serialized);
+      onChangeMarkdown(serialized);
     },
     [onChangeMarkdown],
   );
@@ -88,7 +96,13 @@ export function VaultDatabaseView({
           {file.folder && (
             <span className="hidden truncate text-muted-foreground sm:inline">{file.folder} /</span>
           )}
-          <h1 className="truncate text-xs font-medium text-foreground">{doc.title}</h1>
+          <h1
+            id="workspace-content"
+            tabIndex={-1}
+            className="truncate text-xs font-medium text-foreground outline-none"
+          >
+            {doc.title}
+          </h1>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
             {saveState === "saved" && (
@@ -131,8 +145,9 @@ export function VaultDatabaseView({
             type="button"
             variant="outline"
             size="sm"
+            aria-pressed={sourceMode}
             onClick={() => setSourceMode((prev) => !prev)}
-            className={`h-8 gap-1.5 px-2.5 text-xs ${sourceMode ? "border-brand-purple/50 bg-brand-purple-soft text-brand-purple" : ""}`}
+            className={`h-8 gap-1.5 px-2.5 text-xs [@media(pointer:coarse)]:min-h-10 ${sourceMode ? "border-brand-purple/50 bg-brand-purple-soft text-brand-purple" : ""}`}
           >
             <PikaIcon icon={CodeIcon} className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{sourceMode ? "Views" : ".db.md"}</span>
@@ -141,9 +156,13 @@ export function VaultDatabaseView({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={file.pinned ? "Unpin database" : "Pin database"}
+            aria-label={file.pinned ? "Remove from Favorites" : "Add to Favorites"}
+            aria-pressed={file.pinned}
+            title={file.pinned ? "Remove from Favorites" : "Add to Favorites"}
             onClick={onTogglePin}
-            className={file.pinned ? "text-brand-purple" : "text-muted-foreground"}
+            className={`[@media(pointer:coarse)]:size-10 ${
+              file.pinned ? "bg-brand-purple-soft text-brand-purple" : "text-muted-foreground"
+            }`}
           >
             <PikaIcon icon={StarIcon} className="size-4" aria-hidden="true" />
           </Button>
@@ -152,8 +171,9 @@ export function VaultDatabaseView({
             variant="ghost"
             size="icon-sm"
             aria-label="Download .db.md file"
+            title="Download .db.md file"
             onClick={onDownloadMarkdown}
-            className="text-muted-foreground"
+            className="text-muted-foreground [@media(pointer:coarse)]:size-10"
           >
             <PikaIcon icon={DownloadBarDownIcon} className="size-4" aria-hidden="true" />
           </Button>
@@ -190,6 +210,7 @@ export function VaultDatabaseView({
               variant="page"
               onOpenWikiLink={onOpenWikiLink}
               onCreateStandaloneNote={onCreateStandaloneNote}
+              onUpdateExternalFile={onUpdateExternalFile}
             />
           )}
         </div>
