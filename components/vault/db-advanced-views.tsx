@@ -1620,7 +1620,13 @@ export function DbChartView({
           className="py-8"
         />
       ) : chartRows.length === 0 ? (
-        <div className="py-12 text-center text-xs text-muted-foreground">No chart data.</div>
+        <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+          <p className="text-xs font-medium text-foreground">No chart data to plot</p>
+          <p className="max-w-xs text-[11px] leading-relaxed text-muted-foreground">
+            The current rows don&apos;t have values for this chart configuration yet. Try a
+            different X-axis, date unit, or add values to the plotted property.
+          </p>
+        </div>
       ) : (
         <ChartContainer config={{}} className={`${heightClass} w-full`}>
           {cfg.kind === "bar" ? (

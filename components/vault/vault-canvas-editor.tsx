@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   CheckTickCircleIcon,
   DownloadBarDownIcon,
   File02Icon,
@@ -49,6 +50,7 @@ export interface VaultCanvasEditorProps {
   onOpenWikiLink: (targetName: string) => void;
   onOpenGraphMap: () => void;
   onDownloadMarkdown: () => void;
+  onCloseFile?: () => void;
 }
 
 /**
@@ -65,6 +67,7 @@ function VaultCanvasEditorSession({
   onOpenWikiLink,
   onOpenGraphMap,
   onDownloadMarkdown,
+  onCloseFile,
 }: VaultCanvasEditorProps) {
   const [linkDialogOpen, setLinkDialogOpen] = React.useState(false);
   const insertLinksRef = React.useRef<((targets: VaultFileRecord[]) => void) | null>(null);
@@ -101,6 +104,19 @@ function VaultCanvasEditorSession({
       {/* Canvas Header Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-2.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground">
+          {onCloseFile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Back to Home"
+              title="Close canvas (Back to Home)"
+              onClick={onCloseFile}
+              className="hidden size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground md:inline-flex"
+            >
+              <PikaIcon icon={ArrowLeftIcon} className="size-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <span className="inline-flex items-center gap-1.5 rounded-md bg-brand-purple-soft px-2 py-0.5 font-medium text-brand-purple">
             <PikaIcon icon={LayerThreeIcon} className="size-3.5" aria-hidden="true" />
             <span>Canvas</span>

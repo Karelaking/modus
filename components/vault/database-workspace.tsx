@@ -1057,6 +1057,7 @@ export function DatabaseWorkspace({
               if (e.key === "Enter") e.currentTarget.blur();
             }}
             aria-label="Database title"
+            placeholder="Untitled database"
             className="-mx-1 h-auto rounded-md border-0 bg-transparent px-1 font-heading text-2xl font-semibold tracking-tight shadow-none transition-colors hover:bg-surface/60 focus-visible:bg-surface/70 focus-visible:ring-2 focus-visible:ring-brand-purple/40 sm:text-3xl"
           />
           {doc.description && <p className="text-xs text-muted-foreground">{doc.description}</p>}
@@ -1074,6 +1075,7 @@ export function DatabaseWorkspace({
               readOnly={readOnlyMode && !isLinkedView}
               onChange={(e) => onChangeDoc((prev) => ({ ...prev, title: e.target.value }))}
               aria-label="Inline database title"
+              placeholder="Untitled database"
               className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 font-heading text-base font-semibold tracking-tight shadow-none focus-visible:ring-1 focus-visible:ring-brand-purple/40"
             />
             {isLinkedView && (
@@ -1516,7 +1518,7 @@ export function DatabaseWorkspace({
               </PopoverContent>
             </Popover>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* CSV / Markdown / HTML Export & Import */}
             {variant === "page" && (
               <div className="flex items-center gap-0.5">
@@ -1536,7 +1538,7 @@ export function DatabaseWorkspace({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Export database"
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
                   >
                     <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
                     <span>Export</span>
@@ -1569,7 +1571,7 @@ export function DatabaseWorkspace({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Row templates"
-                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90"
+                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-[-2px]"
                   >
                     <PikaIcon icon={ChevronDownIcon} className="size-3" aria-hidden="true" />
                   </DropdownMenuTrigger>

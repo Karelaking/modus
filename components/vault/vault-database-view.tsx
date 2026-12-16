@@ -4,6 +4,7 @@ import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   CheckTickCircleIcon,
   CodeIcon,
   DatabaseIcon,
@@ -31,6 +32,7 @@ export interface VaultDatabaseViewProps {
   onTogglePin: () => void;
   onOpenWikiLink: (target: string) => void;
   onDownloadMarkdown: () => void;
+  onCloseFile?: () => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
 }
@@ -45,6 +47,7 @@ export function VaultDatabaseView({
   onTogglePin,
   onOpenWikiLink,
   onDownloadMarkdown,
+  onCloseFile,
   onCreateStandaloneNote,
   onUpdateExternalFile,
 }: VaultDatabaseViewProps) {
@@ -88,6 +91,19 @@ export function VaultDatabaseView({
       {/* Top Utility Bar */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-background/95 px-4 py-2 backdrop-blur-md sm:px-6">
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {onCloseFile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Back to Home"
+              title="Close file (Back to Home)"
+              onClick={onCloseFile}
+              className="hidden size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground md:inline-flex"
+            >
+              <PikaIcon icon={ArrowLeftIcon} className="size-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <PikaIcon
             icon={DatabaseIcon}
             className="size-3.5 shrink-0 text-brand-purple"

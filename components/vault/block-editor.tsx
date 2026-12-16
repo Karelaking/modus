@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   CheckTickCircleIcon,
   CodeIcon,
   DatabaseIcon,
@@ -65,6 +66,7 @@ export interface BlockEditorProps {
   onOpenWikiLink: (noteName: string) => void;
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
   onDownloadMarkdown: () => void;
+  onCloseFile?: () => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
 }
@@ -202,6 +204,7 @@ function BlockEditorSession({
   onOpenWikiLink,
   onOpenOrCreateCanvas,
   onDownloadMarkdown,
+  onCloseFile,
   onCreateStandaloneNote,
   onUpdateExternalFile,
 }: BlockEditorProps) {
@@ -280,6 +283,19 @@ function BlockEditorSession({
       {/* Sticky Document Top Utility Toolbar */}
       <div className="sticky top-12 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/90 px-4 py-2.5 backdrop-blur-md sm:px-6 md:top-0">
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {onCloseFile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Back to Home"
+              title="Close file (Back to Home)"
+              onClick={onCloseFile}
+              className="hidden size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground md:inline-flex"
+            >
+              <PikaIcon icon={ArrowLeftIcon} className="size-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <PikaIcon
             icon={File02Icon}
             className="size-3.5 shrink-0 text-brand-purple"

@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
+  ArrowLeftIcon,
   CheckTickCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -565,6 +566,40 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     [vaultState.files, vaultState.folders],
   );
 
+  // Keep native document-app history: remember Home base and flush edits on browser Back
+  React.useEffect(() => {
+    if (routeMode === "overview" && !noteQuery && typeof window !== "undefined") {
+      window.sessionStorage.setItem("modus:home-history", "1");
+    }
+  }, [noteQuery, routeMode]);
+
+  const openFileInWorkspace = React.useCallback(
+    (notePath: string) => {
+      const url = `/dashboard?note=${encodeURIComponent(notePath)}`;
+      const hasHomeBase =
+        typeof window !== "undefined" &&
+        window.sessionStorage.getItem("modus:home-history") === "1";
+      // Never stack open files in browser history; Back should close the file and return Home
+      if (noteQuery || (routeMode !== "overview" && hasHomeBase)) {
+        router.replace(url);
+      } else {
+        router.push(url);
+      }
+    },
+    [noteQuery, routeMode, router],
+  );
+
+  const handleCloseActiveFile = React.useCallback(async () => {
+    await flushPendingSave();
+    const hasHomeBase =
+      typeof window !== "undefined" && window.sessionStorage.getItem("modus:home-history") === "1";
+    if (noteQuery && hasHomeBase && routeMode === "overview") {
+      router.back();
+      return;
+    }
+    router.replace("/dashboard");
+  }, [flushPendingSave, noteQuery, routeMode, router]);
+
   const navigateToNote = React.useCallback(
     async (notePath: string) => {
       await flushPendingSave();
@@ -579,10 +614,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           // Recording recents is non-blocking; still open the note cleanly
         }
       }
-      const routeBase = isCanvasFilePath(notePath) ? "/dashboard/canvas" : "/dashboard/recent";
-      router.push(`${routeBase}?note=${encodeURIComponent(notePath)}`);
+      openFileInWorkspace(notePath);
     },
-    [flushPendingSave, router],
+    [flushPendingSave, openFileInWorkspace],
   );
 
   const handleMarkdownChange = React.useCallback(
@@ -628,13 +662,18 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         });
       }
     };
+    const onPopState = () => {
+      void flushPendingSave();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("focus", onFocusSync);
+    window.addEventListener("popstate", onPopState);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("focus", onFocusSync);
+      window.removeEventListener("popstate", onPopState);
     };
-  }, []);
+  }, [flushPendingSave]);
 
   React.useEffect(() => {
     return () => {
@@ -657,8 +696,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       });
       await refreshVault();
       setWorkspaceError(null);
-      const routeBase = isCanvasFilePath(createdPath) ? "/dashboard/canvas" : "/dashboard/recent";
-      router.push(`${routeBase}?note=${encodeURIComponent(createdPath)}`);
+      openFileInWorkspace(createdPath);
     } catch (err) {
       setWorkspaceError(
         err instanceof Error ? err.message : "Could not open or create linked note.",
@@ -695,7 +733,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       );
       await refreshVault();
       setWorkspaceError(null);
-      router.push(`/dashboard/canvas?note=${encodeURIComponent(createdPath)}`);
+      openFileInWorkspace(createdPath);
     } catch (err) {
       setWorkspaceError(
         err instanceof Error ? err.message : "Could not open or create linked canvas.",
@@ -715,8 +753,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       setNewNoteModal({ open: false, folder: "", title: "", kind: "note" });
       await refreshVault();
       setWorkspaceError(null);
-      const routeBase = isCanvasFilePath(createdPath) ? "/dashboard/canvas" : "/dashboard/recent";
-      router.push(`${routeBase}?note=${encodeURIComponent(createdPath)}`);
+      openFileInWorkspace(createdPath);
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not create note on disk.");
     } finally {
@@ -748,8 +785,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       await refreshVault();
       setWorkspaceError(null);
       if (activeNotePath === oldPath) {
-        const routeBase = isCanvasFilePath(nextPath) ? "/dashboard/canvas" : "/dashboard/recent";
-        router.push(`${routeBase}?note=${encodeURIComponent(nextPath)}`);
+        openFileInWorkspace(nextPath);
       }
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not rename or move page.");
@@ -769,14 +805,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         setWorkspaceError(null);
         if (activeNotePath === targetPath) {
           setSaveState("saved");
-          router.push("/dashboard/recent");
+          void handleCloseActiveFile();
         }
       } catch (err) {
         setDeleteTarget(null);
         setWorkspaceError(err instanceof Error ? err.message : "Could not delete page from disk.");
       }
     },
-    [activeNotePath, refreshVault, router],
+    [activeNotePath, handleCloseActiveFile, refreshVault],
   );
 
   const handleConfirmDelete = async () => {
@@ -802,7 +838,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           (activeNotePath === targetFolder || activeNotePath.startsWith(`${targetFolder}/`))
         ) {
           setSaveState("saved");
-          router.push("/dashboard/recent");
+          void handleCloseActiveFile();
         }
       } catch (err) {
         setDeleteFolderTarget(null);
@@ -811,7 +847,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
         );
       }
     },
-    [activeNotePath, refreshVault, router],
+    [activeNotePath, handleCloseActiveFile, refreshVault],
   );
 
   const handleConfirmDeleteFolder = async () => {
@@ -855,7 +891,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       await refreshVault();
       setWorkspaceError(null);
       if (lastImported) {
-        router.push(`/dashboard/recent?note=${encodeURIComponent(lastImported)}`);
+        openFileInWorkspace(lastImported);
       }
     } catch (err) {
       setWorkspaceError(err instanceof Error ? err.message : "Could not import Markdown files.");
@@ -896,7 +932,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     setVaultSwitcherOpen(false);
     setRevisitOnboarding(false);
     if (resetActiveNote && noteQuery) {
-      router.push(routeMode === "overview" ? "/dashboard" : "/dashboard/recent");
+      router.replace(routeMode === "overview" ? "/dashboard" : "/dashboard/recent");
     }
   };
 
@@ -967,8 +1003,12 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
   }, [flushPendingSave]);
 
   const handleOpenGraphMap = React.useCallback(() => {
-    router.push("/dashboard/map");
-  }, [router]);
+    if (noteQuery || routeMode !== "overview") {
+      router.replace("/dashboard/map");
+    } else {
+      router.push("/dashboard/map");
+    }
+  }, [noteQuery, routeMode, router]);
 
   const handleDownloadActiveFile = React.useCallback(() => {
     if (!displayedEditorFile) return;
@@ -1225,7 +1265,13 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "overview" && !activeFile}
                     aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard" aria-label="Home" />}
+                    render={
+                      <Link
+                        href="/dashboard"
+                        replace={Boolean(noteQuery) || routeMode !== "overview"}
+                        aria-label="Home"
+                      />
+                    }
                   >
                     <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
                     <span>Home</span>
@@ -1236,7 +1282,13 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "recent" && !activeFile}
                     aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/recent" aria-label="Library" />}
+                    render={
+                      <Link
+                        href="/dashboard/recent"
+                        replace={Boolean(noteQuery) || routeMode !== "overview"}
+                        aria-label="Library"
+                      />
+                    }
                   >
                     <PikaIcon
                       icon={LayoutGridStackLeftIcon}
@@ -1251,7 +1303,13 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "canvas" || isCanvasActive}
                     aria-current={routeMode === "canvas" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/canvas" aria-label="Canvas" />}
+                    render={
+                      <Link
+                        href="/dashboard/canvas"
+                        replace={Boolean(noteQuery) || routeMode !== "overview"}
+                        aria-label="Canvas"
+                      />
+                    }
                   >
                     <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
                     <span>Canvas</span>
@@ -1262,7 +1320,13 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   <SidebarMenuButton
                     isActive={routeMode === "map" && !activeFile}
                     aria-current={routeMode === "map" && !activeFile ? "page" : undefined}
-                    render={<Link href="/dashboard/map" aria-label="Vault Map" />}
+                    render={
+                      <Link
+                        href="/dashboard/map"
+                        replace={Boolean(noteQuery) || routeMode !== "overview"}
+                        aria-label="Vault Map"
+                      />
+                    }
                   >
                     <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
                     <span>Map</span>
@@ -1563,6 +1627,19 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/95 px-3 backdrop-blur-md md:hidden"
         >
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {displayedEditorFile ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Back to Home"
+                title="Close file (Back to Home)"
+                onClick={() => void handleCloseActiveFile()}
+                className="size-9 shrink-0 rounded-lg text-foreground hover:bg-surface"
+              >
+                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
+              </Button>
+            ) : null}
             <SidebarTrigger className="size-9 shrink-0 rounded-lg text-foreground hover:bg-surface" />
             <span className="truncate text-sm font-semibold tracking-tight text-foreground">
               {displayedEditorFile
@@ -1580,6 +1657,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
           <nav aria-label="Workspace quick links" className="flex shrink-0 items-center gap-1">
             <Link
               href="/dashboard"
+              replace={Boolean(noteQuery) || routeMode !== "overview"}
               aria-label="Home"
               aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
               className={cn(
@@ -1595,6 +1673,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </Link>
             <Link
               href="/dashboard/recent"
+              replace={Boolean(noteQuery) || routeMode !== "overview"}
               aria-label="Library"
               aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
               className={cn(
@@ -1610,6 +1689,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </Link>
             <Link
               href="/dashboard/canvas"
+              replace={Boolean(noteQuery) || routeMode !== "overview"}
               aria-label="Canvas"
               aria-current={routeMode === "canvas" ? "page" : undefined}
               className={cn(
@@ -1625,6 +1705,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             </Link>
             <Link
               href="/dashboard/map"
+              replace={Boolean(noteQuery) || routeMode !== "overview"}
               aria-label="Vault Map"
               aria-current={routeMode === "map" ? "page" : undefined}
               className={cn(
@@ -1703,6 +1784,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               onOpenGraphMap={handleOpenGraphMap}
               onDownloadMarkdown={handleDownloadActiveFile}
+              onCloseFile={() => void handleCloseActiveFile()}
             />
           ) : isDatabaseActive ? (
             <VaultDatabaseView
@@ -1715,6 +1797,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               onTogglePin={() => void handleToggleFavorite(displayedEditorFile)}
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               onDownloadMarkdown={handleDownloadActiveFile}
+              onCloseFile={() => void handleCloseActiveFile()}
               onCreateStandaloneNote={async (title, body, folder) => {
                 try {
                   const created = await createVaultNote(folder, title, body, { kind: "note" });
@@ -1741,6 +1824,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               onOpenOrCreateCanvas={(src) => void handleOpenOrCreateCanvas(src)}
               onDownloadMarkdown={handleDownloadActiveFile}
+              onCloseFile={() => void handleCloseActiveFile()}
               onCreateStandaloneNote={async (title, body, folder) => {
                 try {
                   const created = await createVaultNote(folder, title, body, { kind: "note" });
@@ -1807,7 +1891,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => router.push("/dashboard/map")}
+                onClick={handleOpenGraphMap}
                 className="gap-1.5 text-xs"
               >
                 <PikaIcon
