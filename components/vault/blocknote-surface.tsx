@@ -20,7 +20,6 @@ import { DatabaseWorkspace } from "@/components/vault/database-workspace";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
 import {
   createBlankDatabaseDoc,
-  createStarterDatabaseDoc,
   type DbViewType,
   type ModusDatabaseDoc,
   parseDatabaseJson,
@@ -571,15 +570,9 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   }, [editor, openSlashMenuRef]);
 
   const insertInlineDatabaseBlock = React.useCallback(
-    (
-      initialView: DbViewType = "table",
-      replaceCurrentEmpty = false,
-      template: "blank" | "starter" = "blank",
-    ) => {
+    (initialView: DbViewType = "table", replaceCurrentEmpty = false) => {
       const dbJson = serializeDatabaseJson(
-        template === "starter"
-          ? createStarterDatabaseDoc("Tasks", initialView)
-          : createBlankDatabaseDoc("Untitled Database", initialView),
+        createBlankDatabaseDoc("Untitled Database", initialView),
       );
       const newBlock = {
         type: "modusDatabase" as const,
@@ -646,52 +639,45 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       const inlineDbItems: DefaultReactSuggestionItem[] = [
         {
           title: "Inline Database",
-          subtext: "Create a clean empty database inside this note from scratch",
+          subtext: "Create an empty database inside this note from scratch",
           aliases: ["database", "db", "notion", "collection", "inline", "empty", "blank"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("table", true, "blank"),
+          onItemClick: () => insertInlineDatabaseBlock("table", true),
         },
         {
           title: "Database — Board",
-          subtext: "Create a clean empty Kanban Board database in this note",
+          subtext: "Create an empty Kanban Board database in this note",
           aliases: ["board", "kanban", "status", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("board", true, "blank"),
+          onItemClick: () => insertInlineDatabaseBlock("board", true),
         },
         {
           title: "Database — Calendar",
-          subtext: "Create a clean empty Calendar database in this note",
+          subtext: "Create an empty Calendar database in this note",
           aliases: ["calendar", "schedule", "events", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("calendar", true, "blank"),
+          onItemClick: () => insertInlineDatabaseBlock("calendar", true),
         },
         {
           title: "Database — Gallery",
-          subtext: "Create a clean empty Gallery database in this note",
+          subtext: "Create an empty Gallery database in this note",
           aliases: ["gallery", "cards", "grid", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("gallery", true, "blank"),
+          onItemClick: () => insertInlineDatabaseBlock("gallery", true),
         },
         {
           title: "Database — Timeline",
-          subtext: "Create a clean empty Timeline database in this note",
+          subtext: "Create an empty Timeline database in this note",
           aliases: ["timeline", "gantt", "roadmap", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("timeline", true, "blank"),
+          onItemClick: () => insertInlineDatabaseBlock("timeline", true),
         },
         {
           title: "Database — Chart",
-          subtext: "Create a clean empty Chart database in this note",
+          subtext: "Create an empty Chart database in this note",
           aliases: ["chart", "graph", "analytics", "db"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("chart", true, "blank"),
-        },
-        {
-          title: "Database — Tasks Template",
-          subtext: "Pre-filled sample tracker with Status, Priority & Due date",
-          aliases: ["template", "tasks", "starter", "sample", "db"],
-          group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("table", true, "starter"),
+          onItemClick: () => insertInlineDatabaseBlock("chart", true),
         },
       ];
 

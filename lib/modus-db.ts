@@ -1391,7 +1391,7 @@ export function parseDatabaseJson(
   if (parsed) {
     return normalizeDatabaseDoc(parsed, fallbackTitle);
   }
-  return createStarterDatabaseDoc(fallbackTitle);
+  return createBlankDatabaseDoc(fallbackTitle);
 }
 
 export function serializeDatabaseJson(doc: ModusDatabaseDoc): string {
@@ -1421,6 +1421,37 @@ export function serializeDatabaseMarkdown(doc: ModusDatabaseDoc): string {
   }
   lines.push("```modus-db", JSON.stringify(normalized, null, 2), "```", "");
   return lines.join("\n");
+}
+
+export function createBlankDatabaseDoc(title: string, initialView?: DbViewType): ModusDatabaseDoc {
+  const props: DbProperty[] = [{ id: "title", name: "Name", type: "title" }];
+  const views: DbView[] = [makeDatabaseView("table", props, "v_table")];
+  const doc = normalizeDatabaseDoc(
+    {
+      title,
+      version: 1,
+      props,
+      views,
+      rows: [],
+    },
+    title,
+  );
+
+  if (initialView && !doc.views.some((v) => v.type === initialView)) {
+    doc.views.unshift(makeDatabaseView(initialView, doc.props, `v_${initialView}`));
+  } else if (initialView) {
+    const idx = doc.views.findIndex((v) => v.type === initialView);
+    if (idx > 0) {
+      const [picked] = doc.views.splice(idx, 1);
+      doc.views.unshift(picked);
+    }
+  }
+
+  return doc;
+}
+
+export function createBlankDatabaseMarkdown(title: string): string {
+  return serializeDatabaseMarkdown(createBlankDatabaseDoc(title));
 }
 
 export function createStarterDatabaseDoc(

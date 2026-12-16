@@ -2319,7 +2319,6 @@ export async function createVaultNote(
   options?: {
     allowOverwrite?: boolean;
     kind?: "note" | "canvas" | "database";
-    dbTemplate?: "blank" | "starter";
     linkedTargets?: string[];
   },
 ): Promise<string> {
@@ -2346,9 +2345,7 @@ export async function createVaultNote(
     (isCanvas
       ? createStarterCanvasMarkdown(resolvedTitle, options?.linkedTargets)
       : isDb
-        ? options?.dbTemplate === "starter"
-          ? createStarterDatabaseMarkdown(resolvedTitle)
-          : createBlankDatabaseMarkdown(resolvedTitle)
+        ? createBlankDatabaseMarkdown(resolvedTitle)
         : `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`);
 
   await saveVaultFile(targetPath, content);

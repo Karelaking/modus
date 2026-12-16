@@ -402,8 +402,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     folder: string;
     title: string;
     kind: "note" | "canvas" | "database";
-    dbTemplate?: "blank" | "starter";
-  }>({ open: false, folder: "", title: "", kind: "note", dbTemplate: "blank" });
+  }>({ open: false, folder: "", title: "", kind: "note" });
   const [newFolderModal, setNewFolderModal] = React.useState<{ open: boolean; name: string }>({
     open: false,
     name: "",
@@ -712,11 +711,8 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       const targetFolder = newNoteModal.folder === "__CUSTOM__" ? "" : newNoteModal.folder;
       const createdPath = await createVaultNote(targetFolder, newNoteModal.title, undefined, {
         kind: newNoteModal.kind,
-        ...(newNoteModal.kind === "database"
-          ? { dbTemplate: newNoteModal.dbTemplate ?? "blank" }
-          : {}),
       });
-      setNewNoteModal({ open: false, folder: "", title: "", kind: "note", dbTemplate: "blank" });
+      setNewNoteModal({ open: false, folder: "", title: "", kind: "note" });
       await refreshVault();
       setWorkspaceError(null);
       const routeBase = isCanvasFilePath(createdPath) ? "/dashboard/canvas" : "/dashboard/recent";
@@ -1999,43 +1995,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               />
             </div>
             {newNoteModal.kind === "database" && (
-              <fieldset className="flex flex-col gap-1.5">
-                <legend className="mb-1 text-xs font-medium text-foreground">Initial Setup</legend>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={(newNoteModal.dbTemplate ?? "blank") === "blank"}
-                    onClick={() => setNewNoteModal((prev) => ({ ...prev, dbTemplate: "blank" }))}
-                    className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                      (newNoteModal.dbTemplate ?? "blank") === "blank"
-                        ? "border-brand-purple bg-brand-purple-soft/60 text-foreground"
-                        : "border-border bg-surface/50 text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <span className="text-xs font-medium text-foreground">
-                      Empty (from scratch)
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">
-                      Clean table, 0 rows, Name column only
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={newNoteModal.dbTemplate === "starter"}
-                    onClick={() => setNewNoteModal((prev) => ({ ...prev, dbTemplate: "starter" }))}
-                    className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                      newNoteModal.dbTemplate === "starter"
-                        ? "border-brand-purple bg-brand-purple-soft/60 text-foreground"
-                        : "border-border bg-surface/50 text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <span className="text-xs font-medium text-foreground">Task Template</span>
-                    <span className="text-[10px] text-muted-foreground">
-                      Pre-filled Status, Due date &amp; sample rows
-                    </span>
-                  </button>
-                </div>
-              </fieldset>
+              <p className="rounded-lg border border-border bg-surface/40 px-3 py-2 text-[11px] text-muted-foreground">
+                Creates an empty database with a clean table and no starter rows.
+              </p>
             )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note-folder-select" className="text-xs">
