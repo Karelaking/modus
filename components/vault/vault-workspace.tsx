@@ -31,6 +31,7 @@ import {
   UploadBarUpIcon,
 } from "@pikaicons/core-free";
 
+import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   AlertDialog,
@@ -1088,12 +1089,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   title="Switch vault or add a new vault"
                   className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="flex size-5 shrink-0 items-center justify-center rounded-md bg-brand-purple text-[11px] font-semibold text-brand-purple-foreground"
-                  >
-                    {(vaultState.vaultName.trim()[0] ?? "M").toUpperCase()}
-                  </span>
+                  <BrandLogo size={20} priority className="size-5 rounded-md" />
                   <span className="truncate group-data-[collapsible=icon]:hidden">
                     {vaultState.vaultName}
                   </span>

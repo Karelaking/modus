@@ -2,13 +2,13 @@ import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
 import {
   ArrowRightIcon,
-  File02Icon,
   GithubIcon,
   GridDashboard02Icon,
   LayerThreeIcon,
 } from "@pikaicons/core-free";
 
 import "./landing-animations.css";
+import { BrandLogo } from "@/components/brand-logo";
 import { BackToTopLaunchButton, FooterLiquidActionPair } from "@/components/site-footer-client";
 
 type ProductSlug = "threadboard" | "fakeapi" | "schemaflow" | "tscollection";
@@ -629,12 +629,10 @@ export function SiteFooter() {
           <div className="flex flex-col items-start md:col-span-5">
             <a
               href="#top"
-              className="inline-flex min-h-11 items-center gap-3 rounded-full py-1 pe-3 font-heading text-xl font-semibold tracking-tight text-foreground transition-colors hover:text-brand-purple focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none sm:text-2xl"
+              aria-label="Threadboard — back to top"
+              className="inline-flex min-h-11 items-center rounded-full py-1 transition-colors hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand-purple focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
             >
-              <span className="flex size-10 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
-                <PikaIcon icon={File02Icon} className="size-5" aria-hidden="true" />
-              </span>
-              <span>Threadboard</span>
+              <BrandLogo size={40} className="size-10 rounded-full" />
             </a>
 
             <p className="mt-3 max-w-[21rem] text-balance font-heading text-lg font-semibold tracking-tight text-foreground">

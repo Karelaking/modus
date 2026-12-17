@@ -1194,9 +1194,10 @@ export function DbTableView({
 
       <div
         ref={scrollContainerRef}
+        tabIndex={0}
         role="grid"
         aria-label={`${doc.title} table`}
-        className={`relative max-h-[calc(100vh-17rem)] w-full overflow-auto rounded-xl border border-border/80 bg-card ${
+        className={`relative max-h-[calc(100vh-17rem)] w-full overflow-auto rounded-xl border border-border/80 bg-card focus-visible:outline-2 focus-visible:outline-brand-purple ${
           fitting ? "modus-db-fitting" : ""
         }`}
       >
@@ -1214,10 +1215,15 @@ export function DbTableView({
                 const width = header.getSize();
                 const freezeLeft = prop ? frozenOffsets.get(prop.id) : undefined;
                 const isFrozen = isSelect || freezeLeft !== undefined;
+                const headerSort = prop ? view.sorts.find((s) => s.prop === prop.id) : undefined;
 
                 return (
                   <div
                     key={header.id}
+                    role="columnheader"
+                    aria-sort={
+                      headerSort ? (headerSort.desc ? "descending" : "ascending") : undefined
+                    }
                     data-db-col={header.column.id}
                     draggable={
                       !readOnlyMode && Boolean(prop && prop.type !== "title" && onReorderColumnTo)

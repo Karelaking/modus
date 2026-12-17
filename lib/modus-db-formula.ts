@@ -567,6 +567,8 @@ function fxEq(a: FxValue, b: FxValue): boolean {
   return a === b;
 }
 
+const FX_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function fxCmp(a: FxValue, b: FxValue): number {
   if (a instanceof Date || b instanceof Date) {
     const x = toFxDate(a);
@@ -574,7 +576,7 @@ function fxCmp(a: FxValue, b: FxValue): number {
     return (x ? x.getTime() : 0) - (y ? y.getTime() : 0);
   }
   if (typeof a === "string" && typeof b === "string") {
-    return a.localeCompare(b, undefined, { numeric: true });
+    return FX_COLLATOR.compare(a, b);
   }
   return toNum(a) - toNum(b);
 }

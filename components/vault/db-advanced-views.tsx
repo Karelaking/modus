@@ -2123,7 +2123,12 @@ export function DbFormView({
           </div>
 
           {errorMsg && (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+            <p
+              id="db-form-error"
+              role="alert"
+              aria-live="polite"
+              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+            >
               {errorMsg}
             </p>
           )}
@@ -2133,6 +2138,9 @@ export function DbFormView({
             if (!prop) return null;
             const inputId = `db-form-${prop.id}`;
             const displayLabel = field.label || prop.name;
+            const isMissingRequired = Boolean(
+              errorMsg && field.required && prop.type === "title" && !titleVal.trim(),
+            );
             return (
               <div key={prop.id} className="space-y-1.5">
                 <label htmlFor={inputId} className="block text-xs font-medium text-foreground">
@@ -2145,6 +2153,8 @@ export function DbFormView({
                   <Input
                     id={inputId}
                     value={titleVal}
+                    aria-invalid={field.required ? isMissingRequired : undefined}
+                    aria-describedby={isMissingRequired ? "db-form-error" : undefined}
                     onChange={(e) => setTitleVal(e.target.value)}
                     placeholder="Enter title…"
                     className="text-sm"

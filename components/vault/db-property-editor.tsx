@@ -467,6 +467,7 @@ export function DbPropertiesDialog({
                     onChange={(e) => setNameDraft(e.target.value)}
                     onBlur={commitPropRename}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       if (e.key === "Enter") {
                         e.preventDefault();
                         commitPropRename();

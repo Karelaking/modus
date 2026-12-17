@@ -429,7 +429,7 @@ export default function Home() {
         {/* 7. FAQ + Full-Screen CTA */}
         <section
           id="faq"
-          className="relative flex min-h-[30rem] scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-[33rem] sm:py-20 lg:min-h-[36rem] [content-visibility:auto] [contain-intrinsic-size:auto_540px]"
+          className="relative flex min-h-120 scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-132 sm:py-20 lg:min-h-144 [content-visibility:auto] [contain-intrinsic-size:auto_540px]"
         >
           <div
             aria-hidden="true"
@@ -438,16 +438,16 @@ export default function Home() {
           <div className="site-container relative z-10">
             <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
               <div className="flex flex-col gap-4 lg:col-span-5">
-                <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-[-0.025em] text-balance text-foreground sm:text-[2.5rem] lg:text-5xl">
+                <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-[2.5rem] lg:text-5xl">
                   <CtaUnderlineWord variant="underline">Clear</CtaUnderlineWord> answers before you{" "}
                   <CtaUnderlineWord variant="loop">start</CtaUnderlineWord>.
                 </h2>
-                <p className="max-w-[23rem] text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">
+                <p className="max-w-92 text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">
                   Built to stay lightweight, portable, and readable on every device.
                 </p>
               </div>
 
-              <div className="min-h-[20.75rem] sm:min-h-[14.75rem] lg:col-span-7">
+              <div className="min-h-83 sm:min-h-59 lg:col-span-7">
                 <Accordion
                   multiple={false}
                   defaultValue={[FAQ_ITEMS[0].id]}
@@ -472,7 +472,7 @@ export default function Home() {
         <section className="relative overflow-hidden bg-surface py-24 text-center sm:py-32 lg:py-36 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
           <div
             aria-hidden="true"
-            className="notion-grid-corner pointer-events-none absolute inset-0 opacity-45 [mask-image:radial-gradient(ellipse_74%_68%_at_50%_50%,black_20%,transparent_80%)]"
+            className="notion-grid-corner pointer-events-none absolute inset-0 opacity-45 mask-[radial-gradient(ellipse_74%_68%_at_50%_50%,black_20%,transparent_80%)]"
           />
           <div className="site-container relative z-10">
             <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 sm:gap-10">

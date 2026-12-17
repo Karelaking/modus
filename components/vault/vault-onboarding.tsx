@@ -14,6 +14,7 @@ import {
   Settings01Icon,
 } from "@pikaicons/core-free";
 
+import { BrandLogo } from "@/components/brand-logo";
 import { CtaUnderlineWord, VaultOnboardingIllustration } from "@/components/notion-visuals";
 import { FooterHeroEchoDoodle } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
@@ -57,12 +58,9 @@ function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
       <Link
         href="/"
         aria-label="Threadboard — back to the landing page"
-        className="macos-glass flex h-10 items-center gap-2 rounded-full px-3.5 font-heading text-sm font-semibold tracking-tight text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="macos-glass flex h-10 items-center rounded-full px-2.5 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <span className="flex size-6 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
-          <PikaIcon icon={File02Icon} className="size-3.5" aria-hidden="true" />
-        </span>
-        <span>Threadboard</span>
+        <BrandLogo size={28} priority className="size-7 rounded-full" />
       </Link>
       {onCancel && (
         <Button

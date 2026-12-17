@@ -114,9 +114,16 @@ export function VaultLibraryView({
       : "visited";
   const sortDir: SortDirection = queryDir === "ascending" ? "ascending" : "descending";
 
-  const searchOpen = querySearch.length > 0;
+  const [searchVisible, setSearchVisible] = React.useState(querySearch.length > 0);
+  const searchOpen = searchVisible || querySearch.length > 0;
   const [sortStatus, setSortStatus] = React.useState("");
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (!searchVisible) return;
+    const id = window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(id);
+  }, [searchVisible]);
 
   const updateQuery = React.useCallback(
     (updates: Record<string, string | null>) => {
@@ -221,9 +228,10 @@ export function VaultLibraryView({
 
   const toggleSearch = () => {
     if (searchOpen) {
+      setSearchVisible(false);
       updateQuery({ q: null });
     } else {
-      window.requestAnimationFrame(() => searchInputRef.current?.focus());
+      setSearchVisible(true);
     }
   };
 
@@ -389,6 +397,7 @@ export function VaultLibraryView({
                   onChange={(e) => updateQuery({ q: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === "Escape") {
+                      setSearchVisible(false);
                       updateQuery({ q: null });
                     }
                   }}
@@ -536,7 +545,10 @@ export function VaultLibraryView({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => updateQuery({ q: null, folder: null })}
+                onClick={() => {
+                  setSearchVisible(false);
+                  updateQuery({ q: null, folder: null });
+                }}
                 className="mt-1 h-7 text-xs"
               >
                 Clear filters

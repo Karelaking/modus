@@ -1054,6 +1054,7 @@ export function DatabaseWorkspace({
             readOnly={readOnlyMode}
             onChange={(e) => onChangeDoc((prev) => ({ ...prev, title: e.target.value }))}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") e.currentTarget.blur();
             }}
             aria-label="Database title"
@@ -1151,7 +1152,7 @@ export function DatabaseWorkspace({
           <div
             role="tablist"
             aria-label="Database views"
-            className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="modus-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {doc.views.map((view, idx) => {
               const active = view.id === activeView?.id;
@@ -1187,7 +1188,7 @@ export function DatabaseWorkspace({
                       }
                     }
                   }}
-                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-purple ${
                     active
                       ? "border-border bg-card text-foreground shadow-xs"
                       : "border-transparent text-muted-foreground hover:bg-surface/75 hover:text-foreground"
@@ -1231,8 +1232,13 @@ export function DatabaseWorkspace({
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          role="toolbar"
+          aria-label="Database actions"
+          {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
+          className="flex flex-wrap items-center justify-between gap-1.5"
+        >
+          <div role="group" aria-label="View tools" className="flex flex-wrap items-center gap-1.5">
             {searchOpen && (
               <Input
                 ref={searchInputRef}
@@ -1247,6 +1253,7 @@ export function DatabaseWorkspace({
               type="button"
               variant="ghost"
               size="sm"
+              aria-pressed={searchOpen}
               aria-label="Toggle row search"
               title="Search"
               onClick={() => {
@@ -1518,7 +1525,16 @@ export function DatabaseWorkspace({
               </PopoverContent>
             </Popover>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            role="separator"
+            aria-orientation="vertical"
+            className="hidden h-4 w-px border-r border-border sm:inline-block"
+          />
+          <div
+            role="group"
+            aria-label="Import, export, and create"
+            className="flex flex-wrap items-center gap-1.5"
+          >
             {/* CSV / Markdown / HTML Export & Import */}
             {variant === "page" && (
               <div className="flex items-center gap-0.5">

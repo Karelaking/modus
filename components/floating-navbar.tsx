@@ -15,6 +15,7 @@ import {
   QuestionMarkCircleIcon,
 } from "@pikaicons/core-free";
 
+import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -178,31 +179,15 @@ export function FloatingNavbar() {
       >
         <WebGlLiquidGlass containerRef={navRef} mode="surfaces" />
 
-        {/* 1. Scaled Floating Logo Capsule */}
+        {/* 1. Floating Logo Capsule */}
         <div className="pointer-events-auto relative z-20 shrink-0">
           <a
             href="#top"
             data-liquid-glass-surface
             aria-label="Threadboard — back to top"
-            className={`macos-glass flex items-center rounded-full p-2 font-heading text-base font-semibold tracking-tight text-foreground transition-[gap] hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none ${NAV_MOTION} ${
-              compact ? "gap-0" : "gap-2.5 max-md:gap-0"
-            }`}
+            className="macos-glass flex items-center rounded-full p-2 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
           >
-            <span className="flex size-[42px] shrink-0 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple">
-              <PikaIcon icon={File02Icon} className="size-6" aria-hidden="true" />
-            </span>
-            <span
-              aria-hidden="true"
-              className={`grid min-w-0 transition-[grid-template-columns,opacity] ${NAV_MOTION} ${
-                compact
-                  ? "grid-cols-[0fr] opacity-0"
-                  : "grid-cols-[1fr] opacity-100 max-md:grid-cols-[0fr] max-md:opacity-0"
-              }`}
-            >
-              <span className="min-w-0 overflow-hidden whitespace-nowrap [text-box:trim-both_cap_alphabetic]">
-                Threadboard
-              </span>
-            </span>
+            <BrandLogo size={42} priority className="size-[42px] rounded-full" />
           </a>
         </div>
 
