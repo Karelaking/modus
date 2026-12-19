@@ -1,8 +1,6 @@
 import * as React from "react";
 import "./landing-animations.css";
 
-export { ClosingCtaButton, HeroCtaWithPlanes } from "@/components/notion-visuals-client";
-
 /**
  * Wide, sleek Notion-inspired monochrome editorial SVG illustration:
  * spans the full viewport width with generous airy spacing between a front-facing

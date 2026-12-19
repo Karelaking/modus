@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   experimental: {
+    cssChunking: { type: "graph", requestCost: 2000, weightDistribution: 1 },
     optimizePackageImports: ["@pikaicons/core-free", "@pikaicons/react", "@base-ui/react"],
   },
   turbopack: {
@@ -83,14 +84,15 @@ const nextConfig: NextConfig = {
     return {
       beforeFiles: [
         {
-          source: "/.well-known/:path*",
-          destination: "/well-known/:path*",
-        },
-        {
           source: "/",
           has: [{ type: "header", key: "accept", value: ".*text/markdown.*" }],
           missing: [{ type: "header", key: "accept", value: ".*text/html.*" }],
           destination: "/llms-full.txt",
+        },
+        ...(isDev ? [] : [{ source: "/", destination: "/landing.html" } as const]),
+        {
+          source: "/.well-known/:path*",
+          destination: "/well-known/:path*",
         },
       ],
     };

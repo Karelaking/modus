@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
@@ -35,8 +36,35 @@ function TabsList({
   variant = "default",
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+
+    const revealSelectedTab = () => {
+      list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        container: "nearest",
+      } as ScrollIntoViewOptions & { container?: "nearest" });
+    };
+
+    revealSelectedTab();
+
+    const observer = new MutationObserver(revealSelectedTab);
+    observer.observe(list, {
+      attributes: true,
+      attributeFilter: ["aria-selected"],
+      subtree: true,
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <TabsPrimitive.List
+      ref={listRef}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}
