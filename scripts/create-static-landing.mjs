@@ -1,11 +1,74 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const root = process.cwd();
-const source = path.join(root, ".next", "server", "app", "index.html");
-const destination = path.join(root, "public", "landing.html");
+const destinations = [path.join(root, "public", "landing.html")];
 
-let html = await readFile(source, "utf8");
+async function findLandingHtml() {
+  const candidates = [
+    path.join(root, ".next", "server", "app", "index.html"),
+    path.join(root, ".next", "server", "app", "page.html"),
+    path.join(root, ".next", "server", "pages", "index.html"),
+    // Vercel's Next adapter may move prerendered output before this script runs.
+    path.join(root, ".vercel", "output", "static", "index.html"),
+    path.join(root, ".vercel", "output", "static", "landing.html"),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      const content = await readFile(candidate, "utf8");
+      if (content.includes('id="use-cases"') || content.includes("Threadboard — Plain Markdown")) {
+        return { path: candidate, content };
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  const searchRoots = [
+    path.join(root, ".next", "server", "app"),
+    path.join(root, ".next", "server", "pages"),
+    path.join(root, ".vercel", "output"),
+  ];
+  const matches = [];
+
+  async function walk(dir) {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.isFile() && /^index\.html$|^page\.html$/.test(entry.name)) {
+        matches.push(full);
+      }
+    }
+  }
+
+  for (const searchRoot of searchRoots) await walk(searchRoot);
+  matches.sort((a, b) => a.length - b.length);
+
+  for (const candidate of matches) {
+    try {
+      const content = await readFile(candidate, "utf8");
+      if (content.includes('id="use-cases"') || content.includes("Threadboard — Plain Markdown")) {
+        return { path: candidate, content };
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  throw new Error(
+    `Could not find landing HTML. Checked: ${[...candidates, ...searchRoots.map((d) => `${path.relative(root, d)}/**/(index|page).html`)].join(", ")}`,
+  );
+}
+
+const source = await findLandingHtml();
+let html = source.content;
 
 // Keep structured data for search engines, but drop every Next.js runtime,
 // flight payload, and prefetch script from the static landing copy.
@@ -27,5 +90,22 @@ for (const [tag, href] of stylesheets) {
 // Landing has no client components, so the generated copy is a plain document.
 html = html.replace(/\s+data-precedence="next"/g, "");
 
-await writeFile(destination, html, "utf8");
-console.log(`Wrote ${path.relative(root, destination)} (${html.length} bytes)`);
+// Also place the static copy where Vercel's static output expects it, in case
+// the Next adapter has already moved prerendered files.
+if (process.env.VERCEL) {
+  destinations.push(path.join(root, ".vercel", "output", "static", "landing.html"));
+}
+
+for (const destination of destinations) {
+  try {
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, html, "utf8");
+    console.log(`Wrote ${path.relative(root, destination)} (${html.length} bytes)`);
+  } catch (error) {
+    // Non-fatal for optional Vercel output locations.
+    if (destination.endsWith(path.join("public", "landing.html"))) throw error;
+    console.warn(`Skipped ${path.relative(root, destination)}: ${error.message}`);
+  }
+}
+
+console.log(`Source: ${path.relative(root, source.path)}`);
