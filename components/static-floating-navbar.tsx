@@ -34,7 +34,7 @@ export function StaticFloatingNavbar() {
             aria-label="Threadboard — back to top"
             className="macos-glass flex items-center rounded-full p-2 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
           >
-            <BrandLogo size={42} priority className="size-[42px] rounded-full" />
+            <BrandLogo size={42} className="size-[42px] rounded-full" />
           </a>
         </div>
 

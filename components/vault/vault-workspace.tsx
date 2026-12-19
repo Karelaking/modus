@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -89,14 +90,48 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { BlockEditor } from "@/components/vault/block-editor";
-import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
-import { VaultDatabaseView } from "@/components/vault/vault-database-view";
-import { VaultGraphMap } from "@/components/vault/vault-graph-map";
-import { VaultLibraryView } from "@/components/vault/vault-library-view";
-import { VaultOnboarding } from "@/components/vault/vault-onboarding";
-import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
+
+const BlockEditor = dynamic(
+  () => import("@/components/vault/block-editor").then((mod) => mod.BlockEditor),
+  {
+    ssr: false,
+    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading editor…</div>,
+  },
+);
+const VaultCanvasEditor = dynamic(
+  () => import("@/components/vault/vault-canvas-editor").then((mod) => mod.VaultCanvasEditor),
+  {
+    ssr: false,
+    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading canvas…</div>,
+  },
+);
+const VaultDatabaseView = dynamic(
+  () => import("@/components/vault/vault-database-view").then((mod) => mod.VaultDatabaseView),
+  {
+    ssr: false,
+    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading database…</div>,
+  },
+);
+const VaultGraphMap = dynamic(
+  () => import("@/components/vault/vault-graph-map").then((mod) => mod.VaultGraphMap),
+  {
+    ssr: false,
+    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading graph…</div>,
+  },
+);
+const VaultLibraryView = dynamic(
+  () => import("@/components/vault/vault-library-view").then((mod) => mod.VaultLibraryView),
+  { loading: () => <div className="p-6 text-sm text-muted-foreground">Loading library…</div> },
+);
+const VaultOnboarding = dynamic(
+  () => import("@/components/vault/vault-onboarding").then((mod) => mod.VaultOnboarding),
+  { loading: () => <div className="p-6 text-sm text-muted-foreground">Loading…</div> },
+);
+const VaultSettingsDialog = dynamic(
+  () => import("@/components/vault/vault-settings-dialog").then((mod) => mod.VaultSettingsDialog),
+  { ssr: false },
+);
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import {
@@ -1109,7 +1144,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   title="Switch vault or add a new vault"
                   className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                  <BrandLogo size={20} priority className="size-5 rounded-md" />
+                  <BrandLogo size={20} className="size-5 rounded-md" />
                   <span className="truncate group-data-[collapsible=icon]:hidden">
                     {vaultState.vaultName}
                   </span>

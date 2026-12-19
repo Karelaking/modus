@@ -4,22 +4,32 @@ import path from "node:path";
 const root = process.cwd();
 const destinations = [path.join(root, "public", "landing.html")];
 
+function isLandingHtml(content) {
+  return (
+    content.includes('id="use-cases"') ||
+    content.includes("Threadboard — Plain Markdown") ||
+    (content.includes("<title>Threadboard") && content.includes('id="how-it-works"'))
+  );
+}
+
 async function findLandingHtml() {
   const candidates = [
     path.join(root, ".next", "server", "app", "index.html"),
     path.join(root, ".next", "server", "app", "page.html"),
     path.join(root, ".next", "server", "pages", "index.html"),
+    path.join(root, ".next", "server", "app", "index.body"),
     // Vercel's Next adapter may move prerendered output before this script runs.
     path.join(root, ".vercel", "output", "static", "index.html"),
     path.join(root, ".vercel", "output", "static", "landing.html"),
   ];
 
+  const seen = new Set();
   for (const candidate of candidates) {
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
     try {
       const content = await readFile(candidate, "utf8");
-      if (content.includes('id="use-cases"') || content.includes("Threadboard — Plain Markdown")) {
-        return { path: candidate, content };
-      }
+      if (isLandingHtml(content)) return { path: candidate, content };
     } catch {
       // continue
     }
@@ -28,6 +38,7 @@ async function findLandingHtml() {
   const searchRoots = [
     path.join(root, ".next", "server", "app"),
     path.join(root, ".next", "server", "pages"),
+    path.join(root, ".next"),
     path.join(root, ".vercel", "output"),
   ];
   const matches = [];
@@ -42,9 +53,7 @@ async function findLandingHtml() {
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
-      else if (entry.isFile() && /^index\.html$|^page\.html$/.test(entry.name)) {
-        matches.push(full);
-      }
+      else if (entry.isFile() && /\.html?$/.test(entry.name)) matches.push(full);
     }
   }
 
@@ -54,16 +63,49 @@ async function findLandingHtml() {
   for (const candidate of matches) {
     try {
       const content = await readFile(candidate, "utf8");
-      if (content.includes('id="use-cases"') || content.includes("Threadboard — Plain Markdown")) {
-        return { path: candidate, content };
-      }
+      if (isLandingHtml(content)) return { path: candidate, content };
     } catch {
       // continue
     }
   }
 
+  // Fallback: reuse a previously generated landing copy if build output moved.
+  const existing = path.join(root, "public", "landing.html");
+  try {
+    const content = await readFile(existing, "utf8");
+    if (isLandingHtml(content)) {
+      console.warn(
+        `Using existing ${path.relative(root, existing)}; landing source not found in build output.`,
+      );
+      return { path: existing, content, reused: true };
+    }
+  } catch {
+    // continue
+  }
+
+  // Last resort: Vercel static root index is the landing page.
+  const vercelRootIndex = path.join(root, ".vercel", "output", "static", "index.html");
+  try {
+    const content = await readFile(vercelRootIndex, "utf8");
+    if (content.includes("<!DOCTYPE html") || content.includes("<html")) {
+      return { path: vercelRootIndex, content };
+    }
+  } catch {
+    // continue
+  }
+
   throw new Error(
-    `Could not find landing HTML. Checked: ${[...candidates, ...searchRoots.map((d) => `${path.relative(root, d)}/**/(index|page).html`)].join(", ")}`,
+    `Could not find landing HTML. Checked: ${[
+      ...candidates,
+      ...searchRoots.map((d) => `${path.relative(root, d)}/**/*.html`),
+      existing,
+      vercelRootIndex,
+    ].join(", ")}. Found HTML files: ${
+      matches
+        .map((m) => path.relative(root, m))
+        .slice(0, 30)
+        .join(", ") || "(none)"
+    }`,
   );
 }
 
