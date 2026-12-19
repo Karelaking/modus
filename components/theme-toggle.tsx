@@ -24,7 +24,7 @@ export function ThemeToggle({
       type="button"
       variant="ghost"
       size="icon"
-      aria-label="Toggle color theme"
+      aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
       onClick={() => {
         const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
         setTheme(nextTheme);

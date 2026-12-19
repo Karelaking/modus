@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -90,48 +89,14 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { BlockEditor } from "@/components/vault/block-editor";
+import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
+import { VaultDatabaseView } from "@/components/vault/vault-database-view";
+import { VaultGraphMap } from "@/components/vault/vault-graph-map";
+import { VaultLibraryView } from "@/components/vault/vault-library-view";
+import { VaultOnboarding } from "@/components/vault/vault-onboarding";
+import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
-
-const BlockEditor = dynamic(
-  () => import("@/components/vault/block-editor").then((mod) => mod.BlockEditor),
-  {
-    ssr: false,
-    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading editor…</div>,
-  },
-);
-const VaultCanvasEditor = dynamic(
-  () => import("@/components/vault/vault-canvas-editor").then((mod) => mod.VaultCanvasEditor),
-  {
-    ssr: false,
-    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading canvas…</div>,
-  },
-);
-const VaultDatabaseView = dynamic(
-  () => import("@/components/vault/vault-database-view").then((mod) => mod.VaultDatabaseView),
-  {
-    ssr: false,
-    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading database…</div>,
-  },
-);
-const VaultGraphMap = dynamic(
-  () => import("@/components/vault/vault-graph-map").then((mod) => mod.VaultGraphMap),
-  {
-    ssr: false,
-    loading: () => <div className="p-6 text-sm text-muted-foreground">Loading graph…</div>,
-  },
-);
-const VaultLibraryView = dynamic(
-  () => import("@/components/vault/vault-library-view").then((mod) => mod.VaultLibraryView),
-  { loading: () => <div className="p-6 text-sm text-muted-foreground">Loading library…</div> },
-);
-const VaultOnboarding = dynamic(
-  () => import("@/components/vault/vault-onboarding").then((mod) => mod.VaultOnboarding),
-  { loading: () => <div className="p-6 text-sm text-muted-foreground">Loading…</div> },
-);
-const VaultSettingsDialog = dynamic(
-  () => import("@/components/vault/vault-settings-dialog").then((mod) => mod.VaultSettingsDialog),
-  { ssr: false },
-);
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import {
@@ -777,23 +742,6 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     }
   };
 
-  const handleQuickCreateMarkdownNote = React.useCallback(
-    async (folderPath = "") => {
-      try {
-        await flushPendingSave();
-        const createdPath = await createVaultNote(folderPath, "Untitled", undefined, {
-          kind: "note",
-        });
-        await refreshVault();
-        setWorkspaceError(null);
-        openFileInWorkspace(createdPath);
-      } catch (err) {
-        setWorkspaceError(err instanceof Error ? err.message : "Could not create note on disk.");
-      }
-    },
-    [flushPendingSave, refreshVault, openFileInWorkspace],
-  );
-
   const handleCreateNoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -1043,12 +991,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
     [navigateToNote],
   );
 
-  const handleNewNoteInFolder = React.useCallback(
-    (fp: string) => {
-      void handleQuickCreateMarkdownNote(fp);
-    },
-    [handleQuickCreateMarkdownNote],
-  );
+  const handleNewNoteInFolder = React.useCallback((fp: string) => {
+    setNewNoteModal({ open: true, folder: fp, title: "", kind: "note" });
+  }, []);
 
   const handleOpenRenameModal = React.useCallback((target: VaultFileRecord) => {
     setRenameModal({ file: target, targetPath: target.path });
@@ -1144,7 +1089,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   title="Switch vault or add a new vault"
                   className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-sm font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                  <BrandLogo size={20} className="size-5 rounded-md" />
+                  <BrandLogo size={20} priority className="size-5 rounded-md" />
                   <span className="truncate group-data-[collapsible=icon]:hidden">
                     {vaultState.vaultName}
                   </span>
@@ -1238,8 +1183,15 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               variant="ghost"
               size="icon-sm"
               aria-label="New file"
-              title="New Markdown page"
-              onClick={() => void handleQuickCreateMarkdownNote()}
+              title="New note or canvas"
+              onClick={() =>
+                setNewNoteModal({
+                  open: true,
+                  folder: "",
+                  title: "",
+                  kind: routeMode === "canvas" ? "canvas" : "note",
+                })
+              }
               className="hidden size-8 shrink-0 text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:flex"
             >
               <PikaIcon
@@ -1380,7 +1332,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
                   <SidebarMenuButton
                     type="button"
-                    onClick={() => void handleQuickCreateMarkdownNote()}
+                    onClick={() =>
+                      setNewNoteModal({
+                        open: true,
+                        folder: "",
+                        title: "",
+                        kind: routeMode === "canvas" ? "canvas" : "note",
+                      })
+                    }
                   >
                     <PikaIcon icon={PlusIcon} className="size-4" aria-hidden="true" />
                     <span>New file</span>
@@ -1472,9 +1431,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               </DropdownMenuContent>
             </DropdownMenu>
             <SidebarGroupAction
-              title="New Markdown page"
+              title="New file"
               aria-label="New file in vault root"
-              onClick={() => void handleQuickCreateMarkdownNote()}
+              onClick={() => setNewNoteModal({ open: true, folder: "", title: "", kind: "note" })}
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
             </SidebarGroupAction>
@@ -1760,7 +1719,14 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               type="button"
               size="icon-sm"
               aria-label="New file"
-              onClick={() => void handleQuickCreateMarkdownNote()}
+              onClick={() =>
+                setNewNoteModal({
+                  open: true,
+                  folder: "",
+                  title: "",
+                  kind: routeMode === "canvas" ? "canvas" : "note",
+                })
+              }
               className="size-9 rounded-lg bg-brand-purple text-brand-purple-foreground hover:bg-brand-purple/90"
             >
               <PikaIcon
@@ -1876,8 +1842,10 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             files={vaultState.files}
             activeNotePath={activeNotePath}
             onOpenFile={(path) => void navigateToNote(path)}
-            onNewPage={() => void handleQuickCreateMarkdownNote()}
-            onNewCanvas={() => void handleQuickCreateMarkdownNote()}
+            onNewPage={() => setNewNoteModal({ open: true, folder: "", title: "", kind: "note" })}
+            onNewCanvas={() =>
+              setNewNoteModal({ open: true, folder: "", title: "", kind: "canvas" })
+            }
           />
         ) : routeMode === "canvas" ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
@@ -1903,7 +1871,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button
                 type="button"
-                onClick={() => void handleQuickCreateMarkdownNote()}
+                onClick={() =>
+                  setNewNoteModal({ open: true, folder: "", title: "", kind: "canvas" })
+                }
                 className="gap-1.5 rounded-full bg-brand-purple px-5 text-xs text-brand-purple-foreground hover:bg-brand-purple/90"
               >
                 <PikaIcon
@@ -1912,7 +1882,7 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                   className="size-4"
                   aria-hidden="true"
                 />
-                <span>New Markdown page</span>
+                <span>Create Infinite Canvas</span>
               </Button>
               <Button
                 type="button"
@@ -1937,7 +1907,9 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             folders={vaultState.folders}
             recentEntries={vaultState.config.recentFiles}
             onOpenNote={(path) => void navigateToNote(path)}
-            onNewPage={(folder = "") => void handleQuickCreateMarkdownNote(folder)}
+            onNewPage={(folder = "") =>
+              setNewNoteModal({ open: true, folder, title: "", kind: "note" })
+            }
             onToggleFavorite={(target) => void handleToggleFavorite(target)}
             onRenameMove={(target) => setRenameModal({ file: target, targetPath: target.path })}
             onExportFile={downloadMarkdownFile}
@@ -2011,9 +1983,30 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
       >
         <DialogContent initialFocus={newNoteTitleRef} className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-heading">New Markdown Page</DialogTitle>
+            <DialogTitle className="font-heading">
+              {newNoteModal.kind === "canvas"
+                ? "New Infinite Canvas"
+                : newNoteModal.kind === "database"
+                  ? "New Structured Database"
+                  : "New Markdown Page"}
+            </DialogTitle>
             <DialogDescription className="text-xs">
-              Creates a real <code className="font-mono">.md</code> file inside your local vault.
+              {newNoteModal.kind === "canvas" ? (
+                <>
+                  Creates an Excalidraw board stored as{" "}
+                  <code className="font-mono">.excalidraw.md</code> in your vault.
+                </>
+              ) : newNoteModal.kind === "database" ? (
+                <>
+                  Creates a portable <code className="font-mono">.db.md</code> database file in your
+                  vault.
+                </>
+              ) : (
+                <>
+                  Creates a real <code className="font-mono">.md</code> file inside your local
+                  vault.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -2021,9 +2014,47 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
             aria-busy={isSubmitting}
             className="flex flex-col gap-4"
           >
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1.5 text-xs font-medium text-foreground">File Type</legend>
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-surface p-1">
+                {(
+                  [
+                    { id: "note", label: "Page", icon: File02Icon },
+                    { id: "database", label: "Database", icon: DatabaseIcon },
+                    { id: "canvas", label: "Canvas", icon: LayerThreeIcon },
+                  ] as const
+                ).map((opt) => {
+                  const active = newNoteModal.kind === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setNewNoteModal((prev) => ({ ...prev, kind: opt.id }))}
+                      className={`inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10 ${
+                        active
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <PikaIcon
+                        icon={opt.icon}
+                        className={`size-3.5 ${active ? "text-brand-purple" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note-title" className="text-xs">
-                Page Title
+                {newNoteModal.kind === "canvas"
+                  ? "Canvas Title"
+                  : newNoteModal.kind === "database"
+                    ? "Database Title"
+                    : "Page Title"}
               </Label>
               <Input
                 ref={newNoteTitleRef}
@@ -2031,12 +2062,23 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 name="noteTitle"
                 enterKeyHint="next"
                 minLength={1}
-                placeholder="Project Ideas"
+                placeholder={
+                  newNoteModal.kind === "canvas"
+                    ? "System Architecture"
+                    : newNoteModal.kind === "database"
+                      ? "Launch Tasks"
+                      : "Project Ideas"
+                }
                 value={newNoteModal.title}
                 onChange={(e) => setNewNoteModal((prev) => ({ ...prev, title: e.target.value }))}
                 required
               />
             </div>
+            {newNoteModal.kind === "database" && (
+              <p className="rounded-lg border border-border bg-surface/40 px-3 py-2 text-[11px] text-muted-foreground">
+                Creates an empty database with a clean table and no starter rows.
+              </p>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note-folder-select" className="text-xs">
                 Location
@@ -2115,7 +2157,13 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                 disabled={isSubmitting}
                 className="rounded-full bg-brand-purple text-brand-purple-foreground"
               >
-                {isSubmitting ? "Creating…" : "Create Page"}
+                {isSubmitting
+                  ? "Creating…"
+                  : newNoteModal.kind === "canvas"
+                    ? "Create Canvas"
+                    : newNoteModal.kind === "database"
+                      ? "Create Database"
+                      : "Create Page"}
               </Button>
             </DialogFooter>
           </form>

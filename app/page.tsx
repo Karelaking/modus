@@ -1,26 +1,40 @@
+import dynamic from "next/dynamic";
 import type { Metadata } from "next";
-import { cacheLife } from "next/cache";
 import { PikaIcon } from "@pikaicons/react";
 import {
-  ChevronDownIcon,
+  BulbOnIcon,
+  CalendarCheckIcon,
+  CheckTickCircleIcon,
   File02Icon,
   GridDashboard02Icon,
+  HomeSimpleIcon,
   LinkChainHorizontalIcon,
   PaintBrushIcon,
+  PencilEditIcon,
 } from "@pikaicons/core-free";
 
-import { AudienceWorkspaceFallback } from "@/components/audience-workspace-fallback";
+import { FloatingNavbar } from "@/components/floating-navbar";
+import { SiteFooter } from "@/components/site-footer";
 import {
+  ClosingCtaButton,
   CtaUnderlineWord,
+  HeroCtaWithPlanes,
   HeroWordDoodle,
   HeroWorkspaceIllustration,
   StepVisualIllustration,
 } from "@/components/notion-visuals";
-import { SiteFooter } from "@/components/site-footer";
-import { StaticClosingCta, StaticHeroCta } from "@/components/static-landing-cta";
-import { StaticFloatingNavbar } from "@/components/static-floating-navbar";
-import { WorkflowShowcaseFallback } from "@/components/workflow-showcase-fallback";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const WorkflowShowcase = dynamic(() =>
+  import("@/components/workflow-showcase").then((mod) => mod.WorkflowShowcase),
+);
 
 export const metadata: Metadata = {
   title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
@@ -51,6 +65,65 @@ const WORKFLOW_STEPS = [
     description:
       "Sketch diagrams, story arcs, and study mind-maps right next to your written blocks with live two-way links.",
     icon: PaintBrushIcon,
+  },
+] as const;
+
+const AUDIENCE_USE_CASES = [
+  {
+    id: "students",
+    label: "Students",
+    icon: BulbOnIcon,
+    badge: "Lecture Vault",
+    headline: "Turn messy lecture notes into visual exam maps.",
+    description:
+      "Keep syllabus checklists, spaced-repetition tables, and hand-drawn concept diagrams inside portable Markdown folders you own forever.",
+    highlights: [
+      "Link formulas and definitions with [[WikiLinks]]",
+      "Track assignments and exam dates in clean tables",
+      "Sketch mind-maps directly inside any study note",
+    ],
+  },
+  {
+    id: "families",
+    label: "Families",
+    icon: HomeSimpleIcon,
+    badge: "Shared Home Hub",
+    headline: "Calm planning for trips, groceries, and home projects.",
+    description:
+      "Simple enough for everyone at home—organize budgets, meal plans, and renovation moodboards without cluttered enterprise menus.",
+    highlights: [
+      "Shared checklists and weekly calendar tables",
+      "Visual room-layout and trip-itinerary boards",
+      "Plain-text backups you can open anytime",
+    ],
+  },
+  {
+    id: "scriptwriters",
+    label: "Scriptwriters",
+    icon: PencilEditIcon,
+    badge: "Story & Beat Board",
+    headline: "Draft scenes in Markdown, plot arcs on canvas.",
+    description:
+      "Move seamlessly from structured character sheets and act breakdowns to spatial storyboards without losing narrative flow.",
+    highlights: [
+      "Pin character profiles alongside scene drafts",
+      "Visualize plot branches and timelines on canvas",
+      "Export clean Markdown ready for any writing tool",
+    ],
+  },
+  {
+    id: "trackers",
+    label: "Personal Trackers",
+    icon: CalendarCheckIcon,
+    badge: "Life OS",
+    headline: "Track habits, reading lists, and goals in one place.",
+    description:
+      "Combine lightweight tables and freeform journaling so your daily logs stay fast, calm, and completely under your control.",
+    highlights: [
+      "Daily Markdown logs with frontmatter metrics",
+      "Zero lock-in: sync via Git, iCloud, or local drive",
+      "Soft monochrome UI built for long focus sessions",
+    ],
   },
 ] as const;
 
@@ -123,10 +196,7 @@ const STRUCTURED_DATA = {
   ],
 };
 
-export default async function Home() {
-  "use cache";
-  cacheLife("max");
-
+export default function Home() {
   return (
     <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-background text-foreground">
       <script
@@ -144,7 +214,7 @@ export default async function Home() {
       </a>
 
       {/* 1. Separated Floating 3-Part macOS Glass Navigation Bar */}
-      <StaticFloatingNavbar />
+      <FloatingNavbar />
 
       <main id="top" className="flex-1">
         {/* 2. Unbounded Full-Viewport Notion-Style Hero (Never apply content-visibility here) */}
@@ -177,7 +247,7 @@ export default async function Home() {
               yours.
             </p>
 
-            <StaticHeroCta />
+            <HeroCtaWithPlanes />
           </div>
 
           <div className="site-container relative max-sm:px-0">
@@ -185,13 +255,13 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* 3. Static workflow preview */}
+        {/* 3. Interactive Workflow Showcase (code-split client boundary, off-screen deferred paint) */}
         <section
           id="how-it-works"
           className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
         >
           <div className="site-container">
-            <WorkflowShowcaseFallback />
+            <WorkflowShowcase />
           </div>
         </section>
 
@@ -297,8 +367,64 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* 6. Audience workspaces */}
-        <AudienceWorkspaceFallback />
+        {/* 6. Audience Workflows */}
+        <section
+          id="use-cases"
+          className="site-section scroll-mt-16 bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+        >
+          <div className="site-container">
+            <div className="mb-8 flex flex-col gap-2">
+              <span className="type-eyebrow text-brand-purple">For every mind</span>
+              <h2 className="type-heading text-foreground">
+                One workspace that adapts to your work.
+              </h2>
+            </div>
+
+            <Tabs defaultValue="students">
+              <TabsList className="mb-6 grid group-data-horizontal/tabs:h-auto w-full grid-cols-2 gap-1 bg-card p-1 ring-1 ring-border sm:inline-flex sm:w-fit">
+                {AUDIENCE_USE_CASES.map((useCase) => (
+                  <TabsTrigger key={useCase.id} value={useCase.id} className="gap-1.5 px-3 py-1.5">
+                    <PikaIcon icon={useCase.icon} aria-hidden="true" />
+                    <span>{useCase.label}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+
+              {AUDIENCE_USE_CASES.map((useCase) => (
+                <TabsContent key={useCase.id} value={useCase.id}>
+                  <Card className="border border-border bg-card shadow-none ring-0">
+                    <CardHeader>
+                      <span className="type-eyebrow text-brand-purple">{useCase.badge}</span>
+                      <CardTitle className="type-heading text-xl md:text-2xl">
+                        {useCase.headline}
+                      </CardTitle>
+                      <CardDescription className="type-body measure-prose">
+                        {useCase.description}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <ul className="grid gap-3 md:grid-cols-3">
+                        {useCase.highlights.map((point) => (
+                          <li
+                            key={point}
+                            className="flex items-start gap-2.5 rounded-lg bg-surface/65 p-3 text-sm text-foreground"
+                          >
+                            <PikaIcon
+                              icon={CheckTickCircleIcon}
+                              className="mt-0.5 size-4 shrink-0 text-brand-purple"
+                              aria-hidden="true"
+                            />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              ))}
+            </Tabs>
+          </div>
+        </section>
 
         {/* 7. FAQ + Full-Screen CTA */}
         <section
@@ -322,27 +448,22 @@ export default async function Home() {
               </div>
 
               <div className="min-h-83 sm:min-h-59 lg:col-span-7">
-                <div className="rounded-xl border border-border bg-card px-5">
-                  {FAQ_ITEMS.map((item, index) => (
-                    <details
-                      key={item.id}
-                      className="group/faq not-last:border-b"
-                      open={index === 0}
-                    >
-                      <summary className="flex cursor-pointer items-start justify-between gap-4 py-4 text-sm font-medium text-foreground transition-colors hover:text-brand-purple focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:text-[15px]">
+                <Accordion
+                  multiple={false}
+                  defaultValue={[FAQ_ITEMS[0].id]}
+                  className="rounded-xl border border-border bg-card px-5"
+                >
+                  {FAQ_ITEMS.map((item) => (
+                    <AccordionItem key={item.id} value={item.id}>
+                      <AccordionTrigger className="py-4 text-sm font-medium text-foreground sm:text-[15px]">
                         {item.question}
-                        <PikaIcon
-                          icon={ChevronDownIcon}
-                          aria-hidden="true"
-                          className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/faq:rotate-180 motion-reduce:transition-none"
-                        />
-                      </summary>
-                      <p className="type-body-sm max-w-[54ch] pb-4 text-muted-foreground">
-                        {item.answer}
-                      </p>
-                    </details>
+                      </AccordionTrigger>
+                      <AccordionContent className="type-body-sm max-w-[54ch] text-muted-foreground">
+                        <p className="max-w-[54ch]">{item.answer}</p>
+                      </AccordionContent>
+                    </AccordionItem>
                   ))}
-                </div>
+                </Accordion>
               </div>
             </div>
           </div>
@@ -361,12 +482,12 @@ export default async function Home() {
                 space.
               </h2>
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-                <StaticClosingCta />
+                <ClosingCtaButton />
                 <a
                   href="#how-it-works"
                   className="inline-flex min-h-6 items-center text-sm font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple"
                 >
-                  See how it works
+                  See the interactive demo
                 </a>
               </div>
             </div>

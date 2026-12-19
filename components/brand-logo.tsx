@@ -1,16 +1,25 @@
+import Image from "next/image";
 import { cn } from "cn";
 
 interface BrandLogoProps {
   size?: number;
   className?: string;
   imageClassName?: string;
+  priority?: boolean;
 }
 
 /**
- * Threadboard's brand mark. Rendered as a plain <img> (small fixed-size asset)
- * so it never competes with primary content on slow networks.
+ * Threadboard's brand mark. The artwork has a translucent dark backdrop with
+ * cream and purple details, so a solid dark tile keeps it legible on both light
+ * and dark surfaces. The image is decorative because every placement lives
+ * inside a link or button that already carries an accessible name.
  */
-export function BrandLogo({ size = 40, className, imageClassName }: BrandLogoProps) {
+export function BrandLogo({
+  size = 40,
+  className,
+  imageClassName,
+  priority = false,
+}: BrandLogoProps) {
   return (
     <span
       aria-hidden="true"
@@ -20,14 +29,12 @@ export function BrandLogo({ size = 40, className, imageClassName }: BrandLogoPro
       )}
       style={{ width: size, height: size }}
     >
-      <img
+      <Image
         src="/logo.png"
         alt=""
         width={size}
         height={size}
-        loading="lazy"
-        decoding="async"
-        fetchPriority="low"
+        priority={priority}
         className={cn("size-full object-contain", imageClassName)}
       />
     </span>

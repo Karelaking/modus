@@ -60,7 +60,7 @@ function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
         aria-label="Threadboard — back to the landing page"
         className="macos-glass flex h-10 items-center rounded-full px-2.5 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <BrandLogo size={28} className="size-7 rounded-full" />
+        <BrandLogo size={28} priority className="size-7 rounded-full" />
       </Link>
       {onCancel && (
         <Button

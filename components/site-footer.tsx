@@ -2,7 +2,6 @@ import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
 import {
   ArrowRightIcon,
-  ArrowUpIcon,
   GithubIcon,
   GridDashboard02Icon,
   LayerThreeIcon,
@@ -10,6 +9,7 @@ import {
 
 import "./landing-animations.css";
 import { BrandLogo } from "@/components/brand-logo";
+import { BackToTopLaunchButton, FooterLiquidActionPair } from "@/components/site-footer-client";
 
 type ProductSlug = "threadboard" | "fakeapi" | "schemaflow" | "tscollection";
 
@@ -127,7 +127,7 @@ function FooterWordDoodle({
 
 /**
  * Full-container, centered Notion-style footer illustration anchored flush at the
- * bottom horizon (y=95.2), rendered with CSS compositor animations and static controls.
+ * bottom horizon (y=95.2), rendered purely with CSS compositor animations (zero JS ticks).
  */
 export function FooterHeroEchoDoodle() {
   return (
@@ -603,7 +603,7 @@ function ProductInlineMicroSvg({ slug }: { slug: ProductSlug }) {
 
 /**
  * Clean, structured multi-column footer matching the Hero atmospheric theme,
- * server-rendered SVG doodles, static controls, and card-free Products link list.
+ * SSR SVG doodles, navbar liquid morph pill, and card-free Products link list.
  */
 export function SiteFooter() {
   return (
@@ -644,24 +644,7 @@ export function SiteFooter() {
               Built for fast daily notes, modular structure, and open-source longevity.
             </p>
 
-            <div className="macos-glass mt-4 inline-flex h-12 items-center rounded-full p-1.5">
-              <a
-                href="https://github.com/Karelaking"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="GitHub Open Source by Karelaking (opens in a new tab)"
-                className="inline-flex h-9 w-[158px] items-center justify-center gap-1.5 rounded-full bg-brand-purple px-3.5 text-xs font-medium text-brand-purple-foreground transition-colors hover:bg-brand-purple/90 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-              >
-                <PikaIcon
-                  icon={GithubIcon}
-                  data-icon="inline-start"
-                  className="size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>GitHub Open Source</span>
-                <span className="sr-only"> by Karelaking (opens in a new tab)</span>
-              </a>
-            </div>
+            <FooterLiquidActionPair />
           </div>
 
           <div className="grid grid-cols-1 gap-7 sm:grid-cols-3 sm:gap-8 md:col-span-7">
@@ -768,18 +751,7 @@ export function SiteFooter() {
         </div>
 
         <div className="relative z-10 mt-6 mb-2 flex justify-end">
-          <a
-            href="#top"
-            aria-label="Back to top"
-            className="inline-flex size-11 items-center justify-center rounded-full border border-brand-purple-foreground/35 bg-brand-purple/90 text-brand-purple-foreground transition-colors hover:bg-brand-purple focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <PikaIcon
-              icon={ArrowUpIcon}
-              data-icon="inline-start"
-              className="size-4"
-              aria-hidden="true"
-            />
-          </a>
+          <BackToTopLaunchButton />
         </div>
 
         <FooterHeroEchoDoodle />
