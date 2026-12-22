@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   compress: true,
+  images: {
+    qualities: [75, 90],
+  },
   experimental: {
     optimizePackageImports: ["@pikaicons/core-free", "@pikaicons/react", "@base-ui/react"],
   },

@@ -90,6 +90,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { BlockEditor } from "@/components/vault/block-editor";
+import { VaultPageGlyph } from "@/components/vault/page-customization";
 import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
 import { VaultDatabaseView } from "@/components/vault/vault-database-view";
 import { VaultGraphMap } from "@/components/vault/vault-graph-map";
@@ -325,25 +326,31 @@ const VaultTreeBranch = React.memo(function VaultTreeBranch({
               onClick={() => onSelectNote(node.path)}
               style={{ paddingLeft: `${0.75 + depth * 0.75}rem` }}
             >
-              <PikaIcon
-                icon={
-                  isCanvasFilePath(node.path)
-                    ? LayerThreeIcon
-                    : isDatabaseFilePath(node.path)
-                      ? DatabaseIcon
-                      : node.file?.pinned
-                        ? StarIcon
-                        : File02Icon
+              <VaultPageGlyph
+                icon={node.file?.icon}
+                className="size-4 text-sm"
+                fallback={
+                  <PikaIcon
+                    icon={
+                      isCanvasFilePath(node.path)
+                        ? LayerThreeIcon
+                        : isDatabaseFilePath(node.path)
+                          ? DatabaseIcon
+                          : node.file?.pinned
+                            ? StarIcon
+                            : File02Icon
+                    }
+                    className={`size-4 shrink-0 ${
+                      isActive ||
+                      node.file?.pinned ||
+                      isCanvasFilePath(node.path) ||
+                      isDatabaseFilePath(node.path)
+                        ? "text-brand-purple"
+                        : "text-muted-foreground"
+                    }`}
+                    aria-hidden="true"
+                  />
                 }
-                className={`size-4 shrink-0 ${
-                  isActive ||
-                  node.file?.pinned ||
-                  isCanvasFilePath(node.path) ||
-                  isDatabaseFilePath(node.path)
-                    ? "text-brand-purple"
-                    : "text-muted-foreground"
-                }`}
-                aria-hidden="true"
               />
               <span className="truncate">{node.file?.title || stripVaultExtension(node.name)}</span>
             </SidebarMenuButton>
@@ -1375,16 +1382,22 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                         aria-current={activeNotePath === file.path ? "page" : undefined}
                         onClick={() => void navigateToNote(file.path)}
                       >
-                        <PikaIcon
-                          icon={
-                            isCanvasFilePath(file.path)
-                              ? LayerThreeIcon
-                              : isDatabaseFilePath(file.path)
-                                ? DatabaseIcon
-                                : StarIcon
+                        <VaultPageGlyph
+                          icon={file.icon}
+                          className="size-3.5 text-xs"
+                          fallback={
+                            <PikaIcon
+                              icon={
+                                isCanvasFilePath(file.path)
+                                  ? LayerThreeIcon
+                                  : isDatabaseFilePath(file.path)
+                                    ? DatabaseIcon
+                                    : StarIcon
+                              }
+                              className="size-3.5 shrink-0 text-brand-purple"
+                              aria-hidden="true"
+                            />
                           }
-                          className="size-3.5 shrink-0 text-brand-purple"
-                          aria-hidden="true"
                         />
                         <span className="truncate">{file.title}</span>
                       </SidebarMenuButton>
@@ -1937,22 +1950,28 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
                       void navigateToNote(file.path);
                     }}
                   >
-                    <PikaIcon
-                      icon={
-                        canvas
-                          ? LayerThreeIcon
-                          : database
-                            ? DatabaseIcon
-                            : file.pinned
-                              ? StarIcon
-                              : File02Icon
+                    <VaultPageGlyph
+                      icon={file.icon}
+                      className="size-4 text-sm"
+                      fallback={
+                        <PikaIcon
+                          icon={
+                            canvas
+                              ? LayerThreeIcon
+                              : database
+                                ? DatabaseIcon
+                                : file.pinned
+                                  ? StarIcon
+                                  : File02Icon
+                          }
+                          className={`size-4 ${
+                            canvas || database || file.pinned
+                              ? "text-brand-purple"
+                              : "text-muted-foreground"
+                          }`}
+                          aria-hidden="true"
+                        />
                       }
-                      className={`size-4 ${
-                        canvas || database || file.pinned
-                          ? "text-brand-purple"
-                          : "text-muted-foreground"
-                      }`}
-                      aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{file.title}</span>
                     {canvas && (

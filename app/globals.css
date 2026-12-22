@@ -574,9 +574,9 @@
 
 .modus-blocknote .bn-editor {
   background-color: transparent;
-  padding-inline: 1.75rem;
+  padding-inline: 0.75rem;
   @media (width >= 40rem) {
-    padding-inline: 2.75rem;
+    padding-inline: 1rem;
   }
 }
 
@@ -604,6 +604,27 @@
 
 .modus-blocknote [data-content-type="heading"][data-level="3"] {
   --level: 1.2em;
+}
+
+/* Notion-style page title prominence when a cover or icon decorates the page */
+.modus-page-decorated
+  .modus-blocknote
+  .bn-block-outer:first-child
+  [data-content-type="heading"][data-level="1"] {
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+
+/* Keep emoji/symbol page icons crisp and centered over covers. */
+.modus-page-icon-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
 }
 
 .modus-blocknote .bn-block-content.ProseMirror-selectednode > :after,

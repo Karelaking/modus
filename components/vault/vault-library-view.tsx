@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { VaultPageGlyph } from "@/components/vault/page-customization";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import type { VaultFileRecord, VaultRecentEntry } from "@/lib/modus-vault";
@@ -288,22 +289,30 @@ export function VaultLibraryView({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex size-7 items-center justify-center rounded-md bg-surface text-foreground">
-                    <PikaIcon
-                      icon={
-                        isCanvasFilePath(file.path)
-                          ? LayerThreeIcon
-                          : isDatabaseFilePath(file.path)
-                            ? DatabaseIcon
-                            : file.pinned
-                              ? StarIcon
-                              : File02Icon
+                    <VaultPageGlyph
+                      icon={file.icon}
+                      className="text-base"
+                      fallback={
+                        <PikaIcon
+                          icon={
+                            isCanvasFilePath(file.path)
+                              ? LayerThreeIcon
+                              : isDatabaseFilePath(file.path)
+                                ? DatabaseIcon
+                                : file.pinned
+                                  ? StarIcon
+                                  : File02Icon
+                          }
+                          className={`size-3.5 ${
+                            isCanvasFilePath(file.path) ||
+                            isDatabaseFilePath(file.path) ||
+                            file.pinned
+                              ? "text-brand-purple"
+                              : "text-muted-foreground"
+                          }`}
+                          aria-hidden="true"
+                        />
                       }
-                      className={`size-3.5 ${
-                        isCanvasFilePath(file.path) || isDatabaseFilePath(file.path) || file.pinned
-                          ? "text-brand-purple"
-                          : "text-muted-foreground"
-                      }`}
-                      aria-hidden="true"
                     />
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -681,24 +690,30 @@ export function VaultLibraryView({
                         onClick={() => onOpenNote(file.path)}
                         className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded py-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10"
                       >
-                        <PikaIcon
-                          icon={
-                            isCanvasFilePath(file.path)
-                              ? LayerThreeIcon
-                              : isDatabaseFilePath(file.path)
-                                ? DatabaseIcon
-                                : file.pinned
-                                  ? StarIcon
-                                  : File02Icon
+                        <VaultPageGlyph
+                          icon={file.icon}
+                          className="size-4 text-sm"
+                          fallback={
+                            <PikaIcon
+                              icon={
+                                isCanvasFilePath(file.path)
+                                  ? LayerThreeIcon
+                                  : isDatabaseFilePath(file.path)
+                                    ? DatabaseIcon
+                                    : file.pinned
+                                      ? StarIcon
+                                      : File02Icon
+                              }
+                              className={`size-4 shrink-0 ${
+                                isCanvasFilePath(file.path) ||
+                                isDatabaseFilePath(file.path) ||
+                                file.pinned
+                                  ? "text-brand-purple"
+                                  : "text-muted-foreground group-hover:text-foreground"
+                              }`}
+                              aria-hidden="true"
+                            />
                           }
-                          className={`size-4 shrink-0 ${
-                            isCanvasFilePath(file.path) ||
-                            isDatabaseFilePath(file.path) ||
-                            file.pinned
-                              ? "text-brand-purple"
-                              : "text-muted-foreground group-hover:text-foreground"
-                          }`}
-                          aria-hidden="true"
                         />
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate font-medium text-foreground group-hover:text-brand-purple">

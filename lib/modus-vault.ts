@@ -22,6 +22,7 @@ import {
   isDatabaseFilePath,
 } from "@/lib/modus-db";
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
+import { getPageIcon } from "@/lib/modus-page-style";
 import {
   hasDisallowedBinaryControlChars,
   isSafeVaultPath,
@@ -83,6 +84,7 @@ export interface VaultFileRecord {
   path: string;
   name: string;
   title: string;
+  icon?: string | null;
   folder: string;
   content: string;
   updatedAt: string;
@@ -986,10 +988,15 @@ async function scanDiskVault(
           const cached = prevCache?.get(relPath);
           if (cached && cached.lastModified === lastModified && cached.size === file.size) {
             const isPinned = pinnedSet.has(relPath);
-            const record =
+            let record =
               cached.record.pinned === isPinned
                 ? cached.record
                 : { ...cached.record, pinned: isPinned };
+            // Upgrade cache entries written before page icons existed.
+            if (record.icon === undefined) {
+              const rawText = await file.text();
+              record = { ...record, icon: getPageIcon(rawText.replace(/\0/g, "")) };
+            }
             nextCache?.set(relPath, { lastModified, size: file.size, record });
             return record;
           }
@@ -1001,6 +1008,7 @@ async function scanDiskVault(
             path: relPath,
             name,
             title: getDisplayTitle(name, content),
+            icon: getPageIcon(content),
             folder: prefix,
             content,
             updatedAt: new Date(lastModified || Date.now()).toISOString(),
@@ -2146,6 +2154,7 @@ export async function saveVaultFile(
       path: clean,
       name,
       title,
+      icon: getPageIcon(safeContent),
       folder,
       content: safeContent,
       updatedAt,
@@ -2210,6 +2219,7 @@ export async function saveVaultFile(
       path: clean,
       name,
       title,
+      icon: getPageIcon(safeContent),
       folder,
       content: safeContent,
       updatedAt: now,
@@ -2557,6 +2567,7 @@ export async function renameOrMoveVaultNote(
         name: nextName,
         folder: nextFolder,
         title: getDisplayTitle(nextName, resolvedContent),
+        icon: getPageIcon(resolvedContent),
         updatedAt,
       };
       if (savedMeta && runtime) {

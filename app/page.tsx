@@ -1,3 +1,4 @@
+import Image from "next/image";
 import dynamic from "next/dynamic";
 import type { Metadata } from "next";
 import { PikaIcon } from "@pikaicons/react";
@@ -29,12 +30,14 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const WorkflowShowcase = dynamic(() =>
   import("@/components/workflow-showcase").then((mod) => mod.WorkflowShowcase),
 );
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
@@ -74,14 +77,19 @@ const AUDIENCE_USE_CASES = [
     label: "Students",
     icon: BulbOnIcon,
     badge: "Lecture Vault",
-    headline: "Turn messy lecture notes into visual exam maps.",
+    headline: "Turn lecture notes into linked revision pages.",
     description:
-      "Keep syllabus checklists, spaced-repetition tables, and hand-drawn concept diagrams inside portable Markdown folders you own forever.",
+      "Capture key ideas, exam checklists, and related concepts in one portable Markdown note that stays yours forever.",
     highlights: [
-      "Link formulas and definitions with [[WikiLinks]]",
-      "Track assignments and exam dates in clean tables",
-      "Sketch mind-maps directly inside any study note",
+      "Key ideas and checklists in the block editor",
+      "[[WikiLinks]] connect terms to related notes",
+      "Plain .md files open in any text editor",
     ],
+    image: {
+      light: "/screenshots/use-case-students-light.png",
+      dark: "/screenshots/use-case-students-dark.png",
+      alt: "Threadboard block editor showing a neural networks study note with an exam checklist and wiki links",
+    },
   },
   {
     id: "families",
@@ -90,26 +98,36 @@ const AUDIENCE_USE_CASES = [
     badge: "Shared Home Hub",
     headline: "Calm planning for trips, groceries, and home projects.",
     description:
-      "Simple enough for everyone at home—organize budgets, meal plans, and renovation moodboards without cluttered enterprise menus.",
+      "One simple table keeps the family trip, grocery list, school forms, and meal plan in view without cluttered menus.",
     highlights: [
-      "Shared checklists and weekly calendar tables",
-      "Visual room-layout and trip-itinerary boards",
+      "Shared tasks in a clean Home Hub table",
+      "Groceries, school, and meal plans side by side",
       "Plain-text backups you can open anytime",
     ],
+    image: {
+      light: "/screenshots/use-case-families-light.png",
+      dark: "/screenshots/use-case-families-dark.png",
+      alt: "Threadboard database titled Home Hub with rows for a family trip, groceries, school forms, plants, and meal plan",
+    },
   },
   {
     id: "scriptwriters",
     label: "Scriptwriters",
     icon: PencilEditIcon,
     badge: "Story & Beat Board",
-    headline: "Draft scenes in Markdown, plot arcs on canvas.",
+    headline: "Draft scenes in Markdown, track beats in blocks.",
     description:
-      "Move seamlessly from structured character sheets and act breakdowns to spatial storyboards without losing narrative flow.",
+      "Move from a scene draft to its beats and character links in the same calm editor, without losing narrative flow.",
     highlights: [
-      "Pin character profiles alongside scene drafts",
-      "Visualize plot branches and timelines on canvas",
-      "Export clean Markdown ready for any writing tool",
+      "Scene drafts with block formatting",
+      "Beats and dialogue stay beside the script",
+      "Links connect characters, acts, and storyboards",
     ],
+    image: {
+      light: "/screenshots/use-case-scriptwriters-light.png",
+      dark: "/screenshots/use-case-scriptwriters-dark.png",
+      alt: "Threadboard block editor showing an Episode 03 scene draft with dialogue, beats, and story links",
+    },
   },
   {
     id: "trackers",
@@ -120,10 +138,15 @@ const AUDIENCE_USE_CASES = [
     description:
       "Combine lightweight tables and freeform journaling so your daily logs stay fast, calm, and completely under your control.",
     highlights: [
-      "Daily Markdown logs with frontmatter metrics",
+      "Daily habits in a clean Life OS table",
+      "Journal notes live alongside the tracker",
       "Zero lock-in: sync via Git, iCloud, or local drive",
-      "Soft monochrome UI built for long focus sessions",
     ],
+    image: {
+      light: "/screenshots/use-case-trackers-light.png",
+      dark: "/screenshots/use-case-trackers-dark.png",
+      alt: "Threadboard database titled Life OS with rows for a morning walk, reading, no sugar, journaling, and a budget review",
+    },
   },
 ] as const;
 
@@ -370,14 +393,19 @@ export default function Home() {
         {/* 6. Audience Workflows */}
         <section
           id="use-cases"
-          className="site-section scroll-mt-16 bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+          className="site-section scroll-mt-16 bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_680px]"
         >
           <div className="site-container">
-            <div className="mb-8 flex flex-col gap-2">
-              <span className="type-eyebrow text-brand-purple">For every mind</span>
-              <h2 className="type-heading text-foreground">
-                One workspace that adapts to your work.
-              </h2>
+            <div className="mb-8 flex flex-col gap-3 md:mb-10 md:flex-row md:items-end md:justify-between">
+              <div className="flex flex-col gap-2">
+                <span className="type-eyebrow text-brand-purple">For every mind</span>
+                <h2 className="type-heading max-w-2xl text-foreground">
+                  One workspace that adapts to your work.
+                </h2>
+              </div>
+              <p className="type-body-sm max-w-md text-muted-foreground">
+                Same local Markdown vault, shaped for study, home, writing, and daily routines.
+              </p>
             </div>
 
             <Tabs defaultValue="students">
@@ -391,35 +419,86 @@ export default function Home() {
               </TabsList>
 
               {AUDIENCE_USE_CASES.map((useCase) => (
-                <TabsContent key={useCase.id} value={useCase.id}>
-                  <Card className="border border-border bg-card shadow-none ring-0">
-                    <CardHeader>
-                      <span className="type-eyebrow text-brand-purple">{useCase.badge}</span>
-                      <CardTitle className="type-heading text-xl md:text-2xl">
-                        {useCase.headline}
-                      </CardTitle>
-                      <CardDescription className="type-body measure-prose">
-                        {useCase.description}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <ul className="grid gap-3 md:grid-cols-3">
-                        {useCase.highlights.map((point) => (
-                          <li
-                            key={point}
-                            className="flex items-start gap-2.5 rounded-lg bg-surface/65 p-3 text-sm text-foreground"
-                          >
-                            <PikaIcon
-                              icon={CheckTickCircleIcon}
-                              className="mt-0.5 size-4 shrink-0 text-brand-purple"
-                              aria-hidden="true"
+                <TabsContent key={useCase.id} value={useCase.id} className="mt-0">
+                  <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                    <div className="grid lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
+                      <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
+                        <span className="inline-flex w-fit items-center gap-2 rounded-full border border-brand-purple/20 bg-brand-purple-soft px-3 py-1 font-mono text-[11px] text-brand-purple">
+                          <span
+                            className="size-1.5 rounded-full bg-brand-purple"
+                            aria-hidden="true"
+                          />
+                          {useCase.badge}
+                        </span>
+                        <h3 className="mt-5 font-heading text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-3xl">
+                          {useCase.headline}
+                        </h3>
+                        <p className="type-body mt-3 max-w-lg text-muted-foreground">
+                          {useCase.description}
+                        </p>
+                        <ul className="mt-6 grid gap-3 sm:grid-cols-1">
+                          {useCase.highlights.map((point) => (
+                            <li
+                              key={point}
+                              className="flex items-start gap-3 text-sm text-foreground"
+                            >
+                              <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-purple-soft text-brand-purple ring-1 ring-brand-purple/15">
+                                <PikaIcon
+                                  icon={CheckTickCircleIcon}
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <span className="leading-relaxed">{point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="relative border-t border-border bg-surface/60 p-4 sm:p-6 lg:border-t-0 lg:border-l lg:p-8">
+                        <div
+                          aria-hidden="true"
+                          className="notion-grid-corner pointer-events-none absolute inset-0 opacity-35"
+                        />
+                        <div className="relative mx-auto w-full max-w-[640px]">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {useCase.label} workspace
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
+                              <span
+                                className="size-1.5 rounded-full bg-brand-purple/80"
+                                aria-hidden="true"
+                              />
+                              local .md
+                            </span>
+                          </div>
+                          <div className="overflow-hidden rounded-xl bg-background/40 shadow-sm ring-1 ring-border/80">
+                            <Image
+                              src={useCase.image.light}
+                              alt={useCase.image.alt}
+                              width={1600}
+                              height={1120}
+                              sizes="(max-width: 1024px) 100vw, 640px"
+                              quality={90}
+                              loading="lazy"
+                              className="block h-auto w-full dark:hidden"
                             />
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </CardContent>
-                  </Card>
+                            <Image
+                              src={useCase.image.dark}
+                              alt={useCase.image.alt}
+                              width={1600}
+                              height={1120}
+                              sizes="(max-width: 1024px) 100vw, 640px"
+                              quality={90}
+                              loading="lazy"
+                              className="hidden h-auto w-full dark:block"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </TabsContent>
               ))}
             </Tabs>
