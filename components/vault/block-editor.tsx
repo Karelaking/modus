@@ -110,6 +110,7 @@ export interface BlockEditorProps {
   onRetrySave?: () => void;
   onChangeMarkdown: (nextMarkdown: string) => void;
   onTitleChange?: (nextTitle: string) => void;
+  onIconChange?: (nextIcon: string | null) => void;
   onTogglePin: () => void;
   onOpenWikiLink: (noteName: string) => void;
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
@@ -296,6 +297,7 @@ function BlockEditorSession({
   onRetrySave,
   onChangeMarkdown,
   onTitleChange,
+  onIconChange,
   onTogglePin,
   onOpenWikiLink,
   onOpenOrCreateCanvas,
@@ -351,6 +353,7 @@ function BlockEditorSession({
   const rawSourceRef = React.useRef(rawSource);
   const onChangeMarkdownRef = React.useRef(onChangeMarkdown);
   const onTitleChangeRef = React.useRef(onTitleChange);
+  const onIconChangeRef = React.useRef(onIconChange);
   React.useEffect(() => {
     frontmatterRef.current = frontmatter;
     titleDraftRef.current = titleDraft;
@@ -358,7 +361,8 @@ function BlockEditorSession({
     rawSourceRef.current = rawSource;
     onChangeMarkdownRef.current = onChangeMarkdown;
     onTitleChangeRef.current = onTitleChange;
-  }, [frontmatter, titleDraft, bodyDraft, rawSource, onChangeMarkdown, onTitleChange]);
+    onIconChangeRef.current = onIconChange;
+  }, [frontmatter, titleDraft, bodyDraft, rawSource, onChangeMarkdown, onTitleChange, onIconChange]);
 
   const deferredBody = React.useDeferredValue(bodyDraft);
   const stats = React.useMemo(() => {
@@ -562,7 +566,11 @@ function BlockEditorSession({
 
   const applyPageStylePatch = React.useCallback(
     (patch: PageStylePatch) => {
-      applyFrontmatterOnly(updatePageStyle(rawSourceRef.current, patch));
+      const nextRaw = updatePageStyle(rawSourceRef.current, patch);
+      applyFrontmatterOnly(nextRaw);
+      if (patch.icon !== undefined) {
+        onIconChangeRef.current?.(parsePageStyle(nextRaw).icon);
+      }
     },
     [applyFrontmatterOnly],
   );

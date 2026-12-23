@@ -99,6 +99,8 @@ import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
+import { isModusAssetUrl } from "@/lib/modus-media";
+import { getPageIconDisplay } from "@/lib/modus-page-style";
 import {
   getBacklinksForFile,
   getOutgoingLinksForFile,
@@ -133,6 +135,7 @@ import {
   recordRecentNoteOpen,
   renameOrMoveVaultNote,
   resolveEffectiveSettings,
+  resolveVaultAssetUrl,
   restoreSavedVault,
   type SavedVaultSummary,
   saveVaultFile,
@@ -148,6 +151,12 @@ interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
   routeWorkspaceSlug?: string;
   routePageSlug?: string;
+}
+
+function buildEmojiFaviconDataUrl(emoji: string): string {
+  const escaped = emoji.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="82" font-family="Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji, sans-serif">${escaped}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 function downloadMarkdownFile(file: VaultFileRecord) {
@@ -594,6 +603,115 @@ export function VaultWorkspace({
   );
   const displayedEditorPathRef = React.useRef<string | null>(null);
   const confirmBeforeDeleteRef = React.useRef(globalConfig.confirmBeforeDelete);
+  const [liveIconOverride, setLiveIconOverride] = React.useState<{
+    path: string;
+    icon: string | null;
+  } | null>(null);
+  const originalFaviconsRef = React.useRef<Array<{
+    el: HTMLLinkElement;
+    href: string;
+    type: string | null;
+    sizes: string | null;
+  }> | null>(null);
+
+  const activePageFaviconIcon = React.useMemo(() => {
+    if (!displayedEditorFile) return null;
+    if (liveIconOverride && liveIconOverride.path === displayedEditorFile.path) {
+      return liveIconOverride.icon;
+    }
+    return displayedEditorFile.icon ?? null;
+  }, [displayedEditorFile, liveIconOverride]);
+
+  const handleActiveIconChange = React.useCallback((nextIcon: string | null) => {
+    const targetPath = displayedEditorPathRef.current;
+    if (!targetPath) return;
+    setLiveIconOverride({ path: targetPath, icon: nextIcon });
+  }, []);
+
+  // Sync browser tab favicon with the active page's emoji/image icon, or restore the default logo.
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const getIconLinks = (): HTMLLinkElement[] => {
+      const existing = Array.from(
+        document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'),
+      );
+      if (existing.length > 0) return existing;
+      const created = document.createElement("link");
+      created.rel = "icon";
+      created.href = "/logo-128.webp";
+      document.head.appendChild(created);
+      return [created];
+    };
+
+    if (!originalFaviconsRef.current) {
+      originalFaviconsRef.current = getIconLinks().map((el) => ({
+        el,
+        href: el.getAttribute("href") ?? "/logo-128.webp",
+        type: el.getAttribute("type"),
+        sizes: el.getAttribute("sizes"),
+      }));
+    }
+
+    const restoreDefaultLogo = () => {
+      const originals = originalFaviconsRef.current ?? [];
+      for (const entry of originals) {
+        entry.el.setAttribute("href", entry.href);
+        if (entry.type !== null) entry.el.setAttribute("type", entry.type);
+        else entry.el.removeAttribute("type");
+        if (entry.sizes !== null) entry.el.setAttribute("sizes", entry.sizes);
+        else entry.el.removeAttribute("sizes");
+      }
+    };
+
+    const setCustomFavicon = (href: string, type?: string) => {
+      const links = originalFaviconsRef.current?.map((entry) => entry.el) ?? getIconLinks();
+      for (const link of links) {
+        link.setAttribute("href", href);
+        if (type) link.setAttribute("type", type);
+        else link.removeAttribute("type");
+        link.removeAttribute("sizes");
+      }
+    };
+
+    const display = getPageIconDisplay(activePageFaviconIcon);
+    if (!display) {
+      restoreDefaultLogo();
+      return;
+    }
+
+    if (display.kind === "glyph") {
+      setCustomFavicon(buildEmojiFaviconDataUrl(display.value), "image/svg+xml");
+      return;
+    }
+
+    let cancelled = false;
+    void Promise.resolve(
+      isModusAssetUrl(display.source) ? resolveVaultAssetUrl(display.source) : display.source,
+    ).then((url) => {
+      if (!cancelled) {
+        setCustomFavicon(url);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePageFaviconIcon]);
+
+  React.useEffect(() => {
+    return () => {
+      const originals = originalFaviconsRef.current;
+      if (!originals) return;
+      for (const entry of originals) {
+        entry.el.setAttribute("href", entry.href);
+        if (entry.type !== null) entry.el.setAttribute("type", entry.type);
+        else entry.el.removeAttribute("type");
+        if (entry.sizes !== null) entry.el.setAttribute("sizes", entry.sizes);
+        else entry.el.removeAttribute("sizes");
+      }
+    };
+  }, []);
 
   React.useEffect(() => {
     saveStateRef.current = saveState;
@@ -1746,17 +1864,15 @@ export function VaultWorkspace({
             : effectiveSettings.fontStyle === "serif"
               ? "font-serif"
               : "font-sans"
-        } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"} ${
-          displayedEditorFile ? "md:pb-0" : "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0"
-        }`}
+        } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"}`}
       >
-        {/* Mobile bottom bar (hidden while editing so the note toolbar can sit at the bottom) */}
+        {/* Mobile top navigation bar (bottom bar is used only inside the notes editor) */}
         {!displayedEditorFile && (
           <header
             aria-label="Mobile navigation"
-            className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-background/95 backdrop-blur-md md:hidden"
+            className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
           >
-            <div className="flex h-14 items-center gap-2 px-2 pb-[env(safe-area-inset-bottom)] sm:px-3">
+            <div className="flex h-14 items-center gap-2 px-2 sm:px-3">
               <div className="flex min-w-0 flex-1 items-center gap-1">
                 <SidebarTrigger className="size-10 shrink-0 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground" />
                 <div className="min-w-0 flex-1 px-1">
@@ -1902,6 +2018,7 @@ export function VaultWorkspace({
               onRetrySave={handleRetrySave}
               onChangeMarkdown={handleMarkdownChange}
               onTitleChange={handleActiveTitleChange}
+              onIconChange={handleActiveIconChange}
               onTogglePin={() => void handleToggleFavorite(displayedEditorFile)}
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               onOpenOrCreateCanvas={(src) => void handleOpenOrCreateCanvas(src)}
