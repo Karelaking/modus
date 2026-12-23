@@ -83,7 +83,7 @@ const BlockNoteSurface = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex min-h-[26rem] flex-col gap-3 px-8 py-6">
+      <div className="flex min-h-104 flex-col gap-3 px-8 py-6">
         <div className="h-8 w-2/3 animate-pulse rounded-md bg-surface" />
         <div className="h-4 w-5/6 animate-pulse rounded-md bg-surface/75" />
         <div className="h-4 w-4/6 animate-pulse rounded-md bg-surface/65" />
@@ -137,7 +137,7 @@ const OutlinePanelContent = React.memo(function OutlinePanelContent({
                 <button
                   type="button"
                   onClick={() => onJumpToHeading(idx, h.text)}
-                  className={`min-h-8 w-full cursor-pointer truncate rounded px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10 ${
+                  className={`min-h-8 w-full cursor-pointer truncate rounded px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10 ${
                     h.level === 2 ? "pl-4" : h.level === 3 ? "pl-6" : ""
                   }`}
                 >
@@ -164,7 +164,7 @@ const OutlinePanelContent = React.memo(function OutlinePanelContent({
                 key={target}
                 type="button"
                 onClick={() => onOpenWikiLink(target)}
-                className="min-h-7 cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-purple transition-colors hover:border-brand-purple/50 focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9"
+                className="min-h-7 cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-purple transition-colors hover:border-brand-purple/50 focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-9"
               >
                 [[{target}]]
               </button>
@@ -184,7 +184,7 @@ const OutlinePanelContent = React.memo(function OutlinePanelContent({
                 key={source.path}
                 type="button"
                 onClick={() => onOpenWikiLink(source.path)}
-                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-left text-xs text-foreground transition-colors hover:border-brand-purple/45 focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-10"
+                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-left text-xs text-foreground transition-colors hover:border-brand-purple/45 focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10"
               >
                 <PikaIcon
                   icon={isCanvasFilePath(source.path) ? LayerThreeIcon : File02Icon}
@@ -492,10 +492,10 @@ function BlockEditorSession({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Document toolbar */}
-      <div className="sticky top-14 z-30 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 md:top-0">
-        <div className="flex min-h-11 items-center justify-between gap-3 px-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+      {/* Document toolbar (bottom on mobile so cover/icon controls stay unobstructed) */}
+      <div className="order-2 z-30 border-t border-border/80 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 md:order-0 md:border-t-0 md:border-b md:sticky md:top-0">
+        <div className="flex min-h-12 items-center justify-between gap-3 px-3 pb-[env(safe-area-inset-bottom)] sm:px-4 md:pb-0">
+          <div className="flex min-w-0 items-center gap-2 text-[13px]">
             {onCloseFile && (
               <Button
                 type="button"
@@ -504,26 +504,26 @@ function BlockEditorSession({
                 aria-label="Back to Home"
                 title="Close file (Back to Home)"
                 onClick={onCloseFile}
-                className="hidden size-8 shrink-0 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground md:inline-flex"
+                className="inline-flex size-9 shrink-0 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground"
               >
-                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon icon={ArrowLeftIcon} className="size-5" aria-hidden="true" />
               </Button>
             )}
 
-            <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-              <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-foreground/80">
+            <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/80">
                 {pageStyle.icon ? (
                   <PageIconView
                     icon={pageStyle.icon}
-                    className="text-[15px]"
-                    imageClassName="size-4 object-contain"
+                    className="text-[17px]"
+                    imageClassName="size-5 object-contain"
                   />
                 ) : (
-                  <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
+                  <PikaIcon icon={File02Icon} className="size-5" aria-hidden="true" />
                 )}
               </span>
               {file.folder && (
-                <span className="hidden max-w-[12rem] truncate text-muted-foreground sm:inline">
+                <span className="hidden max-w-48 truncate text-muted-foreground sm:inline">
                   {file.folder}
                 </span>
               )}
@@ -596,8 +596,11 @@ function BlockEditorSession({
             )}
           </div>
 
-          <div className="flex items-center gap-1">
-            <fieldset className="inline-flex items-center rounded-md p-0.5">
+          <div
+            className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto overscroll-x-contain scrollbar-none [&::-webkit-scrollbar]:hidden"
+            aria-label="Page tools"
+          >
+            <fieldset className="inline-flex shrink-0 items-center rounded-md p-0.5">
               <legend className="sr-only">Editor view mode</legend>
               {(
                 [
@@ -616,20 +619,20 @@ function BlockEditorSession({
                     title={tab.label}
                     onClick={() => setViewMode(tab.id)}
                     className={cn(
-                      "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9",
+                      "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10",
                       active
                         ? "bg-surface text-foreground"
                         : "text-muted-foreground hover:bg-surface/70 hover:text-foreground",
                     )}
                   >
-                    <PikaIcon icon={tab.icon} className="size-3.5" aria-hidden="true" />
+                    <PikaIcon icon={tab.icon} className="size-4" aria-hidden="true" />
                     <span className="hidden sm:inline">{tab.label}</span>
                   </button>
                 );
               })}
             </fieldset>
 
-            <div aria-hidden="true" className="mx-1 hidden h-4 w-px bg-border sm:block" />
+            <div aria-hidden="true" className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
 
             {viewMode !== "source" && (
               <Button
@@ -639,12 +642,12 @@ function BlockEditorSession({
                 aria-label="Insert block"
                 title="Insert block (/)"
                 onClick={() => openSlashMenuRef.current?.()}
-                className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+                className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
               >
                 <PikaIcon
                   icon={PlusIcon}
                   data-icon="inline-start"
-                  className="size-3.5"
+                  className="size-4"
                   aria-hidden="true"
                 />
                 <span className="hidden md:inline">Insert</span>
@@ -658,12 +661,12 @@ function BlockEditorSession({
               onClick={() => setMultiLinkOpen(true)}
               title="Link notes or canvases"
               aria-label="Link notes or canvases"
-              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+              className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
             >
               <PikaIcon
                 icon={LinkChainHorizontalIcon}
                 data-icon="inline-start"
-                className="size-3.5"
+                className="size-4"
                 aria-hidden="true"
               />
               <span className="hidden md:inline">Link</span>
@@ -676,12 +679,12 @@ function BlockEditorSession({
               onClick={() => onOpenOrCreateCanvas(file)}
               title="Open or create a canvas"
               aria-label="Open or create a canvas"
-              className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+              className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
             >
               <PikaIcon
                 icon={LayerThreeIcon}
                 data-icon="inline-start"
-                className="size-3.5"
+                className="size-4"
                 aria-hidden="true"
               />
               <span className="hidden md:inline">Canvas</span>
@@ -697,14 +700,14 @@ function BlockEditorSession({
                       size="sm"
                       title="Insert an inline database"
                       aria-label="Insert an inline database"
-                      className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+                      className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
                     />
                   }
                 >
                   <PikaIcon
                     icon={DatabaseIcon}
                     data-icon="inline-start"
-                    className="size-3.5"
+                    className="size-4"
                     aria-hidden="true"
                   />
                   <span className="hidden md:inline">Database</span>
@@ -731,7 +734,7 @@ function BlockEditorSession({
                     size="sm"
                     title="Page style, cover, icon, and properties"
                     aria-label="Page style"
-                    className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+                    className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
                   />
                 }
               >
@@ -846,7 +849,7 @@ function BlockEditorSession({
               title={file.pinned ? "Remove from favorites" : "Add to favorites"}
               onClick={onTogglePin}
               className={cn(
-                "size-8 rounded-md [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10",
+                "size-8 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10",
                 file.pinned
                   ? "text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
                   : "text-muted-foreground hover:bg-surface hover:text-foreground",
@@ -862,7 +865,7 @@ function BlockEditorSession({
               onClick={onDownloadMarkdown}
               aria-label="Export as Markdown"
               title="Export as Markdown"
-              className="size-8 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+              className="size-8 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
             >
               <PikaIcon icon={DownloadBarDownIcon} className="size-4" aria-hidden="true" />
             </Button>
@@ -872,7 +875,7 @@ function BlockEditorSession({
                 <SheetTrigger
                   aria-label="Outline and linked notes"
                   title="Outline and linked notes"
-                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple xl:hidden [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple xl:hidden pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                 >
                   <PikaIcon icon={LayoutGridStackLeftIcon} className="size-4" aria-hidden="true" />
                 </SheetTrigger>
@@ -930,7 +933,7 @@ function BlockEditorSession({
                         style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
                       />
                     )}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-black/35 to-transparent" />
                     <div className="absolute right-3 bottom-3 flex items-center gap-1.5 sm:right-6">
                       {repositionMode && coverDisplay.kind === "image" && (
                         <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-black/55 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-sm">
@@ -1007,9 +1010,9 @@ function BlockEditorSession({
                         onClick={() => setIconPickerOpen(true)}
                         aria-label="Change page icon"
                         title="Change icon"
-                        className="relative inline-flex size-[4.75rem] cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.25rem] leading-none transition-[background-color,border-color,box-shadow] hover:bg-background/75 hover:shadow-xs focus-visible:outline-2 focus-visible:outline-brand-purple"
+                        className="relative inline-flex size-19 cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.25rem] leading-none transition-[background-color,border-color,box-shadow] hover:bg-background/75 hover:shadow-xs focus-visible:outline-2 focus-visible:outline-brand-purple"
                       >
-                        <span className="relative z-[1] flex size-full items-center justify-center">
+                        <span className="relative z-1 flex size-full items-center justify-center">
                           <PageIconView
                             icon={pageStyle.icon}
                             className="text-[4.25rem] leading-none"
@@ -1142,7 +1145,7 @@ function BlockEditorSession({
                     onChange={(e) => handleRawMarkdownChange(e.target.value)}
                     rows={22}
                     spellCheck={false}
-                    className="min-h-[26rem] w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-brand-purple"
+                    className="min-h-104 w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-brand-purple"
                   />
                 </div>
               )}
