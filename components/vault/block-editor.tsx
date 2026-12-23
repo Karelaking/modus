@@ -493,7 +493,7 @@ function BlockEditorSession({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Document toolbar */}
-      <div className="sticky top-12 z-30 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 md:top-0">
+      <div className="sticky top-14 z-30 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 md:top-0">
         <div className="flex min-h-11 items-center justify-between gap-3 px-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
             {onCloseFile && (

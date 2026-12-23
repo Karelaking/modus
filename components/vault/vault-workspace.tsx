@@ -1630,126 +1630,89 @@ export function VaultWorkspace({ routeMode }: VaultWorkspaceProps) {
               : "font-sans"
         } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"}`}
       >
-        {/* Mobile-Only Top Navigation Bar (<768px) */}
+        {/* Mobile top bar */}
         <header
           aria-label="Mobile navigation"
-          className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/95 px-3 backdrop-blur-md md:hidden"
+          className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-md md:hidden"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            {displayedEditorFile ? (
+          <div className="flex h-14 items-center gap-2 px-2 sm:px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              {displayedEditorFile ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Back to Home"
+                  title="Back to Home"
+                  onClick={() => void handleCloseActiveFile()}
+                  className="size-10 shrink-0 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground"
+                >
+                  <PikaIcon icon={ArrowLeftIcon} className="size-5" aria-hidden="true" />
+                </Button>
+              ) : (
+                <SidebarTrigger className="size-10 shrink-0 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground" />
+              )}
+
+              <div className="min-w-0 flex-1 px-1">
+                {displayedEditorFile ? (
+                  <p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+                    {displayedEditorFile.title}
+                  </p>
+                ) : (
+                  <>
+                    <p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+                      {routeMode === "map"
+                        ? "Map"
+                        : routeMode === "canvas"
+                          ? "Canvas"
+                          : routeMode === "recent"
+                            ? "Library"
+                            : "Home"}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {vaultState.vaultName || "Vault"}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              {!displayedEditorFile && (
+                <SidebarTrigger className="size-10 shrink-0 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground sm:hidden" />
+              )}
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
-                aria-label="Back to Home"
-                title="Close file (Back to Home)"
-                onClick={() => void handleCloseActiveFile()}
-                className="size-9 shrink-0 rounded-lg text-foreground hover:bg-surface"
+                size="sm"
+                aria-label="Search pages"
+                title="Search pages (Ctrl+K)"
+                onClick={() => setSearchOpen(true)}
+                className="h-10 gap-2 rounded-lg px-2.5 text-muted-foreground hover:bg-surface hover:text-foreground sm:px-3"
               >
-                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
+                <PikaIcon icon={SearchIcon} className="size-4 shrink-0" aria-hidden="true" />
+                <span className="hidden text-[13px] sm:inline">Search</span>
               </Button>
-            ) : null}
-            <SidebarTrigger className="size-9 shrink-0 rounded-lg text-foreground hover:bg-surface" />
-            <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-              {displayedEditorFile
-                ? displayedEditorFile.title
-                : routeMode === "map"
-                  ? "Map"
-                  : routeMode === "canvas"
-                    ? "Canvas"
-                    : routeMode === "overview"
-                      ? "Home"
-                      : "Library"}
-            </span>
+              <Button
+                type="button"
+                size="sm"
+                aria-label="New file"
+                title="New file"
+                onClick={() =>
+                  setNewNoteModal({
+                    open: true,
+                    folder: "",
+                    title: "",
+                    kind: routeMode === "canvas" ? "canvas" : "note",
+                  })
+                }
+                className="h-10 gap-1.5 rounded-lg bg-brand-purple px-3 text-[13px] font-medium text-brand-purple-foreground hover:bg-brand-purple/90"
+              >
+                <PikaIcon icon={PlusIcon} className="size-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">New</span>
+              </Button>
+            </div>
           </div>
-
-          <nav aria-label="Workspace quick links" className="flex shrink-0 items-center gap-1">
-            <Link
-              href="/dashboard"
-              replace={Boolean(noteQuery) || routeMode !== "overview"}
-              aria-label="Home"
-              aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                `size-9 rounded-lg ${
-                  routeMode === "overview" && !activeFile
-                    ? "bg-surface text-foreground"
-                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
-                }`,
-              )}
-            >
-              <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/dashboard/recent"
-              replace={Boolean(noteQuery) || routeMode !== "overview"}
-              aria-label="Library"
-              aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                `size-9 rounded-lg ${
-                  routeMode === "recent" && !activeFile
-                    ? "bg-surface text-foreground"
-                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
-                }`,
-              )}
-            >
-              <PikaIcon icon={LayoutGridStackLeftIcon} className="size-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/dashboard/canvas"
-              replace={Boolean(noteQuery) || routeMode !== "overview"}
-              aria-label="Canvas"
-              aria-current={routeMode === "canvas" ? "page" : undefined}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                `size-9 rounded-lg ${
-                  routeMode === "canvas" || isCanvasActive
-                    ? "bg-surface text-brand-purple"
-                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
-                }`,
-              )}
-            >
-              <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/dashboard/map"
-              replace={Boolean(noteQuery) || routeMode !== "overview"}
-              aria-label="Vault Map"
-              aria-current={routeMode === "map" ? "page" : undefined}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                `size-9 rounded-lg ${
-                  routeMode === "map"
-                    ? "bg-surface text-brand-purple"
-                    : "text-muted-foreground hover:bg-surface hover:text-foreground"
-                }`,
-              )}
-            >
-              <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
-            </Link>
-            <Button
-              type="button"
-              size="icon-sm"
-              aria-label="New file"
-              onClick={() =>
-                setNewNoteModal({
-                  open: true,
-                  folder: "",
-                  title: "",
-                  kind: routeMode === "canvas" ? "canvas" : "note",
-                })
-              }
-              className="size-9 rounded-lg bg-brand-purple text-brand-purple-foreground hover:bg-brand-purple/90"
-            >
-              <PikaIcon
-                data-icon="inline-start"
-                icon={PlusIcon}
-                className="size-4"
-                aria-hidden="true"
-              />
-            </Button>
-          </nav>
         </header>
 
         {workspaceError && (
