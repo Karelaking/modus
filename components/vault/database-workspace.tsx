@@ -1064,23 +1064,18 @@ export function DatabaseWorkspace({
           {doc.description && <p className="text-xs text-muted-foreground">{doc.description}</p>}
         </header>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-0.5">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <PikaIcon
-              icon={DatabaseIcon}
-              className="size-4 shrink-0 text-brand-purple"
-              aria-hidden="true"
-            />
             <Input
               value={doc.title}
               readOnly={readOnlyMode && !isLinkedView}
               onChange={(e) => onChangeDoc((prev) => ({ ...prev, title: e.target.value }))}
               aria-label="Inline database title"
-              placeholder="Untitled database"
-              className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 font-heading text-base font-semibold tracking-tight shadow-none focus-visible:ring-1 focus-visible:ring-brand-purple/40"
+              placeholder="New database"
+              className="-mx-1 h-auto min-w-0 flex-1 rounded-md border-0 bg-transparent px-1 py-0.5 font-heading text-xl font-semibold tracking-tight text-foreground shadow-none placeholder:text-muted-foreground/45 focus-visible:bg-surface/40 focus-visible:ring-0"
             />
             {isLinkedView && (
-              <span className="rounded-md bg-brand-purple-soft px-1.5 py-0.5 text-[10px] font-medium text-brand-purple">
+              <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 Linked: {linkedSourceDoc?.title}
               </span>
             )}
@@ -1106,28 +1101,30 @@ export function DatabaseWorkspace({
               </NativeSelect>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 opacity-80 transition-opacity hover:opacity-100">
             {!readOnlyMode && (
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                aria-label="Import CSV"
+                title="Import CSV"
                 onClick={() => csvInputRef.current?.click()}
-                className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+                className="size-7 text-muted-foreground hover:text-foreground"
               >
-                <PikaIcon icon={UploadBarUpIcon} className="size-3" aria-hidden="true" />
-                <span className="hidden sm:inline">Import</span>
+                <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
               </Button>
             )}
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="icon-sm"
+              aria-label="Export CSV"
+              title="Export CSV"
               onClick={handleExportCsv}
-              className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+              className="size-7 text-muted-foreground hover:text-foreground"
             >
-              <PikaIcon icon={DownloadBarDownIcon} className="size-3" aria-hidden="true" />
-              <span className="hidden sm:inline">CSV</span>
+              <PikaIcon icon={DownloadBarDownIcon} className="size-3.5" aria-hidden="true" />
             </Button>
             {onRemoveInlineBlock && (
               <Button
@@ -1147,7 +1144,7 @@ export function DatabaseWorkspace({
       )}
 
       {/* Main Toolbar: Views Strip + Action Controls */}
-      <div className="flex flex-col gap-2 border-b border-border/70 pb-2.5">
+      <div className="flex flex-col gap-1.5 border-b border-border/55 pb-2">
         <div className="flex min-w-0 items-center gap-1">
           <div
             role="tablist"

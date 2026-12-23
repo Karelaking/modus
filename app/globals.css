@@ -496,10 +496,10 @@
   --bn-colors-menu-background: var(--popover);
   --bn-colors-tooltip-text: var(--foreground);
   --bn-colors-tooltip-background: var(--surface);
-  --bn-colors-hovered-text: var(--foreground);
-  --bn-colors-hovered-background: var(--brand-purple-soft);
-  --bn-colors-selected-text: var(--brand-purple-foreground);
-  --bn-colors-selected-background: var(--brand-purple);
+  --bn-colors-hovered-text: var(--accent-foreground);
+  --bn-colors-hovered-background: var(--accent);
+  --bn-colors-selected-text: var(--primary-foreground);
+  --bn-colors-selected-background: var(--primary);
   --bn-colors-disabled-text: var(--muted-foreground);
   --bn-colors-disabled-background: var(--surface);
   --bn-colors-shadow: oklch(0.2 0.008 290 / 0.14);
@@ -519,21 +519,21 @@
   --bn-colors-menu-background: var(--popover);
   --bn-colors-tooltip-text: var(--foreground);
   --bn-colors-tooltip-background: var(--surface);
-  --bn-colors-hovered-text: var(--foreground);
-  --bn-colors-hovered-background: var(--brand-purple-soft);
-  --bn-colors-selected-text: var(--brand-purple-foreground);
-  --bn-colors-selected-background: var(--brand-purple);
+  --bn-colors-hovered-text: var(--accent-foreground);
+  --bn-colors-hovered-background: var(--accent);
+  --bn-colors-selected-text: var(--primary-foreground);
+  --bn-colors-selected-background: var(--primary);
   --bn-colors-shadow: oklch(0 0 0 / 0.5);
   --bn-colors-border: var(--border);
   --bn-colors-side-menu: var(--muted-foreground);
 }
 
-/* Scope Shadcn overlay/toolbar colors inside BlockNote portals to Threadboard tokens */
+/* Scope Shadcn overlay/toolbar colors inside BlockNote portals to Threadboard matte tokens */
 .bn-root.bn-shadcn,
 .bn-shadcn .bn-toolbar,
 .bn-shadcn .bn-menu-dropdown,
 .bn-shadcn .bn-popover-content {
-  --accent: var(--brand-purple-soft);
+  --accent: var(--surface);
   --accent-foreground: var(--foreground);
 }
 
@@ -562,8 +562,8 @@
 
 .bn-shadcn .bn-toolbar button[aria-pressed="true"],
 .bn-shadcn .bn-toolbar button[data-state="open"] {
-  background-color: var(--brand-purple-soft);
-  color: var(--brand-purple);
+  background-color: var(--accent);
+  color: var(--foreground);
 }
 
 /* Restore explicit Tailwind icon sizes cleanly against unlayered .bn-shadcn svg revert */
@@ -633,14 +633,19 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Unified monochrome selection & drop-target styling across ALL visual blocks */
 .modus-blocknote .bn-block-content.ProseMirror-selectednode > :after,
-.modus-blocknote .ProseMirror-selectednode > .bn-block-content > :after,
-.modus-blocknote .bn-block-outer[data-drop-target="true"]:after {
-  background-color: color-mix(in oklab, var(--brand-purple) 10%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--brand-purple) 55%, transparent);
+.modus-blocknote .ProseMirror-selectednode > .bn-block-content > :after {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--foreground) 24%, transparent);
 }
 
-/* Keep custom code blocks, charts & inline databases free of the purple ProseMirror selection wash */
+.modus-blocknote .bn-block-outer[data-drop-target="true"]:after {
+  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+
+/* Custom card blocks highlight their own outer border instead of drawing a double overlay */
 .modus-blocknote .bn-block-content[data-content-type="modusCodeBlock"].ProseMirror-selectednode > :after,
 .modus-blocknote .ProseMirror-selectednode > .bn-block-content[data-content-type="modusCodeBlock"] > :after,
 .modus-blocknote .bn-block-content[data-content-type="modusChart"].ProseMirror-selectednode > :after,
@@ -654,7 +659,9 @@
 .modus-blocknote .bn-block-content[data-content-type="modusCodeBlock"].ProseMirror-selectednode [data-slot="code-block"],
 .modus-blocknote .ProseMirror-selectednode > .bn-block-content[data-content-type="modusCodeBlock"] [data-slot="code-block"],
 .modus-blocknote .bn-block-content[data-content-type="modusChart"].ProseMirror-selectednode [data-slot="chart-card"],
-.modus-blocknote .ProseMirror-selectednode > .bn-block-content[data-content-type="modusChart"] [data-slot="chart-card"] {
+.modus-blocknote .ProseMirror-selectednode > .bn-block-content[data-content-type="modusChart"] [data-slot="chart-card"],
+.modus-blocknote .bn-block-content[data-content-type="modusDatabase"].ProseMirror-selectednode [data-slot="database-card"],
+.modus-blocknote .ProseMirror-selectednode > .bn-block-content[data-content-type="modusDatabase"] [data-slot="database-card"] {
   border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
 }
 
@@ -694,12 +701,12 @@
 }
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div > input:hover::before {
-  border-color: var(--brand-purple);
+  border-color: color-mix(in oklab, var(--foreground) 65%, transparent);
 }
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div > input:checked::before {
-  border-color: var(--brand-purple);
-  background-color: var(--brand-purple);
+  border-color: var(--primary);
+  background-color: var(--primary);
 }
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div > input:checked::after {
@@ -709,21 +716,21 @@
   left: 50%;
   width: 5px;
   height: 9px;
-  border: solid var(--brand-purple-foreground);
+  border: solid var(--primary-foreground);
   border-width: 0 1.8px 1.8px 0;
   transform: translate(-50%, -56%) rotate(45deg);
 }
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div > input:focus-visible {
-  outline: 2px solid var(--brand-purple);
+  outline: 2px solid color-mix(in oklab, var(--foreground) 35%, transparent);
   outline-offset: 0;
   border-radius: 6px;
 }
 
 @keyframes modus-block-pulse {
   0% {
-    background-color: color-mix(in oklab, var(--brand-purple) 18%, transparent);
-    box-shadow: inset 2px 0 0 var(--brand-purple);
+    background-color: color-mix(in oklab, var(--foreground) 9%, transparent);
+    box-shadow: inset 2px 0 0 color-mix(in oklab, var(--foreground) 45%, transparent);
   }
   100% {
     background-color: transparent;
@@ -738,7 +745,7 @@
 
 .modus-blocknote .bn-block-content[data-content-type="quote"] blockquote {
   color: var(--muted-foreground);
-  border-left: 3px solid color-mix(in oklab, var(--brand-purple) 65%, transparent);
+  border-left: 3px solid color-mix(in oklab, var(--foreground) 30%, transparent);
 }
 
 .modus-blocknote .bn-block-content[data-content-type="divider"] hr {
@@ -759,9 +766,37 @@
   overflow-x: auto;
 }
 
-.modus-blocknote [data-content-type="table"] th,
+/* Unified matte surfaces for image, video, audio, file, and table blocks */
+.modus-blocknote .bn-block-content[data-content-type="image"] img,
+.modus-blocknote .bn-block-content[data-content-type="video"] video {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--surface);
+}
+
+.modus-blocknote .bn-block-content[data-content-type="audio"] audio,
+.modus-blocknote .bn-block-content[data-content-type="file"] .bn-file-default-preview,
+.modus-blocknote .bn-file-block-content-wrapper .bn-add-file-button {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--surface);
+  color: var(--surface-foreground);
+}
+
+.modus-blocknote [data-content-type="table"] table {
+  border-collapse: collapse;
+}
+
+.modus-blocknote [data-content-type="table"] th {
+  border-color: var(--border);
+  background-color: var(--surface);
+  color: var(--surface-foreground);
+  font-weight: 500;
+}
+
 .modus-blocknote [data-content-type="table"] td {
   border-color: var(--border);
+  color: var(--foreground);
 }
 
 .modus-blocknote .bn-side-menu {
@@ -779,8 +814,8 @@
 }
 
 .modus-blocknote .bn-side-menu button:hover {
-  color: var(--brand-purple);
-  background-color: var(--brand-purple-soft);
+  color: var(--foreground);
+  background-color: var(--accent);
 }
 
 /* Visible subtle thumb scrollbar inside Threadboard BlockNote command palette */

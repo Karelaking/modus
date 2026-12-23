@@ -11,10 +11,10 @@ Threadboard is an open-source, local-first knowledge workspace built with Next.j
 | Route | Purpose |
 | --- | --- |
 | \`/\` | Public landing page with interactive 3-surface workflow showcase, architecture overview, use cases, and FAQ. |
-| \`/dashboard\` | Vault home & BlockNote / split Markdown editor. |
-| \`/dashboard/recent\` | Library view filtering recent, favorite, and private notes. |
-| \`/dashboard/canvas\` | Excalidraw infinite canvas editor backed by portable Markdown files. |
-| \`/dashboard/map\` | Interactive 2D knowledge graph visualizing notes, canvases, and \`[[WikiLinks]]\`. |
+| \`/home\` | Vault home & BlockNote / split Markdown editor. |
+| \`/library\` | Library view filtering recent, favorite, and private notes. |
+| \`/canvas\` | Excalidraw infinite canvas editor backed by portable Markdown files. |
+| \`/map\` | Interactive 2D knowledge graph visualizing notes, canvases, and \`[[WikiLinks]]\`. |
 
 ## Data Ownership & Portability
 

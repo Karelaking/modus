@@ -9,10 +9,10 @@ Threadboard runs locally in the browser against user-owned folders via the File 
 ## Core Pages
 
 - [Landing & Overview](${SITE_URL}/): Product overview, live 3-surface workflow showcase, architecture, audience workflows, and FAQ.
-- [Vault Home](${SITE_URL}/dashboard): Connect or switch local Markdown vaults and edit notes in modular BlockNote or split Markdown view.
-- [Library & Recent Files](${SITE_URL}/dashboard/recent): Browse recent, favorite, and private Markdown pages across the active vault.
-- [Infinite Canvas](${SITE_URL}/dashboard/canvas): Freehand Excalidraw spatial boards stored as portable Markdown with bidirectional \`modus://vault/\` links.
-- [Knowledge Graph Map](${SITE_URL}/dashboard/map): Interactive 2D force-directed graph of \`[[WikiLinks]]\`, notes, and canvases in the active vault.
+- [Vault Home](${SITE_URL}/home): Connect or switch local Markdown vaults and edit notes in modular BlockNote or split Markdown view.
+- [Library & Recent Files](${SITE_URL}/library): Browse recent, favorite, and private Markdown pages across the active vault.
+- [Infinite Canvas](${SITE_URL}/canvas): Freehand Excalidraw spatial boards stored as portable Markdown with bidirectional \`modus://vault/\` links.
+- [Knowledge Graph Map](${SITE_URL}/map): Interactive 2D force-directed graph of \`[[WikiLinks]]\`, notes, and canvases in the active vault.
 
 ## Architecture & File Conventions
 

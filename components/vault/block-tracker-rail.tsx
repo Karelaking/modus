@@ -40,7 +40,6 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
   audio: "Audio",
   file: "File",
   modusDatabase: "Database",
-  modusChart: "Chart",
   modusLinkCard: "Link card",
 };
 
@@ -54,7 +53,6 @@ const RICH_BLOCK_TYPES = new Set([
   "audio",
   "file",
   "modusDatabase",
-  "modusChart",
   "modusLinkCard",
 ]);
 

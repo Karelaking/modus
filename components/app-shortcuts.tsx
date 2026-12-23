@@ -79,27 +79,27 @@ export function AppShortcuts(): ReactElement {
         <CommandList>
           <CommandEmpty>No matching commands found.</CommandEmpty>
           <CommandGroup heading="Workspace">
-            <CommandItem value="home" onSelect={() => runCommand(() => router.push("/dashboard"))}>
+            <CommandItem value="home" onSelect={() => runCommand(() => router.push("/home"))}>
               <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
               <span>Home</span>
             </CommandItem>
             <CommandItem
               value="library"
-              onSelect={() => runCommand(() => router.push("/dashboard/recent"))}
+              onSelect={() => runCommand(() => router.push("/library"))}
             >
               <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
               <span>Library</span>
             </CommandItem>
             <CommandItem
               value="canvas"
-              onSelect={() => runCommand(() => router.push("/dashboard/canvas"))}
+              onSelect={() => runCommand(() => router.push("/canvas"))}
             >
               <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
               <span>Canvas</span>
             </CommandItem>
             <CommandItem
               value="map"
-              onSelect={() => runCommand(() => router.push("/dashboard/map"))}
+              onSelect={() => runCommand(() => router.push("/map"))}
             >
               <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
               <span>Knowledge map</span>
@@ -110,7 +110,7 @@ export function AppShortcuts(): ReactElement {
               value="search pages"
               onSelect={() =>
                 runCommand(() => {
-                  router.push("/dashboard/recent");
+                  router.push("/library");
                   window.setTimeout(() => {
                     document
                       .querySelector<HTMLButtonElement>('[aria-label="Search pages"]')

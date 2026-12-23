@@ -24,11 +24,11 @@ export default function NotFound(): ReactElement {
           That page is not in this vault. Open Home or browse the Library to find your notes.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Link href="/dashboard" aria-label="Go to Home" className={cn(buttonVariants())}>
+          <Link href="/home" aria-label="Go to Home" className={cn(buttonVariants())}>
             Go to Home
           </Link>
           <Link
-            href="/dashboard/recent"
+            href="/library"
             aria-label="Browse Library"
             className={cn(buttonVariants({ variant: "outline" }))}
           >

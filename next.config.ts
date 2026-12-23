@@ -74,7 +74,28 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/dashboard/:path*",
+        source: "/home",
+        headers: [
+          { key: "Link", value: AGENT_DISCOVERY_LINKS },
+          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+        ],
+      },
+      {
+        source: "/library",
+        headers: [
+          { key: "Link", value: AGENT_DISCOVERY_LINKS },
+          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+        ],
+      },
+      {
+        source: "/canvas",
+        headers: [
+          { key: "Link", value: AGENT_DISCOVERY_LINKS },
+          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+        ],
+      },
+      {
+        source: "/map",
         headers: [
           { key: "Link", value: AGENT_DISCOVERY_LINKS },
           { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },

@@ -32,7 +32,7 @@ export default function GlobalError({
             Try again
           </Button>
           <Link
-            href="/dashboard"
+            href="/home"
             aria-label="Go to Home"
             className={cn(buttonVariants({ variant: "outline" }))}
           >

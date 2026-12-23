@@ -9,11 +9,11 @@ export const metadata: Metadata = {
   description:
     "Sketch freely on Excalidraw infinite canvases stored in Markdown and linked bidirectionally across your Threadboard vault.",
   alternates: {
-    canonical: "/dashboard/canvas",
+    canonical: "/canvas",
   },
   openGraph: {
     type: "website",
-    url: "/dashboard/canvas",
+    url: "/canvas",
     siteName: "Threadboard",
     title: "Canvas — Infinite Excalidraw Workspace | Threadboard",
     description:
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardCanvasPage() {
+export default function CanvasPage() {
   return (
     <React.Suspense fallback={<VaultWorkspaceSkeleton mode="canvas" />}>
       <VaultWorkspace routeMode="canvas" />

@@ -869,13 +869,13 @@ export function DbTableView({
           setDragRowId(null);
         }}
         style={style}
-        className={`group flex border-b border-border/50 transition-colors hover:bg-surface/65 ${
-          isSelected ? "bg-brand-purple-soft/60" : ""
+        className={`group flex border-b border-border/50 transition-colors hover:bg-surface/40 ${
+          isSelected ? "bg-surface/55" : ""
         } ${isGhost ? "opacity-60" : ""}`}
       >
         <div
           style={{ width: "42px", minWidth: "42px", left: 0 }}
-          className="sticky z-10 flex min-h-9.5 shrink-0 items-center justify-center border-r border-border/50 bg-card shadow-[2px_0_8px_-2px_oklch(0.15_0.005_280/0.06)] group-hover:bg-surface dark:shadow-[2px_0_10px_-2px_oklch(0_0_0/0.35)]"
+          className="sticky z-10 flex min-h-9.5 shrink-0 items-center justify-center border-r border-border/45 bg-background group-hover:bg-surface/40"
         >
           <input
             type="checkbox"
@@ -930,14 +930,14 @@ export function DbTableView({
                 minWidth: `${width}px`,
                 ...(isFrozen ? { left: `${freezeLeft}px` } : {}),
               }}
-              className={`flex min-h-9.5 shrink-0 items-center border-r border-border/50 px-2 py-1 ${
+              className={`flex min-h-9.5 shrink-0 items-center border-r border-border/45 px-2.5 py-1 ${
                 isWrapped ? "whitespace-normal" : "overflow-hidden"
               } ${
                 isFrozen
-                  ? "sticky z-10 bg-card shadow-[2px_0_8px_-2px_oklch(0.15_0.005_280/0.06)] group-hover:bg-surface dark:shadow-[2px_0_10px_-2px_oklch(0_0_0/0.35)]"
+                  ? "sticky z-10 bg-background group-hover:bg-surface/40"
                   : ""
-              } ${prop && DB_READONLY_PROPS.has(prop.type) ? "bg-surface/25" : ""} ${
-                inCellRange ? "ring-1 ring-inset ring-brand-purple bg-brand-purple-soft/35" : ""
+              } ${prop && DB_READONLY_PROPS.has(prop.type) ? "bg-surface/20" : ""} ${
+                inCellRange ? "ring-1 ring-inset ring-foreground/30 bg-surface/55" : ""
               }`}
             >
               {prop.type === "title" && subTree && !isGrouped && (
@@ -1013,8 +1013,8 @@ export function DbTableView({
   };
 
   const renderCalcFooterRow = (scopeRows: DbRow[], interactive = true) => (
-    <div className="group/calc flex bg-surface text-[11px] text-muted-foreground">
-      <div className="sticky left-0 z-20 w-[42px] shrink-0 border-r border-border/50 bg-surface" />
+    <div className="group/calc flex bg-background text-[11px] text-muted-foreground">
+      <div className="sticky left-0 z-20 w-[42px] shrink-0 border-r border-border/45 bg-background" />
       {visibleProps.map((prop) => {
         const w = columnSizing[prop.id] ?? (prop.type === "title" ? 260 : 165);
         const fn = view.calc?.[prop.id];
@@ -1197,7 +1197,7 @@ export function DbTableView({
         tabIndex={0}
         role="grid"
         aria-label={`${doc.title} table`}
-        className={`relative max-h-[calc(100vh-17rem)] w-full overflow-auto rounded-xl border border-border/80 bg-card focus-visible:outline-2 focus-visible:outline-brand-purple ${
+        className={`relative max-h-[calc(100vh-17rem)] w-full overflow-auto rounded-none border-0 bg-transparent focus-visible:outline-1 focus-visible:outline-foreground/25 ${
           fitting ? "modus-db-fitting" : ""
         }`}
       >
@@ -1206,7 +1206,7 @@ export function DbTableView({
           {table.getHeaderGroups().map((headerGroup) => (
             <div
               key={headerGroup.id}
-              className="sticky top-0 z-20 flex border-b border-border/80 bg-surface text-xs font-medium text-muted-foreground"
+              className="sticky top-0 z-20 flex border-b border-border/65 bg-background text-[13px] font-medium text-muted-foreground"
             >
               {headerGroup.headers.map((header) => {
                 const isSelect = header.column.id === SELECT_COL_ID;
@@ -1248,11 +1248,11 @@ export function DbTableView({
                       minWidth: `${width}px`,
                       ...(isSelect ? { left: 0 } : isFrozen ? { left: `${freezeLeft}px` } : {}),
                     }}
-                    className={`group/th relative flex h-9 shrink-0 items-center border-r border-border/60 select-none ${
+                    className={`group/th relative flex h-9 shrink-0 items-center border-r border-border/45 select-none ${
                       isSelect ? "justify-center" : "justify-between px-2.5"
                     } ${
                       isFrozen
-                        ? "sticky z-30 bg-surface shadow-[2px_0_8px_-2px_oklch(0.15_0.005_280/0.09)] dark:shadow-[2px_0_10px_-2px_oklch(0_0_0/0.45)]"
+                        ? "sticky z-30 bg-background"
                         : ""
                     }`}
                   >
@@ -1495,15 +1495,15 @@ export function DbTableView({
             <button
               type="button"
               onClick={onAddRow}
-              className="flex h-9 w-full cursor-pointer items-center gap-1.5 border-b border-border/50 px-3 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-surface/75 hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
+              className="flex h-9 w-full cursor-pointer items-center gap-1.5 border-b border-border/50 px-3 text-left text-[13px] font-normal text-muted-foreground transition-colors hover:bg-surface/40 hover:text-foreground focus-visible:outline-1 focus-visible:outline-foreground/25"
             >
               <PikaIcon icon={PlusIcon} className="size-3.5" aria-hidden="true" />
-              <span>New row</span>
+              <span>New page</span>
             </button>
           )}
 
           {/* Global Column Calculations Footer */}
-          <div className="sticky bottom-0 z-10 border-t border-border/60">
+          <div className="sticky bottom-0 z-10 border-t border-border/45">
             {renderCalcFooterRow(rows, !readOnlyMode)}
           </div>
         </div>

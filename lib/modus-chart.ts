@@ -288,7 +288,7 @@ export function normalizeChartDoc(raw: unknown, fallbackType: ModusChartType = "
   const finalSeries = series.length > 0 ? series : defaults.series;
 
   const hasDataArray = Array.isArray(obj.data);
-  const rawData = hasDataArray ? obj.data : [];
+  const rawData: unknown[] = hasDataArray ? (obj.data as unknown[]) : [];
   const data: ModusChartDatum[] = [];
   for (let i = 0; i < rawData.length; i++) {
     const entry = rawData[i];

@@ -3,26 +3,43 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
-import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems } from "@blocknote/core";
+import {
+  BlockNoteSchema,
+  defaultBlockSpecs,
+  defaultInlineContentSpecs,
+  filterSuggestionItems,
+} from "@blocknote/core";
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import {
   createReactBlockSpec,
+  createReactInlineContentSpec,
   type DefaultReactSuggestionItem,
+  FormattingToolbar,
+  FormattingToolbarController,
   getDefaultReactSlashMenuItems,
+  getFormattingToolbarItems,
   SuggestionMenuController,
   type SuggestionMenuProps,
+  useBlockNoteEditor,
+  useComponentsContext,
   useCreateBlockNote,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 
 import "@blocknote/shadcn/style.css";
 
+import { ModusInlineCitationView } from "@/components/vault/modus-inline-citation";
+import {
+  buildCitationHref,
+  parseCitationHref,
+} from "@/lib/modus-citation";
+
 const DatabaseWorkspace = dynamic(
   () => import("@/components/vault/database-workspace").then((mod) => mod.DatabaseWorkspace),
   {
     ssr: false,
     loading: () => (
-      <div className="h-44 w-full animate-pulse rounded-xl border border-border/60 bg-muted/35" />
+      <div className="h-32 w-full animate-pulse border-y border-border/60 bg-transparent" />
     ),
   },
 );
@@ -32,7 +49,7 @@ const ModusChartBlockView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 w-full animate-pulse rounded-xl border border-border/60 bg-surface/70" />
+      <div className="h-64 w-full animate-pulse rounded-xl border border-border bg-surface" />
     ),
   },
 );
@@ -42,7 +59,7 @@ const ModusCodeBlockView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-24 w-full animate-pulse rounded-xl border border-border/60 bg-surface/70" />
+      <div className="h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
     ),
   },
 );
@@ -207,8 +224,9 @@ const InlineModusDatabaseRenderer = React.memo(function InlineModusDatabaseRende
   return (
     <div
       ref={hostRef}
+      data-slot="database-card"
       contentEditable={false}
-      className="my-2.5 w-full rounded-2xl border border-border/85 bg-card/85 p-3.5 shadow-xs sm:p-4"
+      className="my-4 w-full bg-transparent p-0 text-foreground"
     >
       <DatabaseWorkspace
         doc={doc}
@@ -448,12 +466,178 @@ const createModusCodeBlock = createReactBlockSpec(
   },
 );
 
+function ModusCitationRenderer(props: {
+  inlineContent: {
+    props: {
+      text: string;
+      label: string;
+      title: string;
+      note: string;
+      url: string;
+    };
+  };
+  updateInlineContent: (update: {
+    type: "modusCitation";
+    props: {
+      text: string;
+      label: string;
+      title: string;
+      note: string;
+      url: string;
+    };
+  }) => void;
+  editor: {
+    prosemirrorView?: {
+      state: {
+        tr: {
+          replaceWith: (from: number, to: number, content: unknown) => unknown;
+          delete: (from: number, to: number) => unknown;
+        };
+        schema: {
+          text: (value: string) => unknown;
+        };
+      };
+      dispatch: (tr: unknown) => void;
+    };
+  };
+  node: { nodeSize: number };
+  getPos: () => number | undefined;
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+
+  const handleUpdate = React.useCallback(
+    (next: { text: string; label: string; title: string; note: string; url: string }) => {
+      props.updateInlineContent({
+        type: "modusCitation",
+        props: next,
+      });
+    },
+    [props],
+  );
+
+  const handleUnwrap = React.useCallback(() => {
+    const view = props.editor.prosemirrorView;
+    const pos = typeof props.getPos === "function" ? props.getPos() : undefined;
+    if (!view || typeof pos !== "number") return;
+    const plain = props.inlineContent.props.text;
+    const tr = plain
+      ? view.state.tr.replaceWith(pos, pos + props.node.nodeSize, view.state.schema.text(plain))
+      : view.state.tr.delete(pos, pos + props.node.nodeSize);
+    view.dispatch(tr);
+  }, [props]);
+
+  return (
+    <ModusInlineCitationView
+      value={props.inlineContent.props}
+      editable={hostCtx.editable}
+      onUpdate={handleUpdate}
+      onUnwrap={handleUnwrap}
+    />
+  );
+}
+
+const createModusCitationInlineContent = createReactInlineContentSpec(
+  {
+    type: "modusCitation" as const,
+    propSchema: {
+      text: { default: "" },
+      label: { default: "" },
+      title: { default: "" },
+      note: { default: "" },
+      url: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <ModusCitationRenderer
+        inlineContent={props.inlineContent}
+        updateInlineContent={props.updateInlineContent}
+        editor={
+          props.editor as unknown as Parameters<typeof ModusCitationRenderer>[0]["editor"]
+        }
+        node={props.node}
+        getPos={props.getPos}
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName !== "A") return undefined;
+      const data = parseCitationHref(element.getAttribute("href"));
+      if (!data) return undefined;
+      return {
+        text: element.textContent ?? "",
+        label: data.label,
+        title: data.title,
+        note: data.note,
+        url: data.url,
+      };
+    },
+    toExternalHTML: (props) => {
+      const p = props.inlineContent.props;
+      const href = buildCitationHref({
+        label: p.label,
+        title: p.title,
+        note: p.note,
+        url: p.url,
+      });
+      return <a href={href}>{p.text || p.title || "citation"}</a>;
+    },
+  },
+);
+
+function CiteToolbarButton() {
+  const editor = useBlockNoteEditor<
+    typeof modusBlockNoteSchema.blockSchema,
+    typeof modusBlockNoteSchema.inlineContentSchema,
+    typeof modusBlockNoteSchema.styleSchema
+  >();
+  const Components = useComponentsContext();
+  if (!Components) return null;
+
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip="Add inline citation (extra info on hover)"
+      onClick={() => {
+        const selected = editor.getSelectedText().trim();
+        if (!selected) return;
+        editor.insertInlineContent([
+          {
+            type: "modusCitation",
+            props: {
+              text: selected,
+              label: "",
+              title: "",
+              note: "",
+              url: "",
+            },
+          },
+        ]);
+      }}
+    >
+      Cite
+    </Components.FormattingToolbar.Button>
+  );
+}
+
+function ModusFormattingToolbar() {
+  return (
+    <FormattingToolbar>
+      {getFormattingToolbarItems()}
+      <CiteToolbarButton key="citeButton" />
+    </FormattingToolbar>
+  );
+}
+
 const modusBlockNoteSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
     modusDatabase: createModusDatabaseBlock(),
     modusChart: createModusChartBlock(),
     modusCodeBlock: createModusCodeBlock(),
+  },
+  inlineContentSpecs: {
+    ...defaultInlineContentSpecs,
+    modusCitation: createModusCitationInlineContent,
   },
 });
 
@@ -491,7 +675,7 @@ function buildUpgradedCodeBlock(language: string, raw: string) {
 /**
  * Zero-allocation check for any native `codeBlock` anywhere in the BlockNote document tree.
  */
-function collectRawCodeBlockIds(nodes: unknown[], out?: string[]): string[] | null {
+function collectRawCodeBlockIds(nodes: unknown[], out?: string[] | null): string[] | null {
   let result = out ?? null;
   for (const node of nodes) {
     if (!node || typeof node !== "object") continue;
@@ -508,8 +692,62 @@ function collectRawCodeBlockIds(nodes: unknown[], out?: string[]): string[] | nu
 }
 
 /**
+ * Upgrades parsed inline `link` nodes with `#modus-cite=...` hrefs into interactive
+ * `modusCitation` inline content specs, preserving lossless Markdown round-tripping.
+ */
+function upgradeInlineCitationContent(content: unknown): unknown {
+  if (Array.isArray(content)) {
+    return content.map((item) => {
+      if (item && typeof item === "object" && "type" in item) {
+        const rec = item as { type?: unknown; href?: unknown; content?: unknown };
+        if (rec.type === "link" && typeof rec.href === "string") {
+          const data = parseCitationHref(rec.href);
+          if (data) {
+            return {
+              type: "modusCitation",
+              props: {
+                text: extractPlainBlockText(rec.content),
+                label: data.label,
+                title: data.title,
+                note: data.note,
+                url: data.url,
+              },
+            };
+          }
+        }
+      }
+      return item;
+    });
+  }
+  if (content && typeof content === "object" && "type" in content) {
+    const tc = content as { type?: unknown; rows?: Array<{ cells?: unknown[] }> };
+    if (tc.type === "tableContent" && Array.isArray(tc.rows)) {
+      return {
+        ...tc,
+        rows: tc.rows.map((row) => ({
+          ...row,
+          cells: Array.isArray(row.cells)
+            ? row.cells.map((cell) =>
+                cell && typeof cell === "object" && "content" in cell
+                  ? {
+                      ...cell,
+                      content: upgradeInlineCitationContent(
+                        (cell as { content?: unknown }).content,
+                      ),
+                    }
+                  : upgradeInlineCitationContent(cell),
+              )
+            : row.cells,
+        })),
+      };
+    }
+  }
+  return content;
+}
+
+/**
  * Upgrades parsed `codeBlock` nodes into interactive databases, charts, or shadcn code blocks,
- * guaranteeing lossless Markdown round-tripping across both BlockNote and Raw `.md` / Split views.
+ * and upgrades inline citation links into interactive hover-card citations.
  */
 function upgradeModusDbCodeBlocks<
   T extends { type: string; props?: Record<string, unknown>; content?: unknown; children?: T[] },
@@ -520,8 +758,13 @@ function upgradeModusDbCodeBlocks<
       const language = typeof b.props?.language === "string" ? b.props.language : "text";
       return buildUpgradedCodeBlock(language, raw) as unknown as T;
     }
-    if (Array.isArray(b.children) && b.children.length > 0) {
-      return { ...b, children: upgradeModusDbCodeBlocks(b.children) };
+    const nextContent = b.content !== undefined ? upgradeInlineCitationContent(b.content) : b.content;
+    const nextChildren =
+      Array.isArray(b.children) && b.children.length > 0
+        ? upgradeModusDbCodeBlocks(b.children)
+        : b.children;
+    if (nextContent !== b.content || nextChildren !== b.children) {
+      return { ...b, content: nextContent, children: nextChildren };
     }
     return b;
   });
@@ -624,6 +867,7 @@ const SLASH_SHORT_TAGS: Record<string, string> = {
   "Date or reminder": "DT",
   Emoji: "☺",
   "Inline equation": "√x",
+  "Inline citation": "CIT",
   Embed: "<>",
   Excalidraw: "EX",
   PDF: "PDF",
@@ -842,6 +1086,9 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     domAttributes: {
       editor: {
         "aria-label": "Page content editor",
+        spellcheck: "true",
+        autocorrect: "on",
+        autocapitalize: "sentences",
       },
     },
     placeholders: {
@@ -912,6 +1159,20 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       for (const editableEl of root.querySelectorAll(".tiptap")) {
         if (editableEl.getAttribute("aria-label") !== "Page content editor") {
           editableEl.setAttribute("aria-label", "Page content editor");
+        }
+        if (editableEl.getAttribute("spellcheck") !== "true") {
+          editableEl.setAttribute("spellcheck", "true");
+        }
+        if (editableEl.getAttribute("autocorrect") !== "on") {
+          editableEl.setAttribute("autocorrect", "on");
+        }
+        if (editableEl.getAttribute("autocapitalize") !== "sentences") {
+          editableEl.setAttribute("autocapitalize", "sentences");
+        }
+      }
+      for (const codeEl of root.querySelectorAll(".tiptap code, .tiptap pre")) {
+        if (codeEl.getAttribute("spellcheck") !== "false") {
+          codeEl.setAttribute("spellcheck", "false");
         }
       }
       for (const item of root.querySelectorAll(
@@ -1595,6 +1856,26 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
             editor.insertInlineContent([{ type: "text", text: "$x + y$ ", styles: {} }]);
           },
         },
+        {
+          title: "Inline citation",
+          aliases: ["citation", "cite", "reference", "footnote", "tooltip", "info", "note", "source"],
+          group: "Inline",
+          onItemClick: () => {
+            editor.insertInlineContent([
+              {
+                type: "modusCitation",
+                props: {
+                  text: "term",
+                  label: "",
+                  title: "",
+                  note: "",
+                  url: "",
+                },
+              },
+              { type: "text", text: " ", styles: {} },
+            ]);
+          },
+        },
       ];
 
       const embedServices: Array<{ title: string; placeholder: string; aliases: string[] }> = [
@@ -1829,9 +2110,11 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
           editor={editor}
           editable={editable && !parseWarning}
           slashMenu={false}
+          formattingToolbar={false}
           theme={resolvedTheme === "dark" ? "dark" : "light"}
           onChange={handleEditorChange}
         >
+          <FormattingToolbarController formattingToolbar={ModusFormattingToolbar} />
           <SuggestionMenuController
             triggerCharacter="/"
             getItems={getAllSlashItems}

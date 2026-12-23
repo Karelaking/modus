@@ -294,7 +294,7 @@ export function FloatingNavbar() {
 
               <NavigationMenuItem>
                 <NavigationMenuLink
-                  render={<Link href="/dashboard/recent" aria-label="Open Library" />}
+                  render={<Link href="/library" aria-label="Open Library" />}
                   className={`h-13.5 gap-0 rounded-full py-0 text-sm font-medium text-foreground/80 transition-[padding] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-ring/70 ${NAV_MOTION} ${
                     compact ? "px-3.75" : "px-3.5"
                   }`}
@@ -305,7 +305,7 @@ export function FloatingNavbar() {
 
               <NavigationMenuItem>
                 <NavigationMenuLink
-                  render={<Link href="/dashboard" aria-label="Open vault" />}
+                  render={<Link href="/home" aria-label="Open vault" />}
                   className="h-13.5 gap-0 rounded-full bg-brand-purple-soft p-3.75 text-sm font-medium text-brand-purple transition-[padding] hover:bg-brand-purple/20 focus-visible:ring-ring/70"
                 >
                   <NavLabel compact={compact} icon={LockOpenIcon} label="Open vault" />
@@ -372,13 +372,13 @@ export function FloatingNavbar() {
                     FAQ
                   </a>
                   <Link
-                    href="/dashboard"
+                    href="/home"
                     className="rounded-xl bg-brand-purple-soft px-3 py-3 text-sm font-medium text-brand-purple hover:bg-brand-purple/20 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Open vault
                   </Link>
                   <Link
-                    href="/dashboard/recent"
+                    href="/library"
                     className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
                     Library

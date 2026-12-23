@@ -9,11 +9,11 @@ export const metadata: Metadata = {
   description:
     "Connect or organize your local Markdown vault with Notion-style pages, block editing, and portable frontmatter.",
   alternates: {
-    canonical: "/dashboard",
+    canonical: "/home",
   },
   openGraph: {
     type: "website",
-    url: "/dashboard",
+    url: "/home",
     siteName: "Threadboard",
     title: "Home — Local Markdown Vault & Block Workspace | Threadboard",
     description:
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardPage() {
+export default function HomePage() {
   return (
     <React.Suspense fallback={<VaultWorkspaceSkeleton mode="home" />}>
       <VaultWorkspace routeMode="overview" />

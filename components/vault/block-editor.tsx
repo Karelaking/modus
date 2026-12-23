@@ -20,7 +20,6 @@ import {
   File02Icon,
   FolderIcon,
   LayerThreeIcon,
-  LayoutGridStackLeftIcon,
   LinkChainHorizontalIcon,
   LockCloseIcon,
   LockOpenIcon,
@@ -31,7 +30,6 @@ import {
   SearchIcon,
   StarIcon,
   ThreeDotsMenuHorizontalIcon,
-  ThreeDotsMenuVerticalIcon,
   UploadBarUpIcon,
 } from "@pikaicons/core-free";
 
@@ -50,7 +48,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import {
   PageCoverPickerPopover,
@@ -61,13 +58,11 @@ import {
 import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
 import {
-  type DocumentStats,
   extractDocumentStats,
   parseMarkdownToDocument,
 } from "@/lib/markdown-blocks";
-import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
+import { stripVaultExtension } from "@/lib/modus-canvas";
 import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
-import { getBacklinksForFile } from "@/lib/modus-graph";
 import { getVisiblePageTitle, isPageIdFileName } from "@/lib/modus-routes";
 import {
   combineMarkdownFrontmatter,
@@ -186,114 +181,6 @@ function combineLeadingHeading(title: string, body: string): string {
   return `# ${cleanTitle}\n\n${body}`;
 }
 
-const OutlinePanelContent = React.memo(function OutlinePanelContent({
-  stats,
-  backlinks,
-  onJumpToHeading,
-  onOpenWikiLink,
-}: {
-  stats: DocumentStats;
-  backlinks: VaultFileRecord[];
-  onJumpToHeading: (index: number, text: string) => void;
-  onOpenWikiLink: (target: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Document Outline
-        </h2>
-        {stats.headings.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Add headings (#, ##) to build an outline.
-          </p>
-        ) : (
-          <ul className="mt-2.5 flex flex-col gap-1">
-            {stats.headings.map((h, idx) => (
-              <li key={h.id}>
-                <button
-                  type="button"
-                  onClick={() => onJumpToHeading(idx, h.text)}
-                  className={`min-h-8 w-full cursor-pointer truncate rounded px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10 ${
-                    h.level === 2 ? "pl-4" : h.level === 3 ? "pl-6" : ""
-                  }`}
-                >
-                  {h.text}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div>
-        <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Linked Pages &amp; Canvases
-        </h2>
-        {stats.wikiLinks.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Type <code className="font-mono text-foreground">[[</code> to autocomplete links.
-          </p>
-        ) : (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {stats.wikiLinks.map((target) => (
-              <button
-                key={target}
-                type="button"
-                onClick={() => onOpenWikiLink(target)}
-                className="min-h-7 cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-purple transition-colors hover:border-brand-purple/50 focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-9"
-              >
-                [[{target}]]
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {backlinks.length > 0 && (
-        <div>
-          <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            Backlinks ({backlinks.length})
-          </h2>
-          <div className="mt-2 flex flex-col gap-1">
-            {backlinks.map((source) => (
-              <button
-                key={source.path}
-                type="button"
-                onClick={() => onOpenWikiLink(source.path)}
-                className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 py-1 text-left text-xs text-foreground transition-colors hover:border-brand-purple/45 focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10"
-              >
-                <PikaIcon
-                  icon={isCanvasFilePath(source.path) ? LayerThreeIcon : File02Icon}
-                  className="size-3 shrink-0 text-brand-purple"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{getVisiblePageTitle(source.title)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-lg border border-border/80 bg-card/75 p-3 text-xs leading-relaxed text-muted-foreground">
-        <div className="flex items-center gap-1.5 font-medium text-foreground">
-          <PikaIcon
-            icon={ThreeDotsMenuVerticalIcon}
-            className="size-3 text-brand-purple"
-            aria-hidden="true"
-          />
-          <span>Block Controls</span>
-        </div>
-        <p className="mt-1">
-          Drag <span className="font-mono text-foreground">⋮⋮</span> to reorder blocks, type{" "}
-          <span className="font-mono text-foreground">/</span> to insert blocks, or select text to
-          format.
-        </p>
-      </div>
-    </div>
-  );
-});
-
 function BlockEditorSession({
   file,
   allFiles,
@@ -334,8 +221,6 @@ function BlockEditorSession({
   const [coverPickerOpen, setCoverPickerOpen] = React.useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = React.useState(false);
   const [menuSearch, setMenuSearch] = React.useState("");
-  const [outlineOpen, setOutlineOpen] = React.useState(false);
-  const [showToc, setShowToc] = React.useState(settings.showOutline);
   const [copiedLink, setCopiedLink] = React.useState(false);
   const [copiedContents, setCopiedContents] = React.useState(false);
   const [propertiesOpen, setPropertiesOpen] = React.useState(false);
@@ -378,9 +263,6 @@ function BlockEditorSession({
     [file, movingFolder, onMoveToFolder],
   );
 
-  const headingScrollRef = React.useRef<((headingIndex: number, text: string) => void) | null>(
-    null,
-  );
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const editorColumnRef = React.useRef<HTMLDivElement | null>(null);
   const titleInputRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -420,15 +302,6 @@ function BlockEditorSession({
     const parsed = parseMarkdownToDocument(deferredBody);
     return extractDocumentStats(parsed.blocks);
   }, [deferredBody]);
-
-  const backlinks = React.useMemo(
-    () => getBacklinksForFile(allFiles, file.path),
-    [allFiles, file.path],
-  );
-
-  const handleJumpToHeading = React.useCallback((idx: number, text: string) => {
-    headingScrollRef.current?.(idx, text);
-  }, []);
 
   const handleRawMarkdownChange = React.useCallback((nextRaw: string) => {
     setRawSource(nextRaw);
@@ -511,8 +384,6 @@ function BlockEditorSession({
   const effectiveFontSize = pageStyle.smallText ? "sm" : settings.fontSize;
   const containerWidthClass = effectiveWidth === "wide" ? "max-w-5xl" : "max-w-[720px]";
   const isPageLocked = pageStyle.locked;
-  const hasOutlineContent =
-    stats.headings.length > 0 || stats.wikiLinks.length > 0 || backlinks.length > 0;
   const editedLabel = React.useMemo(() => formatRelativeEdited(file.updatedAt), [file.updatedAt]);
   const lastEditedTimestamp = React.useMemo(
     () => formatLastEditedTimestamp(file.updatedAt),
@@ -1160,30 +1031,6 @@ function BlockEditorSession({
                     </DropdownMenuItem>
                   )}
 
-                  {matchesMenuSearch("outline", "backlinks", "headings", "table of contents") && (
-                    <DropdownMenuItem
-                      className="h-8 justify-between rounded-md px-2 text-[13px]"
-                      onClick={() => {
-                        setStyleMenuOpen(false);
-                        setOutlineOpen(true);
-                      }}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <PikaIcon
-                          icon={LayoutGridStackLeftIcon}
-                          className="size-4 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span>Outline &amp; backlinks</span>
-                      </span>
-                      {(stats.headings.length > 0 || backlinks.length > 0) && (
-                        <span className="text-[11px] text-muted-foreground/80 tabular-nums">
-                          {stats.headings.length + backlinks.length}
-                        </span>
-                      )}
-                    </DropdownMenuItem>
-                  )}
-
                   {matchesMenuSearch("view", "split", "source", "blocks", "markdown") && (
                     <DropdownMenuItem
                       className="h-8 justify-between rounded-md px-2 text-[13px]"
@@ -1362,36 +1209,6 @@ function BlockEditorSession({
                                 applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
                               }
                               aria-label="Full width"
-                            />
-                          </div>
-
-                          <div
-                            role="menuitemcheckbox"
-                            aria-checked={showToc}
-                            tabIndex={0}
-                            onClick={() => setShowToc((prev) => !prev)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setShowToc((prev) => !prev);
-                              }
-                            }}
-                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
-                          >
-                            <span className="flex items-center gap-2">
-                              <PikaIcon
-                                icon={LayoutGridStackLeftIcon}
-                                className="size-4 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                              <span>Table of contents</span>
-                            </span>
-                            <Switch
-                              size="sm"
-                              checked={showToc}
-                              onClick={(e) => e.stopPropagation()}
-                              onCheckedChange={(checked) => setShowToc(Boolean(checked))}
-                              aria-label="Table of contents"
                             />
                           </div>
 
@@ -1756,7 +1573,7 @@ function BlockEditorSession({
         </div>
       </div>
 
-      {/* Main Editor Canvas (with minimal floating block rail) + Quiet Optional Outline Rail */}
+      {/* Main Editor Canvas (with minimal floating block rail) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div ref={scrollContainerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -2029,6 +1846,9 @@ function BlockEditorSession({
                       rows={1}
                       value={titleDraft}
                       readOnly={isPageLocked}
+                      spellCheck
+                      autoCorrect="on"
+                      autoCapitalize="sentences"
                       onChange={(e) => handleTitleChange(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
@@ -2061,7 +1881,6 @@ function BlockEditorSession({
                     onOpenOrCreateCanvas={() => onOpenOrCreateCanvas(file)}
                     onImportMarkdown={onImportMarkdown}
                     onChangeBody={handleBlockNoteBodyChange}
-                    scrollHandlerRef={headingScrollRef}
                     openSlashMenuRef={openSlashMenuRef}
                     insertLinksTextRef={insertLinksTextRef}
                     insertInlineDbRef={insertInlineDbRef}
@@ -2100,42 +1919,7 @@ function BlockEditorSession({
             />
           )}
         </div>
-
-        {/* Sticky Outline & Backlinks Side Panel (shown on desktop only when content exists) */}
-        {showToc && viewMode !== "source" && hasOutlineContent && (
-          <aside
-            aria-label="Document outline and linked notes"
-            className="hidden h-full w-60 shrink-0 overflow-y-auto border-l border-border bg-sidebar/40 p-4 xl:block"
-          >
-            <OutlinePanelContent
-              stats={stats}
-              backlinks={backlinks}
-              onJumpToHeading={handleJumpToHeading}
-              onOpenWikiLink={onOpenWikiLink}
-            />
-          </aside>
-        )}
       </div>
-
-      <Sheet open={outlineOpen} onOpenChange={setOutlineOpen}>
-        <SheetContent side="right" className="w-72 overflow-y-auto p-5">
-          <SheetHeader className="p-0 pb-4">
-            <SheetTitle className="text-sm font-semibold">Page Outline</SheetTitle>
-          </SheetHeader>
-          <OutlinePanelContent
-            stats={stats}
-            backlinks={backlinks}
-            onJumpToHeading={(idx, text) => {
-              setOutlineOpen(false);
-              handleJumpToHeading(idx, text);
-            }}
-            onOpenWikiLink={(target) => {
-              setOutlineOpen(false);
-              onOpenWikiLink(target);
-            }}
-          />
-        </SheetContent>
-      </Sheet>
 
       <VaultMultiLinkDialog
         open={multiLinkOpen}

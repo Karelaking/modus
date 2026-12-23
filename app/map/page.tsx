@@ -9,11 +9,11 @@ export const metadata: Metadata = {
   description:
     "Explore linked Markdown notes and Excalidraw canvases across your active local Threadboard vault.",
   alternates: {
-    canonical: "/dashboard/map",
+    canonical: "/map",
   },
   openGraph: {
     type: "website",
-    url: "/dashboard/map",
+    url: "/map",
     siteName: "Threadboard",
     title: "Map — Interactive Vault Knowledge Graph | Threadboard",
     description:
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardMapPage() {
+export default function MapPage() {
   return (
     <React.Suspense fallback={<VaultWorkspaceSkeleton mode="map" />}>
       <VaultWorkspace routeMode="map" />

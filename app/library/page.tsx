@@ -9,11 +9,11 @@ export const metadata: Metadata = {
   description:
     "Browse recent, favorite, and private Markdown pages and edit blocks in your local Threadboard workspace.",
   alternates: {
-    canonical: "/dashboard/recent",
+    canonical: "/library",
   },
   openGraph: {
     type: "website",
-    url: "/dashboard/recent",
+    url: "/library",
     siteName: "Threadboard",
     title: "Library — Recent & Favorite Markdown Pages | Threadboard",
     description:
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardRecentPage() {
+export default function LibraryPage() {
   return (
     <React.Suspense fallback={<VaultWorkspaceSkeleton mode="library" />}>
       <VaultWorkspace routeMode="recent" />

@@ -255,7 +255,7 @@ export function HeroCtaWithPlanes() {
       >
         <ButtonFlightLayer delay={0.12} hoverLevel={leftHover.level} hovered={leftHover.hovered} />
         <Link
-          href="/dashboard"
+          href="/home"
           aria-label="Open your local vault"
           className={cn(
             buttonVariants(),
@@ -362,7 +362,7 @@ export function ClosingCtaButton() {
   return (
     <Link
       ref={anchorRef}
-      href="/dashboard"
+      href="/home"
       aria-label="Open your local vault"
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") setActive(true);

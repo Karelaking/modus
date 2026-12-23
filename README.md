@@ -103,9 +103,10 @@ flowchart LR
 | Route | Purpose |
 | :---- | :------ |
 | `/` | Product landing page and feature overview |
-| `/dashboard` | Vault workspace for notes and files |
-| `/dashboard/canvas` | Infinite canvas workspace |
-| `/dashboard/map` | Graph view of connections across the vault |
+| `/home` | Vault workspace for notes and files |
+| `/library` | Library view for recent and favorite files |
+| `/canvas` | Infinite canvas workspace |
+| `/map` | Graph view of connections across the vault |
 
 ---
 

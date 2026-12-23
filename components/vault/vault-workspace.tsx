@@ -403,7 +403,7 @@ const VaultTreeBranch = React.memo(function VaultTreeBranch({
 });
 
 /**
- * Full Notion/Obsidian-style Vault Workspace shared by `/dashboard` and `/dashboard/recent`.
+ * Full Notion/Obsidian-style Vault Workspace shared by `/home`, `/library`, `/canvas`, and `/map`.
  * Syncs `.md` files and `.modus/config.json` overrides seamlessly with the user's local vault.
  */
 export function VaultWorkspace({
@@ -851,7 +851,7 @@ export function VaultWorkspace({
       router.back();
       return;
     }
-    router.replace("/dashboard");
+    router.replace("/home");
   }, [flushPendingSave, hasActiveRouteNote, routeMode, router]);
 
   const navigateToNote = React.useCallback(
@@ -1212,7 +1212,7 @@ export function VaultWorkspace({
     setVaultSwitcherOpen(false);
     setRevisitOnboarding(false);
     if (resetActiveNote && hasActiveRouteNote) {
-      router.replace(routeMode === "overview" ? "/dashboard" : "/dashboard/recent");
+      router.replace(routeMode === "overview" ? "/home" : "/library");
     }
   };
 
@@ -1334,9 +1334,9 @@ export function VaultWorkspace({
 
   const handleOpenGraphMap = React.useCallback(() => {
     if (hasActiveRouteNote || routeMode !== "overview") {
-      router.replace("/dashboard/map");
+      router.replace("/map");
     } else {
-      router.push("/dashboard/map");
+      router.push("/map");
     }
   }, [hasActiveRouteNote, routeMode, router]);
 
@@ -1489,7 +1489,7 @@ export function VaultWorkspace({
                     aria-current={routeMode === "overview" && !activeFile ? "page" : undefined}
                     render={
                       <Link
-                        href="/dashboard"
+                        href="/home"
                         replace={hasActiveRouteNote || routeMode !== "overview"}
                         aria-label="Home"
                       />
@@ -1506,7 +1506,7 @@ export function VaultWorkspace({
                     aria-current={routeMode === "recent" && !activeFile ? "page" : undefined}
                     render={
                       <Link
-                        href="/dashboard/recent"
+                        href="/library"
                         replace={hasActiveRouteNote || routeMode !== "overview"}
                         aria-label="Library"
                       />
@@ -1527,7 +1527,7 @@ export function VaultWorkspace({
                     aria-current={routeMode === "canvas" && !activeFile ? "page" : undefined}
                     render={
                       <Link
-                        href="/dashboard/canvas"
+                        href="/canvas"
                         replace={hasActiveRouteNote || routeMode !== "overview"}
                         aria-label="Canvas"
                       />
@@ -1544,7 +1544,7 @@ export function VaultWorkspace({
                     aria-current={routeMode === "map" && !activeFile ? "page" : undefined}
                     render={
                       <Link
-                        href="/dashboard/map"
+                        href="/map"
                         replace={hasActiveRouteNote || routeMode !== "overview"}
                         aria-label="Vault Map"
                       />
