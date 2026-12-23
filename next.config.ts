@@ -4,11 +4,12 @@ const isDev = process.env.NODE_ENV !== "production";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} 'wasm-unsafe-eval' blob:`,
-  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} 'wasm-unsafe-eval' blob: https://vercel.live`,
+  "style-src 'self' 'unsafe-inline' https://vercel.live",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com https://esm.sh",
-  `connect-src 'self' https://esm.sh https://unpkg.com${isDev ? " ws: wss:" : ""}`,
+  "font-src 'self' data: https://fonts.gstatic.com https://esm.sh https://vercel.live https://assets.vercel.com",
+  `connect-src 'self' https://esm.sh https://unpkg.com https://vercel.live wss://ws-us3.pusher.com${isDev ? " ws: wss:" : ""}`,
+  "frame-src 'self' https://vercel.live",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -59,7 +60,7 @@ const nextConfig: NextConfig = {
           { key: "X-DNS-Prefetch-Control", value: "on" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+            value: "camera=(), microphone=(), geolocation=()",
           },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
