@@ -494,8 +494,8 @@ function BlockEditorSession({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Document toolbar (bottom on mobile so cover/icon controls stay unobstructed) */}
       <div className="order-2 z-30 border-t border-border/80 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 md:order-0 md:border-t-0 md:border-b md:sticky md:top-0">
-        <div className="flex min-h-12 items-center justify-between gap-3 px-3 pb-[env(safe-area-inset-bottom)] sm:px-4 md:pb-0">
-          <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <div className="flex min-h-12 items-center gap-2 px-2 pb-[env(safe-area-inset-bottom)] sm:px-3 md:justify-between md:gap-3 md:px-4 md:pb-0">
+          <div className="hidden min-w-0 items-center gap-2 text-[13px] md:flex">
             {onCloseFile && (
               <Button
                 type="button"
@@ -597,7 +597,7 @@ function BlockEditorSession({
           </div>
 
           <div
-            className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto overscroll-x-contain scrollbar-none [&::-webkit-scrollbar]:hidden"
+            className="flex min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto overscroll-x-contain scrollbar-none md:justify-end [&::-webkit-scrollbar]:hidden"
             aria-label="Page tools"
           >
             <fieldset className="inline-flex shrink-0 items-center rounded-md p-0.5">
