@@ -8,6 +8,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckTickCircleIcon,
+  ChevronDownIcon,
   ClipboardCheckIcon,
   ClockIcon,
   CodeIcon,
@@ -17,6 +18,7 @@ import {
   DownloadBarDownIcon,
   EyeOnIcon,
   File02Icon,
+  FolderIcon,
   LayerThreeIcon,
   LayoutGridStackLeftIcon,
   LinkChainHorizontalIcon,
@@ -56,6 +58,7 @@ import {
   PageIconView,
   PagePropertiesPanel,
 } from "@/components/vault/page-customization";
+import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
 import {
   type DocumentStats,
@@ -105,12 +108,13 @@ const BlockNoteSurface = dynamic(
 export interface BlockEditorProps {
   file: VaultFileRecord;
   allFiles: VaultFileRecord[];
+  folders?: string[];
   settings: VaultEditorSettings;
   saveState: "saved" | "saving" | "dirty" | "error";
   onRetrySave?: () => void;
-  onChangeMarkdown: (nextMarkdown: string) => void;
-  onTitleChange?: (nextTitle: string) => void;
-  onIconChange?: (nextIcon: string | null) => void;
+  onChangeMarkdown: (nextMarkdown: string, sourcePath?: string) => void;
+  onTitleChange?: (nextTitle: string, sourcePath?: string) => void;
+  onIconChange?: (nextIcon: string | null, sourcePath?: string) => void;
   onTogglePin: () => void;
   onOpenWikiLink: (noteName: string) => void;
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
@@ -120,6 +124,7 @@ export interface BlockEditorProps {
   onImportMarkdown?: () => void;
   onDuplicatePage?: (file: VaultFileRecord) => void;
   onRenameMovePage?: (file: VaultFileRecord) => void;
+  onMoveToFolder?: (file: VaultFileRecord, targetFolder: string) => Promise<void> | void;
   onDeletePage?: (file: VaultFileRecord) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
@@ -292,6 +297,7 @@ const OutlinePanelContent = React.memo(function OutlinePanelContent({
 function BlockEditorSession({
   file,
   allFiles,
+  folders = [],
   settings,
   saveState,
   onRetrySave,
@@ -307,6 +313,7 @@ function BlockEditorSession({
   onImportMarkdown,
   onDuplicatePage,
   onRenameMovePage,
+  onMoveToFolder,
   onDeletePage,
   onCreateStandaloneNote,
   onUpdateExternalFile,
@@ -338,15 +345,49 @@ function BlockEditorSession({
   const [coverUploadError, setCoverUploadError] = React.useState<string | null>(null);
   const [iconUploading, setIconUploading] = React.useState(false);
   const [iconUploadError, setIconUploadError] = React.useState<string | null>(null);
+  const [movingFolder, setMovingFolder] = React.useState(false);
+
+  const availableFolders = React.useMemo(() => {
+    const unique = new Set<string>();
+    for (const raw of folders) {
+      const clean = raw.trim().replace(/^\/+|\/+$/g, "");
+      if (clean) unique.add(clean);
+    }
+    for (const entry of allFiles) {
+      const clean = entry.folder.trim().replace(/^\/+|\/+$/g, "");
+      if (clean) unique.add(clean);
+    }
+    if (file.folder) {
+      unique.add(file.folder.trim().replace(/^\/+|\/+$/g, ""));
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+  }, [allFiles, file.folder, folders]);
+
+  const currentFolderLabel = file.folder ? (file.folder.split("/").pop() ?? file.folder) : "Root";
+
+  const handleSelectTargetFolder = React.useCallback(
+    async (targetFolder: string) => {
+      if (!onMoveToFolder || targetFolder === file.folder || movingFolder) return;
+      setMovingFolder(true);
+      try {
+        await onMoveToFolder(file, targetFolder);
+      } finally {
+        setMovingFolder(false);
+      }
+    },
+    [file, movingFolder, onMoveToFolder],
+  );
 
   const headingScrollRef = React.useRef<((headingIndex: number, text: string) => void) | null>(
     null,
   );
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const editorColumnRef = React.useRef<HTMLDivElement | null>(null);
   const titleInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const openSlashMenuRef = React.useRef<(() => void) | null>(null);
   const insertLinksTextRef = React.useRef<((targets: VaultFileRecord[]) => void) | null>(null);
   const insertInlineDbRef = React.useRef<((initialView?: DbViewType) => void) | null>(null);
+  const filePathRef = React.useRef(file.path);
   const frontmatterRef = React.useRef(frontmatter);
   const titleDraftRef = React.useRef(titleDraft);
   const bodyDraftRef = React.useRef(bodyDraft);
@@ -355,6 +396,7 @@ function BlockEditorSession({
   const onTitleChangeRef = React.useRef(onTitleChange);
   const onIconChangeRef = React.useRef(onIconChange);
   React.useEffect(() => {
+    filePathRef.current = file.path;
     frontmatterRef.current = frontmatter;
     titleDraftRef.current = titleDraft;
     bodyDraftRef.current = bodyDraft;
@@ -362,7 +404,16 @@ function BlockEditorSession({
     onChangeMarkdownRef.current = onChangeMarkdown;
     onTitleChangeRef.current = onTitleChange;
     onIconChangeRef.current = onIconChange;
-  }, [frontmatter, titleDraft, bodyDraft, rawSource, onChangeMarkdown, onTitleChange, onIconChange]);
+  }, [
+    file.path,
+    frontmatter,
+    titleDraft,
+    bodyDraft,
+    rawSource,
+    onChangeMarkdown,
+    onTitleChange,
+    onIconChange,
+  ]);
 
   const deferredBody = React.useDeferredValue(bodyDraft);
   const stats = React.useMemo(() => {
@@ -391,8 +442,8 @@ function BlockEditorSession({
     setBodyDraft(nextHeadingSplit.body);
     bodyDraftRef.current = nextHeadingSplit.body;
     setExternalRevision((n) => n + 1);
-    onChangeMarkdownRef.current(nextRaw);
-    onTitleChangeRef.current?.(nextHeadingSplit.title.trim());
+    onChangeMarkdownRef.current(nextRaw, filePathRef.current);
+    onTitleChangeRef.current?.(nextHeadingSplit.title.trim(), filePathRef.current);
   }, []);
 
   const handleTitleChange = React.useCallback((nextTitle: string) => {
@@ -403,8 +454,8 @@ function BlockEditorSession({
     const full = combineMarkdownFrontmatter(frontmatterRef.current, combinedBody);
     setRawSource(full);
     rawSourceRef.current = full;
-    onChangeMarkdownRef.current(full);
-    onTitleChangeRef.current?.(singleLine.trim());
+    onChangeMarkdownRef.current(full, filePathRef.current);
+    onTitleChangeRef.current?.(singleLine.trim(), filePathRef.current);
   }, []);
 
   React.useLayoutEffect(() => {
@@ -437,7 +488,7 @@ function BlockEditorSession({
     const full = combineMarkdownFrontmatter(frontmatterRef.current, combinedBody);
     setRawSource(full);
     rawSourceRef.current = full;
-    onChangeMarkdownRef.current(full);
+    onChangeMarkdownRef.current(full, filePathRef.current);
   }, []);
 
   const normalizedMenuQuery = menuSearch.trim().toLowerCase();
@@ -561,7 +612,7 @@ function BlockEditorSession({
     frontmatterRef.current = nextSplit.frontmatter;
     setRawSource(nextRaw);
     rawSourceRef.current = nextRaw;
-    onChangeMarkdownRef.current(nextRaw);
+    onChangeMarkdownRef.current(nextRaw, filePathRef.current);
   }, []);
 
   const applyPageStylePatch = React.useCallback(
@@ -569,7 +620,7 @@ function BlockEditorSession({
       const nextRaw = updatePageStyle(rawSourceRef.current, patch);
       applyFrontmatterOnly(nextRaw);
       if (patch.icon !== undefined) {
-        onIconChangeRef.current?.(parsePageStyle(nextRaw).icon);
+        onIconChangeRef.current?.(parsePageStyle(nextRaw).icon, filePathRef.current);
       }
     },
     [applyFrontmatterOnly],
@@ -668,7 +719,6 @@ function BlockEditorSession({
   const iconPickerTrigger = (
     <button
       type="button"
-      aria-label={pageStyle.icon ? "Change page icon" : "Add page icon"}
       title={pageStyle.icon ? "Change icon" : "Add icon"}
       className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
     >
@@ -693,7 +743,6 @@ function BlockEditorSession({
   const coverPickerTrigger = (
     <button
       type="button"
-      aria-label={pageStyle.cover ? "Change page cover" : "Add page cover"}
       title={pageStyle.cover ? "Change cover" : "Add cover"}
       className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
     >
@@ -749,12 +798,14 @@ function BlockEditorSession({
               >
                 {breadcrumbTitle}
               </h1>
-              <span
-                className="hidden shrink-0 items-center rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground lg:inline-flex"
-                title={file.folder ? `Folder: ${file.folder}` : "Stored locally on disk"}
-              >
-                {file.folder ? file.folder : "Local"}
-              </span>
+              {!onMoveToFolder && (
+                <span
+                  className="hidden shrink-0 items-center rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground lg:inline-flex"
+                  title={file.folder ? `Folder: ${file.folder}` : "Stored locally on disk"}
+                >
+                  {file.folder ? file.folder : "Local"}
+                </span>
+              )}
               {isPageLocked && (
                 <span
                   className="hidden shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
@@ -820,12 +871,126 @@ function BlockEditorSession({
             )}
 
             <div className="flex items-center gap-0.5">
+              {onMoveToFolder && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isPageLocked || movingFolder}
+                        aria-label={`${currentFolderLabel} — Move to folder`}
+                        title={
+                          file.folder
+                            ? `Current folder: ${file.folder} (click to move)`
+                            : "Move to folder (currently in Vault root)"
+                        }
+                        className="h-7 max-w-44 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
+                      />
+                    }
+                  >
+                    <PikaIcon icon={FolderIcon} className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden truncate sm:inline">{currentFolderLabel}</span>
+                    <PikaIcon
+                      icon={ChevronDownIcon}
+                      className="hidden size-3 shrink-0 opacity-70 sm:inline"
+                      aria-hidden="true"
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    className="max-h-72 w-60 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+                  >
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                        Move to folder
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem
+                        className="h-8 justify-between rounded-md px-2 text-[13px]"
+                        onClick={() => void handleSelectTargetFolder("")}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <PikaIcon
+                            icon={FolderIcon}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">Vault root</span>
+                        </span>
+                        {file.folder === "" && (
+                          <PikaIcon
+                            icon={CheckTickCircleIcon}
+                            className="size-3.5 shrink-0 text-brand-purple"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </DropdownMenuItem>
+                      {availableFolders.length > 0 && (
+                        <>
+                          <DropdownMenuSeparator className="my-1" />
+                          {availableFolders.map((folderPath) => {
+                            const segments = folderPath.split("/");
+                            const depth = Math.max(0, segments.length - 1);
+                            const isCurrent = file.folder === folderPath;
+                            return (
+                              <DropdownMenuItem
+                                key={folderPath}
+                                className="h-8 justify-between rounded-md px-2 text-[13px]"
+                                title={folderPath}
+                                onClick={() => void handleSelectTargetFolder(folderPath)}
+                              >
+                                <span
+                                  className="flex min-w-0 items-center gap-2"
+                                  style={{ paddingLeft: `${Math.min(depth, 4) * 10}px` }}
+                                >
+                                  <PikaIcon
+                                    icon={FolderIcon}
+                                    className="size-3.5 shrink-0 text-muted-foreground"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">{segments[segments.length - 1]}</span>
+                                </span>
+                                {isCurrent && (
+                                  <PikaIcon
+                                    icon={CheckTickCircleIcon}
+                                    className="size-3.5 shrink-0 text-brand-purple"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </>
+                      )}
+                    </DropdownMenuGroup>
+                    {onRenameMovePage && (
+                      <>
+                        <DropdownMenuSeparator className="my-1" />
+                        <DropdownMenuItem
+                          className="h-8 gap-2 rounded-md px-2 text-[13px]"
+                          onClick={() => onRenameMovePage(file)}
+                        >
+                          <PikaIcon
+                            icon={PlusIcon}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>New folder / rename…</span>
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => void handleCopyPageLink()}
-                aria-label={copiedLink ? "Link copied" : "Copy page link"}
+                aria-label={copiedLink ? "Copied link" : "Copy link"}
                 title="Copy page link"
                 className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
               >
@@ -1591,9 +1756,10 @@ function BlockEditorSession({
         </div>
       </div>
 
-      {/* Main Editor Canvas + Quiet Optional Outline Rail */}
+      {/* Main Editor Canvas (with minimal floating block rail) + Quiet Optional Outline Rail */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div ref={scrollContainerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {/* Full-bleed edge-to-edge cover banner (spans entire editor pane width) */}
           {viewMode !== "source" && coverDisplay && (
             <div
@@ -1923,6 +2089,16 @@ function BlockEditorSession({
               )}
             </div>
           </div>
+          </div>
+
+          {/* Minimal floating right-edge block tracker rail */}
+          {viewMode !== "source" && (
+            <BlockTrackerRail
+              scrollContainerRef={scrollContainerRef}
+              editorRootRef={editorColumnRef}
+              contentKey={file.path}
+            />
+          )}
         </div>
 
         {/* Sticky Outline & Backlinks Side Panel (shown on desktop only when content exists) */}

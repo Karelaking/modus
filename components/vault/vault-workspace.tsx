@@ -607,6 +607,10 @@ export function VaultWorkspace({
     path: string;
     icon: string | null;
   } | null>(null);
+  const [liveTitleOverride, setLiveTitleOverride] = React.useState<{
+    path: string;
+    title: string;
+  } | null>(null);
   const originalFaviconsRef = React.useRef<Array<{
     el: HTMLLinkElement;
     href: string;
@@ -622,11 +626,42 @@ export function VaultWorkspace({
     return displayedEditorFile.icon ?? null;
   }, [displayedEditorFile, liveIconOverride]);
 
-  const handleActiveIconChange = React.useCallback((nextIcon: string | null) => {
-    const targetPath = displayedEditorPathRef.current;
-    if (!targetPath) return;
-    setLiveIconOverride({ path: targetPath, icon: nextIcon });
-  }, []);
+  const activeDocumentTitle = React.useMemo(() => {
+    if (displayedEditorFile) {
+      const rawTitle =
+        liveTitleOverride && liveTitleOverride.path === displayedEditorFile.path
+          ? liveTitleOverride.title
+          : displayedEditorFile.title;
+      return `${getVisiblePageTitle(rawTitle)} | Threadboard`;
+    }
+    if (routeMode === "recent") {
+      return "Library — Recent & Favorite Markdown Pages | Threadboard";
+    }
+    if (routeMode === "canvas") {
+      return "Canvas — Infinite Excalidraw Workspace | Threadboard";
+    }
+    if (routeMode === "map") {
+      return "Map — Interactive Vault Knowledge Graph | Threadboard";
+    }
+    if (hasActiveRouteNote) return null;
+    return "Home — Local Markdown Vault & Block Workspace | Threadboard";
+  }, [displayedEditorFile, hasActiveRouteNote, liveTitleOverride, routeMode]);
+
+  React.useEffect(() => {
+    if (typeof document === "undefined" || !activeDocumentTitle) return;
+    if (document.title !== activeDocumentTitle) {
+      document.title = activeDocumentTitle;
+    }
+  }, [activeDocumentTitle]);
+
+  const handleActiveIconChange = React.useCallback(
+    (nextIcon: string | null, sourcePath?: string) => {
+      const targetPath = sourcePath ?? displayedEditorPathRef.current;
+      if (!targetPath) return;
+      setLiveIconOverride({ path: targetPath, icon: nextIcon });
+    },
+    [],
+  );
 
   // Sync browser tab favicon with the active page's emoji/image icon, or restore the default logo.
   React.useEffect(() => {
@@ -793,11 +828,12 @@ export function VaultWorkspace({
     [hasActiveRouteNote, resolvePageUrl, routeMode, router],
   );
 
-  // Sync the active URL slug seamlessly when the user edits the page title (Notion-style)
+  // Sync the active URL slug and browser tab title seamlessly when the user edits the page title
   const handleActiveTitleChange = React.useCallback(
-    (nextTitle: string) => {
-      const targetPath = displayedEditorPathRef.current;
+    (nextTitle: string, sourcePath?: string) => {
+      const targetPath = sourcePath ?? displayedEditorPathRef.current;
       if (!targetPath || typeof window === "undefined") return;
+      setLiveTitleOverride({ path: targetPath, title: nextTitle });
       const nextUrl = resolvePageUrl(targetPath, nextTitle);
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (currentUrl !== nextUrl && window.location.pathname.startsWith("/p/")) {
@@ -838,8 +874,8 @@ export function VaultWorkspace({
   );
 
   const handleMarkdownChange = React.useCallback(
-    (nextContent: string) => {
-      const targetPath = displayedEditorPathRef.current;
+    (nextContent: string, sourcePath?: string) => {
+      const targetPath = sourcePath ?? displayedEditorPathRef.current;
       if (!targetPath) return;
 
       pendingWriteRef.current = { path: targetPath, content: nextContent };
@@ -1012,6 +1048,29 @@ export function VaultWorkspace({
       setWorkspaceError(err instanceof Error ? err.message : "Could not rename or move page.");
     }
   };
+
+  const handleMoveNoteToFolder = React.useCallback(
+    async (targetFile: VaultFileRecord, targetFolder: string) => {
+      const cleanFolder = targetFolder.trim().replace(/^\/+|\/+$/g, "");
+      if (cleanFolder === targetFile.folder) return;
+      try {
+        await flushPendingSave();
+        const oldPath = targetFile.path;
+        const targetPath = cleanFolder ? `${cleanFolder}/${targetFile.name}` : targetFile.name;
+        const nextPath = await renameOrMoveVaultNote(oldPath, targetPath);
+        await syncLocalSnapshot();
+        setWorkspaceError(null);
+        if (activeNotePath === oldPath) {
+          openFileInWorkspace(nextPath);
+        }
+      } catch (err) {
+        setWorkspaceError(
+          err instanceof Error ? err.message : "Could not move page to selected folder.",
+        );
+      }
+    },
+    [activeNotePath, flushPendingSave, openFileInWorkspace, syncLocalSnapshot],
+  );
 
   const executeDeleteNote = React.useCallback(
     async (target: VaultFileRecord) => {
@@ -1672,7 +1731,7 @@ export function VaultWorkspace({
                 title="Switch vault or add a new vault"
                 className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left font-sans text-[13px] font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-brand-purple group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
               >
-                <BrandLogo size={18} priority className="size-[18px] shrink-0 rounded" />
+                <BrandLogo size={18} priority className="size-4.5 shrink-0 rounded" />
                 <span className="truncate group-data-[collapsible=icon]:hidden">
                   {vaultState.vaultName}
                 </span>
@@ -1933,7 +1992,7 @@ export function VaultWorkspace({
                 className="mt-0.5 size-4 shrink-0"
                 aria-hidden="true"
               />
-              <span className="min-w-0 break-words">{workspaceError}</span>
+              <span className="min-w-0 wrap-break-word">{workspaceError}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {vaultState.syncSource === "browser-cache" ||
@@ -2013,6 +2072,7 @@ export function VaultWorkspace({
             <BlockEditor
               file={displayedEditorFile}
               allFiles={vaultState.files}
+              folders={vaultState.folders}
               settings={effectiveSettings}
               saveState={saveState}
               onRetrySave={handleRetrySave}
@@ -2028,6 +2088,7 @@ export function VaultWorkspace({
               onImportMarkdown={() => importInputRef.current?.click()}
               onDuplicatePage={(target) => void handleDuplicatePage(target)}
               onRenameMovePage={handleOpenRenameModal}
+              onMoveToFolder={handleMoveNoteToFolder}
               onDeletePage={requestDeleteNote}
               onCreateStandaloneNote={async (title, body, folder) => {
                 try {

@@ -1152,7 +1152,7 @@ export function DatabaseWorkspace({
           <div
             role="tablist"
             aria-label="Database views"
-            className="modus-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="modus-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             {doc.views.map((view, idx) => {
               const active = view.id === activeView?.id;
@@ -1188,7 +1188,7 @@ export function DatabaseWorkspace({
                       }
                     }
                   }}
-                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-purple ${
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-purple ${
                     active
                       ? "border-border bg-card text-foreground shadow-xs"
                       : "border-transparent text-muted-foreground hover:bg-surface/75 hover:text-foreground"
@@ -1264,7 +1264,7 @@ export function DatabaseWorkspace({
                   return next;
                 });
               }}
-              className={`size-8 px-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${searchOpen ? "bg-surface text-brand-purple" : "text-muted-foreground"}`}
+              className={`size-8 px-0 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${searchOpen ? "bg-surface text-brand-purple" : "text-muted-foreground"}`}
             >
               <PikaIcon icon={SearchIcon} className="size-3.5" aria-hidden="true" />
             </Button>
@@ -1412,7 +1412,7 @@ export function DatabaseWorkspace({
               onClick={() => setPropertiesDialog({ open: true, target: null })}
               aria-label={`Properties (${doc.props.length})`}
               title="Search, select, add, or edit database properties"
-              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:min-h-10"
+              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
             >
               <PikaIcon icon={TagIcon} className="size-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Properties</span>
@@ -1430,7 +1430,7 @@ export function DatabaseWorkspace({
                 aria-label="Database automations"
                 title="Automations"
                 onClick={() => setAutomationsOpen(true)}
-                className={`size-8 px-0 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 ${
+                className={`size-8 px-0 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${
                   (doc.automations?.filter((a) => a.enabled).length ?? 0) > 0
                     ? "text-brand-purple"
                     : "text-muted-foreground"
@@ -1451,7 +1451,7 @@ export function DatabaseWorkspace({
                       size="sm"
                       aria-label="View settings"
                       title="View settings"
-                      className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                      className="size-8 px-0 text-muted-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                     />
                   }
                 >
@@ -1488,7 +1488,7 @@ export function DatabaseWorkspace({
                     size="sm"
                     aria-label="Database keyboard shortcuts"
                     title="Keyboard shortcuts"
-                    className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                    className="size-8 px-0 text-muted-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                   />
                 }
               >
@@ -1546,7 +1546,7 @@ export function DatabaseWorkspace({
                     aria-label="Import or merge CSV"
                     title="Import / Merge CSV"
                     onClick={() => csvInputRef.current?.click()}
-                    className="size-8 px-0 text-muted-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
+                    className="size-8 px-0 text-muted-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                   >
                     <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -1587,7 +1587,7 @@ export function DatabaseWorkspace({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Row templates"
-                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:outline-offset-[-2px]"
+                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-r-lg border-l border-white/20 bg-brand-purple px-1.5 text-brand-purple-foreground hover:bg-brand-purple/90 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2"
                   >
                     <PikaIcon icon={ChevronDownIcon} className="size-3" aria-hidden="true" />
                   </DropdownMenuTrigger>

@@ -41,7 +41,9 @@ const WorkflowShowcase = dynamic(() =>
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
+  title: {
+    absolute: "Threadboard — Plain Markdown, Blocks & Infinite Canvas",
+  },
   description:
     "A calm, portable local-first workspace unifying plain Markdown files, modular blocks, spatial diagrams, and a linked vault knowledge graph.",
 };

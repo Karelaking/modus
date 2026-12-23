@@ -1032,8 +1032,8 @@ function computeVaultFileStats(
   relPath: string,
   content: string,
 ): { wordCount: number; blockCount: number } {
-  // Avoid splitting huge embedded excalidraw-json or modus-db payloads during keystroke autosaves and disk scans
-  const contentForStats = isCanvasFilePath(relPath)
+  // Avoid splitting huge embedded excalidraw-json, modus-db, or modus-chart payloads during keystroke autosaves and disk scans
+  let contentForStats = isCanvasFilePath(relPath)
     ? content.replace(
         /(```(?:excalidraw-json|excalidraw|json)\s*\r?\n)[\s\S]*?(\r?\n```)/gi,
         "$1{}\n$2",
@@ -1041,6 +1041,12 @@ function computeVaultFileStats(
     : isDatabaseFilePath(relPath) || content.includes("```modus-db")
       ? content.replace(/(```modus-db\s*\r?\n)[\s\S]*?(\r?\n```)/gi, "$1{}\n$2")
       : content;
+  if (contentForStats.includes("```modus-chart")) {
+    contentForStats = contentForStats.replace(
+      /(```modus-chart\s*\r?\n)[\s\S]*?(\r?\n```)/gi,
+      "$1{}\n$2",
+    );
+  }
   const parsed = parseMarkdownToDocument(contentForStats);
   const stats = extractDocumentStats(parsed.blocks);
   return {

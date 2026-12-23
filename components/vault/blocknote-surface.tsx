@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems } from "@blocknote/core";
 import { SuggestionMenu } from "@blocknote/core/extensions";
@@ -16,8 +17,42 @@ import { BlockNoteView } from "@blocknote/shadcn";
 
 import "@blocknote/shadcn/style.css";
 
-import { DatabaseWorkspace } from "@/components/vault/database-workspace";
+const DatabaseWorkspace = dynamic(
+  () => import("@/components/vault/database-workspace").then((mod) => mod.DatabaseWorkspace),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-44 w-full animate-pulse rounded-xl border border-border/60 bg-muted/35" />
+    ),
+  },
+);
+
+const ModusChartBlockView = dynamic(
+  () => import("@/components/vault/modus-chart-block").then((mod) => mod.ModusChartBlockView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 w-full animate-pulse rounded-xl border border-border/60 bg-surface/70" />
+    ),
+  },
+);
+
+const ModusCodeBlockView = dynamic(
+  () => import("@/components/vault/modus-code-block").then((mod) => mod.ModusCodeBlockView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-24 w-full animate-pulse rounded-xl border border-border/60 bg-surface/70" />
+    ),
+  },
+);
 import { isCanvasFilePath } from "@/lib/modus-canvas";
+import {
+  createDefaultChartDoc,
+  type ModusChartType,
+  parseChartJson,
+  serializeChartJson,
+} from "@/lib/modus-chart";
 import {
   createBlankDatabaseDoc,
   type DbViewType,
@@ -73,6 +108,7 @@ interface InlineDbHostContextValue {
   vaultFiles: VaultFileRecord[];
   currentFilePath: string;
   settings: VaultEditorSettings;
+  editable: boolean;
   onOpenWikiLink?: (target: string) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
@@ -92,9 +128,10 @@ const InlineDbHostContext = React.createContext<InlineDbHostContextValue>({
   vaultFiles: [],
   currentFilePath: "",
   settings: DEFAULT_INLINE_SETTINGS,
+  editable: true,
 });
 
-function InlineModusDatabaseRenderer({
+const InlineModusDatabaseRenderer = React.memo(function InlineModusDatabaseRenderer({
   block,
   editor,
 }: {
@@ -109,6 +146,7 @@ function InlineModusDatabaseRenderer({
 }) {
   const hostRef = React.useRef<HTMLDivElement | null>(null);
   const hostCtx = React.useContext(InlineDbHostContext);
+  const blockId = block.id;
 
   // Keep latest serialized JSON in a ref so rapid edits inside cells compose reliably
   const latestJsonRef = React.useRef(block.props.dbJson);
@@ -144,13 +182,27 @@ function InlineModusDatabaseRenderer({
       const nextDoc = updater(current);
       const nextJson = serializeDatabaseJson(nextDoc);
       latestJsonRef.current = nextJson;
-      editor.updateBlock(block, {
-        type: "modusDatabase",
-        props: { dbJson: nextJson },
-      });
+      editor.updateBlock(
+        { id: blockId },
+        {
+          type: "modusDatabase",
+          props: { dbJson: nextJson },
+        },
+      );
     },
-    [block, editor],
+    [blockId, editor],
   );
+
+  const handleOpenWikiLink = React.useCallback(
+    (target: string) => {
+      hostCtx.onOpenWikiLink?.(target);
+    },
+    [hostCtx],
+  );
+
+  const handleRemoveBlock = React.useCallback(() => {
+    editor.removeBlocks([{ id: blockId }]);
+  }, [blockId, editor]);
 
   return (
     <div
@@ -165,14 +217,14 @@ function InlineModusDatabaseRenderer({
         settings={hostCtx.settings}
         currentFilePath={hostCtx.currentFilePath}
         variant="inline"
-        onOpenWikiLink={(target) => hostCtx.onOpenWikiLink?.(target)}
+        onOpenWikiLink={handleOpenWikiLink}
         onCreateStandaloneNote={hostCtx.onCreateStandaloneNote}
         onUpdateExternalFile={hostCtx.onUpdateExternalFile}
-        onRemoveInlineBlock={() => editor.removeBlocks([block])}
+        onRemoveInlineBlock={handleRemoveBlock}
       />
     </div>
   );
-}
+});
 
 const createModusDatabaseBlock = createReactBlockSpec(
   {
@@ -222,10 +274,186 @@ const createModusDatabaseBlock = createReactBlockSpec(
   },
 );
 
+const ShadcnCodeBlockRenderer = React.memo(function ShadcnCodeBlockRenderer({
+  block,
+  editor,
+}: {
+  block: { id: string; props: { language: string; code: string } };
+  editor: {
+    updateBlock: (
+      target: { id: string },
+      update: { type: "modusCodeBlock"; props: { language: string; code: string } },
+    ) => void;
+  };
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const blockId = block.id;
+  const handleChange = React.useCallback(
+    (next: { language: string; code: string }) => {
+      editor.updateBlock(
+        { id: blockId },
+        {
+          type: "modusCodeBlock",
+          props: next,
+        },
+      );
+    },
+    [blockId, editor],
+  );
+  return (
+    <ModusCodeBlockView
+      code={block.props.code}
+      language={block.props.language}
+      editable={hostCtx.editable}
+      onChange={handleChange}
+    />
+  );
+});
+
+const ShadcnChartBlockRenderer = React.memo(function ShadcnChartBlockRenderer({
+  block,
+  editor,
+}: {
+  block: { id: string; props: { chartJson: string } };
+  editor: {
+    updateBlock: (
+      target: { id: string },
+      update: { type: "modusChart"; props: { chartJson: string } },
+    ) => void;
+    removeBlocks: (targets: Array<{ id: string }>) => void;
+  };
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const blockId = block.id;
+  const handleChange = React.useCallback(
+    (nextChartJson: string) => {
+      editor.updateBlock(
+        { id: blockId },
+        {
+          type: "modusChart",
+          props: { chartJson: nextChartJson },
+        },
+      );
+    },
+    [blockId, editor],
+  );
+  const handleRemove = React.useCallback(() => {
+    editor.removeBlocks([{ id: blockId }]);
+  }, [blockId, editor]);
+  return (
+    <ModusChartBlockView
+      chartJson={block.props.chartJson}
+      editable={hostCtx.editable}
+      onChange={handleChange}
+      onRemove={handleRemove}
+    />
+  );
+});
+
+const createModusChartBlock = createReactBlockSpec(
+  {
+    type: "modusChart" as const,
+    propSchema: {
+      chartJson: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <ShadcnChartBlockRenderer
+        block={props.block}
+        editor={
+          props.editor as unknown as {
+            updateBlock: (
+              target: { id: string },
+              update: { type: "modusChart"; props: { chartJson: string } },
+            ) => void;
+            removeBlocks: (targets: Array<{ id: string }>) => void;
+          }
+        }
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName === "PRE") {
+        const code = element.querySelector("code.language-modus-chart");
+        if (code?.textContent) {
+          return { chartJson: code.textContent.trim() };
+        }
+      }
+      if (element.hasAttribute("data-modus-chart")) {
+        return { chartJson: element.getAttribute("data-modus-chart") ?? "" };
+      }
+      return undefined;
+    },
+    toExternalHTML: (props) => {
+      const json =
+        props.block.props.chartJson || serializeChartJson(createDefaultChartDoc("bar"));
+      return (
+        <pre>
+          <code className="language-modus-chart">{json}</code>
+        </pre>
+      );
+    },
+  },
+);
+
+const createModusCodeBlock = createReactBlockSpec(
+  {
+    type: "modusCodeBlock" as const,
+    propSchema: {
+      language: { default: "text" },
+      code: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <ShadcnCodeBlockRenderer
+        block={props.block}
+        editor={
+          props.editor as unknown as {
+            updateBlock: (
+              target: { id: string },
+              update: { type: "modusCodeBlock"; props: { language: string; code: string } },
+            ) => void;
+          }
+        }
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName !== "PRE") return undefined;
+      const codeEl = element.querySelector("code");
+      if (!codeEl) return undefined;
+      if (
+        codeEl.classList.contains("language-modus-db") ||
+        codeEl.classList.contains("language-modus-chart")
+      ) {
+        return undefined;
+      }
+      const langClass = Array.from(codeEl.classList).find((cls) => cls.startsWith("language-"));
+      return {
+        language: langClass ? langClass.slice("language-".length) : "text",
+        code: codeEl.textContent ?? "",
+      };
+    },
+    toExternalHTML: (props) => {
+      const lang = (props.block.props.language || "text").trim().toLowerCase();
+      const className = lang && lang !== "text" && lang !== "plaintext" ? `language-${lang}` : undefined;
+      return (
+        <pre>
+          <code className={className}>{props.block.props.code}</code>
+        </pre>
+      );
+    },
+  },
+);
+
 const modusBlockNoteSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
     modusDatabase: createModusDatabaseBlock(),
+    modusChart: createModusChartBlock(),
+    modusCodeBlock: createModusCodeBlock(),
   },
 });
 
@@ -242,20 +470,55 @@ function extractPlainBlockText(content: unknown): string {
 }
 
 /**
- * Upgrades parsed `codeBlock` nodes with language `"modus-db"` into interactive inline database blocks,
+ * Builds the rich Modus replacement block for a parsed native `codeBlock`.
+ * Shared between initial Markdown parsing and deferred live upgrade of pasted/typed code blocks.
+ */
+function buildUpgradedCodeBlock(language: string, raw: string) {
+  if (language === "modus-db") {
+    const dbJson = serializeDatabaseJson(parseDatabaseJson(raw, "Inline Database"));
+    return { type: "modusDatabase" as const, props: { dbJson } };
+  }
+  if (language === "modus-chart") {
+    const chartJson = serializeChartJson(parseChartJson(raw));
+    return { type: "modusChart" as const, props: { chartJson } };
+  }
+  return {
+    type: "modusCodeBlock" as const,
+    props: { language: language || "text", code: raw },
+  };
+}
+
+/**
+ * Zero-allocation check for any native `codeBlock` anywhere in the BlockNote document tree.
+ */
+function collectRawCodeBlockIds(nodes: unknown[], out?: string[]): string[] | null {
+  let result = out ?? null;
+  for (const node of nodes) {
+    if (!node || typeof node !== "object") continue;
+    const block = node as { id?: string; type?: string; children?: unknown[] };
+    if (block.type === "codeBlock" && block.id) {
+      if (!result) result = [];
+      result.push(block.id);
+    }
+    if (Array.isArray(block.children) && block.children.length > 0) {
+      result = collectRawCodeBlockIds(block.children, result);
+    }
+  }
+  return result;
+}
+
+/**
+ * Upgrades parsed `codeBlock` nodes into interactive databases, charts, or shadcn code blocks,
  * guaranteeing lossless Markdown round-tripping across both BlockNote and Raw `.md` / Split views.
  */
 function upgradeModusDbCodeBlocks<
   T extends { type: string; props?: Record<string, unknown>; content?: unknown; children?: T[] },
 >(blocks: T[]): T[] {
   return blocks.map((b) => {
-    if (b.type === "codeBlock" && b.props?.language === "modus-db") {
+    if (b.type === "codeBlock") {
       const raw = extractPlainBlockText(b.content);
-      const dbJson = serializeDatabaseJson(parseDatabaseJson(raw, "Inline Database"));
-      return {
-        type: "modusDatabase",
-        props: { dbJson },
-      } as unknown as T;
+      const language = typeof b.props?.language === "string" ? b.props.language : "text";
+      return buildUpgradedCodeBlock(language, raw) as unknown as T;
     }
     if (Array.isArray(b.children) && b.children.length > 0) {
       return { ...b, children: upgradeModusDbCodeBlocks(b.children) };
@@ -263,6 +526,36 @@ function upgradeModusDbCodeBlocks<
     return b;
   });
 }
+
+const BASIC_SHORTCUT_BY_TITLE: Record<string, string> = {
+  Paragraph: "",
+  "Heading 1": "#",
+  "Heading 2": "##",
+  "Heading 3": "###",
+  "Heading 4": "####",
+  "Bullet List": "-",
+  "Numbered List": "1.",
+  "Check List": "[]",
+  "Toggle List": ">",
+  "Toggle Heading 1": "# >",
+  "Toggle Heading 2": "## >",
+  "Toggle Heading 3": "### >",
+  Quote: '"',
+  Divider: "---",
+};
+
+const SLASH_COLOR_NAMES = [
+  { key: "default", label: "Default" },
+  { key: "gray", label: "Gray" },
+  { key: "brown", label: "Brown" },
+  { key: "orange", label: "Orange" },
+  { key: "yellow", label: "Yellow" },
+  { key: "green", label: "Green" },
+  { key: "blue", label: "Blue" },
+  { key: "purple", label: "Purple" },
+  { key: "pink", label: "Pink" },
+  { key: "red", label: "Red" },
+] as const;
 
 const SLASH_SHORT_TAGS: Record<string, string> = {
   Text: "T",
@@ -305,10 +598,17 @@ const SLASH_SHORT_TAGS: Record<string, string> = {
   "Feed view": "FD",
   "Calendar view": "CA",
   "Timeline view": "TL",
-  "Vertical bar chart": "▮▮",
-  "Horizontal bar chart": "≡",
+  "Bar chart": "▮▮",
+  "Horizontal bar": "≡",
   "Line chart": "∿",
+  "Area chart": "◭",
+  "Pie chart": "◕",
   "Donut chart": "◔",
+  "Radar chart": "⬢",
+  "DB vertical bar chart": "▮▮",
+  "DB horizontal bar chart": "≡",
+  "DB line chart": "∿",
+  "DB donut chart": "◔",
   Form: "FM",
   "Database - Inline": "DB",
   "Database - Full page": "DB↗",
@@ -377,7 +677,7 @@ function formatShortcutBadge(raw?: string): string | null {
  * Matches matte popover surfaces, grouped sections, right-aligned shortcuts, color swatches,
  * and a pinned `Close menu (esc)` footer.
  */
-function ModusSlashMenu({
+const ModusSlashMenu = React.memo(function ModusSlashMenu({
   items,
   selectedIndex,
   onItemClick,
@@ -421,7 +721,7 @@ function ModusSlashMenu({
   return (
     <nav
       aria-label="Insert block"
-      className="w-[316px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+      className="w-79 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
     >
       <div
         ref={listRef}
@@ -509,7 +809,7 @@ function ModusSlashMenu({
       </div>
     </nav>
   );
-}
+});
 
 /**
  * Client-only BlockNote editor surface styled with Threadboard monochrome & brand-purple tokens.
@@ -539,6 +839,11 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote({
     schema: modusBlockNoteSchema,
+    domAttributes: {
+      editor: {
+        "aria-label": "Page content editor",
+      },
+    },
     placeholders: {
       default: "Press / to insert blocks",
       heading: "Heading",
@@ -548,20 +853,42 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   });
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const suppressNextChangeRef = React.useRef(false);
+  const hasHydratedRef = React.useRef(false);
+  const loadFailedRef = React.useRef(false);
+  const userInteractedRef = React.useRef(false);
+  const hydrationTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const upgradeRafRef = React.useRef<number | null>(null);
+  const upgradingCodeRef = React.useRef(false);
   const lastLoadedRevisionRef = React.useRef<number>(-1);
   const lastBodyRef = React.useRef<string>(markdownBody);
+  const [parseWarning, setParseWarning] = React.useState(false);
+
+  const markUserInteracted = React.useCallback(() => {
+    userInteractedRef.current = true;
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (upgradeRafRef.current !== null) {
+        cancelAnimationFrame(upgradeRafRef.current);
+        upgradeRafRef.current = null;
+      }
+    };
+  }, []);
 
   const hostCtxValue = React.useMemo<InlineDbHostContextValue>(
     () => ({
       vaultFiles,
       currentFilePath,
       settings: settings ?? DEFAULT_INLINE_SETTINGS,
+      editable,
       onOpenWikiLink,
       onCreateStandaloneNote,
       onUpdateExternalFile,
     }),
     [
       currentFilePath,
+      editable,
       onCreateStandaloneNote,
       onOpenWikiLink,
       onUpdateExternalFile,
@@ -570,39 +897,117 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     ],
   );
 
-  // Enforce lazy & async image decoding inside the editor so large media vaults scroll smoothly
+  // Enforce lazy & async image decoding and keep editor/checklist controls accessibly labeled.
+  // Coalesced with requestAnimationFrame so fast typing in large notes never runs repeated DOM scans.
   React.useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
-    const tagImages = () => {
+    let rafId: number | null = null;
+    const syncDomAccessibility = () => {
+      rafId = null;
       for (const img of root.querySelectorAll("img")) {
         if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
         if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
       }
+      for (const editableEl of root.querySelectorAll(".tiptap")) {
+        if (editableEl.getAttribute("aria-label") !== "Page content editor") {
+          editableEl.setAttribute("aria-label", "Page content editor");
+        }
+      }
+      for (const item of root.querySelectorAll(
+        '.bn-block-content[data-content-type="checkListItem"]',
+      )) {
+        const checkbox = item.querySelector<HTMLInputElement>('div > input[type="checkbox"]');
+        if (!checkbox) continue;
+        const text = item
+          .querySelector(".bn-inline-content")
+          ?.textContent?.replace(/\s+/g, " ")
+          .trim();
+        const label = text ? `Toggle task: ${text.slice(0, 80)}` : "Toggle checklist item";
+        if (checkbox.getAttribute("aria-label") !== label) {
+          checkbox.setAttribute("aria-label", label);
+        }
+      }
     };
-    tagImages();
-    const observer = new MutationObserver(tagImages);
-    observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(syncDomAccessibility);
+    };
+    syncDomAccessibility();
+    const observer = new MutationObserver(scheduleSync);
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
-  // Sync Markdown into BlockNote cleanly on mount or external Raw `.md` updates without firing onChange
+  // Sync Markdown into BlockNote cleanly on mount or external Raw `.md` updates without firing onChange.
+  // Strict Mode runs effect -> cleanup -> effect, so hydration unlocking must always reschedule if not yet unlocked.
   React.useEffect(() => {
-    if (lastLoadedRevisionRef.current === externalRevision) return;
-    lastLoadedRevisionRef.current = externalRevision;
-    lastBodyRef.current = markdownBody;
+    const needsLoad = lastLoadedRevisionRef.current !== externalRevision;
 
-    const parsed = upgradeModusDbCodeBlocks(editor.tryParseMarkdownToBlocks(markdownBody));
-    const targetBlocks = parsed.length > 0 ? parsed : [{ type: "paragraph" as const, content: "" }];
+    if (needsLoad) {
+      lastLoadedRevisionRef.current = externalRevision;
+      lastBodyRef.current = markdownBody;
+      hasHydratedRef.current = false;
+      loadFailedRef.current = false;
+      userInteractedRef.current = false;
+      setParseWarning(false);
 
-    suppressNextChangeRef.current = true;
-    editor.replaceBlocks(
-      editor.document,
-      targetBlocks as unknown as Parameters<typeof editor.replaceBlocks>[1],
-    );
-    queueMicrotask(() => {
+      const hasSourceContent = markdownBody.trim().length > 0;
+      let parsed: ReturnType<typeof upgradeModusDbCodeBlocks>;
+      try {
+        parsed = upgradeModusDbCodeBlocks(editor.tryParseMarkdownToBlocks(markdownBody));
+      } catch (err) {
+        console.error("[BlockNoteSurface] Failed to parse Markdown; refusing to overwrite note.", err);
+        loadFailedRef.current = true;
+        setParseWarning(true);
+        return;
+      }
+
+      if (hasSourceContent && parsed.length === 0) {
+        console.error("[BlockNoteSurface] Parser returned empty blocks for non-empty note.");
+        loadFailedRef.current = true;
+        setParseWarning(true);
+        return;
+      }
+
+      const targetBlocks =
+        parsed.length > 0 ? parsed : [{ type: "paragraph" as const, content: "" }];
+
+      suppressNextChangeRef.current = true;
+      try {
+        editor.replaceBlocks(
+          editor.document,
+          targetBlocks as unknown as Parameters<typeof editor.replaceBlocks>[1],
+        );
+      } catch (err) {
+        console.error("[BlockNoteSurface] Failed to load blocks into editor.", err);
+        loadFailedRef.current = true;
+        setParseWarning(true);
+        suppressNextChangeRef.current = false;
+        return;
+      }
+    }
+
+    if (loadFailedRef.current || hasHydratedRef.current) return;
+
+    if (hydrationTimerRef.current !== null) {
+      clearTimeout(hydrationTimerRef.current);
+    }
+    hydrationTimerRef.current = setTimeout(() => {
       suppressNextChangeRef.current = false;
-    });
+      hasHydratedRef.current = true;
+      hydrationTimerRef.current = null;
+    }, 0);
+
+    return () => {
+      if (hydrationTimerRef.current !== null) {
+        clearTimeout(hydrationTimerRef.current);
+        hydrationTimerRef.current = null;
+      }
+    };
   }, [editor, externalRevision, markdownBody]);
 
   // Register heading scroll handler for the sticky right Document Outline sidebar
@@ -747,13 +1152,40 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     [editor],
   );
 
+  const insertChartBlock = React.useCallback(
+    (chartType: ModusChartType = "bar", replaceCurrentEmpty = false) => {
+      const chartJson = serializeChartJson(createDefaultChartDoc(chartType));
+      const newBlock = {
+        type: "modusChart" as const,
+        props: { chartJson },
+      };
+
+      const cursorBlock = editor.getTextCursorPosition().block;
+      if (
+        replaceCurrentEmpty &&
+        cursorBlock &&
+        extractPlainBlockText(cursorBlock.content).trim() === ""
+      ) {
+        editor.replaceBlocks([cursorBlock], [newBlock]);
+        return;
+      }
+
+      const anchor = cursorBlock ?? editor.document[editor.document.length - 1];
+      if (anchor) {
+        editor.insertBlocks([newBlock], anchor, "after");
+      } else {
+        editor.replaceBlocks(editor.document, [newBlock]);
+      }
+    },
+    [editor],
+  );
+
   const insertCodeBlock = React.useCallback(
     (language: string, body = "") => {
       const cursorBlock = editor.getTextCursorPosition().block;
       const codeBlock = {
-        type: "codeBlock" as const,
-        props: { language },
-        content: body,
+        type: "modusCodeBlock" as const,
+        props: { language: language || "text", code: body },
       };
       if (
         cursorBlock &&
@@ -821,22 +1253,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const getAllSlashItems = React.useCallback(
     async (query: string): Promise<DefaultReactSuggestionItem[]> => {
       const defaults = getDefaultReactSlashMenuItems(editor);
-      const basicShortcutByTitle: Record<string, string> = {
-        Paragraph: "",
-        "Heading 1": "#",
-        "Heading 2": "##",
-        "Heading 3": "###",
-        "Heading 4": "####",
-        "Bullet List": "-",
-        "Numbered List": "1.",
-        "Check List": "[]",
-        "Toggle List": ">",
-        "Toggle Heading 1": "# >",
-        "Toggle Heading 2": "## >",
-        "Toggle Heading 3": "### >",
-        Quote: '"',
-        Divider: "---",
-      };
+      const basicShortcutByTitle = BASIC_SHORTCUT_BY_TITLE;
 
       const normalizedDefaults = defaults.map((item) => {
         if (item.title === "Paragraph") {
@@ -855,7 +1272,13 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
           return { ...item, title: "Toggle list", group: "Basic blocks", badge: ">" };
         }
         if (item.title === "Code Block") {
-          return { ...item, title: "Code", group: "Media", badge: undefined };
+          return {
+            ...item,
+            title: "Code",
+            group: "Media",
+            badge: undefined,
+            onItemClick: () => insertCodeBlock("typescript", ""),
+          };
         }
         if (item.title.startsWith("Toggle Heading")) {
           return {
@@ -938,6 +1361,51 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         },
       ];
 
+      const chartItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Bar chart",
+          aliases: ["chart", "bar", "column", "graph", "shadcn", "analytics"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("bar", true),
+        },
+        {
+          title: "Horizontal bar",
+          aliases: ["chart", "horizontal", "hbar", "bar", "graph", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("horizontalBar", true),
+        },
+        {
+          title: "Line chart",
+          aliases: ["chart", "line", "trend", "graph", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("line", true),
+        },
+        {
+          title: "Area chart",
+          aliases: ["chart", "area", "trend", "graph", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("area", true),
+        },
+        {
+          title: "Pie chart",
+          aliases: ["chart", "pie", "slice", "distribution", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("pie", true),
+        },
+        {
+          title: "Donut chart",
+          aliases: ["chart", "donut", "ring", "pie", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("donut", true),
+        },
+        {
+          title: "Radar chart",
+          aliases: ["chart", "radar", "spider", "web", "shadcn"],
+          group: "Charts",
+          onItemClick: () => insertChartBlock("radar", true),
+        },
+      ];
+
       const databaseItems: DefaultReactSuggestionItem[] = [
         {
           title: "Table view",
@@ -982,26 +1450,26 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
           onItemClick: () => insertInlineDatabaseBlock("timeline", true),
         },
         {
-          title: "Vertical bar chart",
-          aliases: ["bar chart", "chart", "vertical", "graph", "analytics"],
+          title: "DB vertical bar chart",
+          aliases: ["db bar chart", "database chart", "vertical", "graph", "analytics"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "bar" }),
         },
         {
-          title: "Horizontal bar chart",
-          aliases: ["horizontal bar", "chart", "graph"],
+          title: "DB horizontal bar chart",
+          aliases: ["db horizontal bar", "database chart", "graph"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "hbar" }),
         },
         {
-          title: "Line chart",
-          aliases: ["line chart", "chart", "trend", "graph"],
+          title: "DB line chart",
+          aliases: ["db line chart", "database chart", "trend", "graph"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "line" }),
         },
         {
-          title: "Donut chart",
-          aliases: ["donut", "pie", "chart", "ring"],
+          title: "DB donut chart",
+          aliases: ["db donut", "database chart", "pie", "ring"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "donut" }),
         },
@@ -1182,20 +1650,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         },
       ];
 
-      const colorNames = [
-        { key: "default", label: "Default" },
-        { key: "gray", label: "Gray" },
-        { key: "brown", label: "Brown" },
-        { key: "orange", label: "Orange" },
-        { key: "yellow", label: "Yellow" },
-        { key: "green", label: "Green" },
-        { key: "blue", label: "Blue" },
-        { key: "purple", label: "Purple" },
-        { key: "pink", label: "Pink" },
-        { key: "red", label: "Red" },
-      ] as const;
-
-      const textColorItems: DefaultReactSuggestionItem[] = colorNames.map((c) => ({
+      const textColorItems: DefaultReactSuggestionItem[] = SLASH_COLOR_NAMES.map((c) => ({
         title: `${c.label} text`,
         aliases: [c.label.toLowerCase(), `${c.label.toLowerCase()} text`, "color", "text color"],
         group: "Text color",
@@ -1205,7 +1660,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         },
       }));
 
-      const bgColorItems: DefaultReactSuggestionItem[] = colorNames.map((c) => ({
+      const bgColorItems: DefaultReactSuggestionItem[] = SLASH_COLOR_NAMES.map((c) => ({
         title: `${c.label} background`,
         aliases: [c.label.toLowerCase(), `${c.label.toLowerCase()} background`, "bg", "highlight"],
         group: "Background color",
@@ -1220,6 +1675,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         ...extraBasicItems,
         ...normalizedDefaults.filter((i) => i.group === "Media"),
         ...extraMediaItems,
+        ...chartItems,
         ...databaseItems,
         ...normalizedDefaults.filter((i) => i.group === "Advanced blocks"),
         ...advancedItems,
@@ -1236,6 +1692,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     [
       currentFilePath,
       editor,
+      insertChartBlock,
       insertCodeBlock,
       insertColumnsScaffold,
       insertInlineDatabaseBlock,
@@ -1281,6 +1738,68 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     [editor, vaultFiles, currentFilePath],
   );
 
+  const handleEditorChange = React.useCallback(
+    (bnEditor: typeof editor) => {
+      if (suppressNextChangeRef.current || !hasHydratedRef.current || loadFailedRef.current) {
+        return;
+      }
+      // Defer upgrading pasted/typed native codeBlock nodes outside ProseMirror's dispatch phase
+      if (!upgradingCodeRef.current) {
+        const rawIds = collectRawCodeBlockIds(bnEditor.document as unknown[]);
+        if (rawIds && rawIds.length > 0) {
+          upgradingCodeRef.current = true;
+          upgradeRafRef.current = requestAnimationFrame(() => {
+            upgradeRafRef.current = null;
+            try {
+              for (const id of rawIds) {
+                const live = bnEditor.getBlock(id) as
+                  | {
+                      id: string;
+                      type?: string;
+                      props?: Record<string, unknown>;
+                      content?: unknown;
+                    }
+                  | undefined;
+                if (!live || live.type !== "codeBlock") continue;
+                const language =
+                  typeof live.props?.language === "string" ? live.props.language : "text";
+                const raw = extractPlainBlockText(live.content);
+                bnEditor.replaceBlocks(
+                  [{ id: live.id }],
+                  [buildUpgradedCodeBlock(language, raw)] as unknown as Parameters<
+                    typeof bnEditor.replaceBlocks
+                  >[1],
+                );
+              }
+            } catch (err) {
+              console.error("[BlockNoteSurface] Deferred codeBlock upgrade failed.", err);
+            } finally {
+              upgradingCodeRef.current = false;
+            }
+          });
+        }
+      }
+      let nextMarkdown: string;
+      try {
+        nextMarkdown = bnEditor.blocksToMarkdownLossy(bnEditor.document);
+      } catch (err) {
+        console.error("[BlockNoteSurface] Failed to serialize blocks to Markdown.", err);
+        return;
+      }
+      if (
+        !userInteractedRef.current &&
+        lastBodyRef.current.trim().length > 0 &&
+        nextMarkdown.trim().length === 0
+      ) {
+        return;
+      }
+      if (nextMarkdown === lastBodyRef.current) return;
+      lastBodyRef.current = nextMarkdown;
+      onChangeBody(nextMarkdown);
+    },
+    [onChangeBody],
+  );
+
   const fontClass =
     fontStyle === "mono" ? "font-mono" : fontStyle === "serif" ? "font-serif" : "font-sans";
   const sizeClass =
@@ -1290,20 +1809,28 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     <InlineDbHostContext.Provider value={hostCtxValue}>
       <div
         ref={containerRef}
-        className={`modus-blocknote ${fontClass} ${sizeClass} min-h-[26rem] w-full`}
+        onKeyDownCapture={markUserInteracted}
+        onPasteCapture={markUserInteracted}
+        onInputCapture={markUserInteracted}
+        onDropCapture={markUserInteracted}
+        onPointerDownCapture={markUserInteracted}
+        className={`modus-blocknote ${fontClass} ${sizeClass} min-h-104 w-full`}
       >
+        {parseWarning && (
+          <div
+            role="alert"
+            className="mx-3 mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-foreground sm:mx-4"
+          >
+            Could not safely render this note in block view. Your original Markdown has been kept
+            intact — switch to Split or Raw Markdown mode to view or edit it.
+          </div>
+        )}
         <BlockNoteView
           editor={editor}
-          editable={editable}
+          editable={editable && !parseWarning}
           slashMenu={false}
           theme={resolvedTheme === "dark" ? "dark" : "light"}
-          onChange={(bnEditor) => {
-            if (suppressNextChangeRef.current) return;
-            const nextMarkdown = bnEditor.blocksToMarkdownLossy(bnEditor.document);
-            if (nextMarkdown === lastBodyRef.current) return;
-            lastBodyRef.current = nextMarkdown;
-            onChangeBody(nextMarkdown);
-          }}
+          onChange={handleEditorChange}
         >
           <SuggestionMenuController
             triggerCharacter="/"

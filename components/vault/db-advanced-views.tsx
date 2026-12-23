@@ -719,9 +719,9 @@ export function DbTimelineView({
                 style={{ width: `${sideWidth}px`, minWidth: `${sideWidth}px` }}
                 className="sticky left-0 z-30 flex items-center border-r border-border bg-surface px-3 font-medium shadow-[2px_0_6px_-2px_oklch(0_0_0/0.06)]"
               >
-                <span className="w-[185px] shrink-0 truncate">{doc.props[0]?.name ?? "Task"}</span>
+                <span className="w-46.25 shrink-0 truncate">{doc.props[0]?.name ?? "Task"}</span>
                 {extraSideCols.map((col) => (
-                  <span key={col.id} className="w-[105px] shrink-0 truncate pl-2">
+                  <span key={col.id} className="w-26.25 shrink-0 truncate pl-2">
                     {col.name}
                   </span>
                 ))}
@@ -877,7 +877,7 @@ export function DbTimelineView({
                       >
                         <div
                           style={{ paddingLeft: `${item.seq.depth * 14}px` }}
-                          className="flex w-[195px] shrink-0 items-center gap-1"
+                          className="flex w-48.75 shrink-0 items-center gap-1"
                         >
                           {subTree &&
                             !groupProp &&
@@ -913,7 +913,7 @@ export function DbTimelineView({
                           )}
                         </div>
                         {extraSideCols.map((col) => (
-                          <div key={col.id} className="w-[105px] shrink-0 truncate pl-2">
+                          <div key={col.id} className="w-26.25 shrink-0 truncate pl-2">
                             <DbCellValue
                               doc={doc}
                               row={row}

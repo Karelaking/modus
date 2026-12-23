@@ -393,7 +393,7 @@ function DroppableBoardCell({
               backgroundColor: `color-mix(in oklab, ${colVars.bg} 42%, var(--surface))`,
             }
       }
-      className={`flex w-[16.5rem] sm:w-[17rem] shrink-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors ${
+      className={`flex w-66 sm:w-68 shrink-0 flex-col gap-2 rounded-xl border p-2.5 transition-colors ${
         isOver ? "border-brand-purple/50 bg-brand-purple-soft/50" : "border-border/75"
       }`}
     >

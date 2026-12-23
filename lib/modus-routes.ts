@@ -104,19 +104,54 @@ export function slugifyRouteSegment(raw: string, fallback = ""): string {
 }
 
 /**
+ * Safely decodes a URL route segment without throwing on malformed percent sequences.
+ */
+export function decodeRouteSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
  * Extracts the trailing 32-hex page ID from a Notion-style route segment such as
  * `this-is-the-title-43f076cc8c22802c88a9e212d88ed43e` or bare `43f076cc8c22802c88a9e212d88ed43e`.
  */
 export function extractPageIdFromSlug(pageSlug: string): string | null {
-  const decoded = (() => {
-    try {
-      return decodeURIComponent(pageSlug);
-    } catch {
-      return pageSlug;
-    }
-  })();
+  const decoded = decodeRouteSegment(pageSlug);
   const match = decoded.trim().match(TRAILING_PAGE_ID_RE);
   return match?.[1] ? match[1].toLowerCase() : null;
+}
+
+/**
+ * Formats a slug segment (e.g. `this-is-the-title`) into a clean display label.
+ */
+export function humanizeRouteSlug(raw: string, fallback = ""): string {
+  const cleaned = decodeRouteSegment(raw)
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  if (!cleaned) return fallback;
+  return cleaned.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+}
+
+/**
+ * Derives a human-readable page title from a `/p/<workspace>/<pageSlug>` segment by stripping
+ * the trailing 32-hex page ID. Falls back to `"New page"` for bare IDs.
+ */
+export function extractPageTitleFromSlug(pageSlug: string): string {
+  const decoded = decodeRouteSegment(pageSlug).trim();
+  const withoutId = decoded.replace(TRAILING_PAGE_ID_RE, "").replace(/-+$/, "");
+  return humanizeRouteSlug(withoutId, "New page");
+}
+
+/**
+ * Derives a readable workspace label from a `/p/<workspace>/...` route segment.
+ */
+export function formatWorkspaceLabelFromSlug(workspaceSlug: string): string {
+  return humanizeRouteSlug(workspaceSlug, "Workspace");
 }
 
 /**

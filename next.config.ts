@@ -81,6 +81,10 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/p/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, follow, noarchive" }],
+      },
+      {
         source: "/:path*.svg",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
