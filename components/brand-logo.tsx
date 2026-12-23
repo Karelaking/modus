@@ -20,6 +20,8 @@ export function BrandLogo({
   imageClassName,
   priority = false,
 }: BrandLogoProps) {
+  const src = size <= 128 ? "/logo-128.webp" : "/logo-256.webp";
+
   return (
     <span
       aria-hidden="true"
@@ -30,10 +32,11 @@ export function BrandLogo({
       style={{ width: size, height: size }}
     >
       <Image
-        src="/logo.png"
+        src={src}
         alt=""
         width={size}
         height={size}
+        sizes={`${size}px`}
         priority={priority}
         className={cn("size-full object-contain", imageClassName)}
       />

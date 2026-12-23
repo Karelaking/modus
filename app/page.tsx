@@ -1,4 +1,3 @@
-import Image from "next/image";
 import dynamic from "next/dynamic";
 import type { Metadata } from "next";
 import { PikaIcon } from "@pikaicons/react";
@@ -32,6 +31,8 @@ import {
 } from "@/components/ui/accordion";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { ThemedScreenshot } from "@/components/themed-screenshot";
 
 const WorkflowShowcase = dynamic(() =>
   import("@/components/workflow-showcase").then((mod) => mod.WorkflowShowcase),
@@ -86,8 +87,8 @@ const AUDIENCE_USE_CASES = [
       "Plain .md files open in any text editor",
     ],
     image: {
-      light: "/screenshots/use-case-students-light.png",
-      dark: "/screenshots/use-case-students-dark.png",
+      light: "/screenshots/use-case-students-light.webp",
+      dark: "/screenshots/use-case-students-dark.webp",
       alt: "Threadboard block editor showing a neural networks study note with an exam checklist and wiki links",
     },
   },
@@ -105,8 +106,8 @@ const AUDIENCE_USE_CASES = [
       "Plain-text backups you can open anytime",
     ],
     image: {
-      light: "/screenshots/use-case-families-light.png",
-      dark: "/screenshots/use-case-families-dark.png",
+      light: "/screenshots/use-case-families-light.webp",
+      dark: "/screenshots/use-case-families-dark.webp",
       alt: "Threadboard database titled Home Hub with rows for a family trip, groceries, school forms, plants, and meal plan",
     },
   },
@@ -124,8 +125,8 @@ const AUDIENCE_USE_CASES = [
       "Links connect characters, acts, and storyboards",
     ],
     image: {
-      light: "/screenshots/use-case-scriptwriters-light.png",
-      dark: "/screenshots/use-case-scriptwriters-dark.png",
+      light: "/screenshots/use-case-scriptwriters-light.webp",
+      dark: "/screenshots/use-case-scriptwriters-dark.webp",
       alt: "Threadboard block editor showing an Episode 03 scene draft with dialogue, beats, and story links",
     },
   },
@@ -143,8 +144,8 @@ const AUDIENCE_USE_CASES = [
       "Zero lock-in: sync via Git, iCloud, or local drive",
     ],
     image: {
-      light: "/screenshots/use-case-trackers-light.png",
-      dark: "/screenshots/use-case-trackers-dark.png",
+      light: "/screenshots/use-case-trackers-light.webp",
+      dark: "/screenshots/use-case-trackers-dark.webp",
       alt: "Threadboard database titled Life OS with rows for a morning walk, reading, no sugar, journaling, and a budget review",
     },
   },
@@ -474,25 +475,14 @@ export default function Home() {
                             </span>
                           </div>
                           <div className="overflow-hidden rounded-xl bg-background/40 shadow-sm ring-1 ring-border/80">
-                            <Image
-                              src={useCase.image.light}
+                            <ThemedScreenshot
+                              light={useCase.image.light}
+                              dark={useCase.image.dark}
                               alt={useCase.image.alt}
                               width={1600}
                               height={1120}
                               sizes="(max-width: 1024px) 100vw, 640px"
-                              quality={90}
-                              loading="lazy"
-                              className="block h-auto w-full dark:hidden"
-                            />
-                            <Image
-                              src={useCase.image.dark}
-                              alt={useCase.image.alt}
-                              width={1600}
-                              height={1120}
-                              sizes="(max-width: 1024px) 100vw, 640px"
-                              quality={90}
-                              loading="lazy"
-                              className="hidden h-auto w-full dark:block"
+                              className="block h-auto w-full"
                             />
                           </div>
                         </div>

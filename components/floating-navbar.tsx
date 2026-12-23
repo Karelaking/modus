@@ -27,7 +27,12 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { WebGlLiquidGlass } from "@/components/webgl-liquid-glass";
+import dynamic from "next/dynamic";
+
+const WebGlLiquidGlass = dynamic(
+  () => import("@/components/webgl-liquid-glass").then((mod) => mod.WebGlLiquidGlass),
+  { ssr: false },
+);
 import { cn } from "cn";
 
 /**
