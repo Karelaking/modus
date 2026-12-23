@@ -34,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { VaultPageGlyph } from "@/components/vault/page-customization";
 import { isCanvasFilePath } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
+import { getVisiblePageTitle } from "@/lib/modus-routes";
 import type { VaultFileRecord, VaultRecentEntry } from "@/lib/modus-vault";
 
 export type LibraryTab = "recents" | "favorites" | "private" | `folder:${string}`;
@@ -282,7 +283,7 @@ export function VaultLibraryView({
                 key={`recent:${file.path}`}
                 type="button"
                 onClick={() => onOpenNote(file.path)}
-                aria-label={`Open ${file.title} — ${
+                aria-label={`Open ${getVisiblePageTitle(file.title)} — ${
                   isCanvasFilePath(file.path) ? "canvas" : "Markdown page"
                 } in ${file.locationLabel}, visited ${formatNotionRelativeTime(file.visitedAt)}`}
                 className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border/80 bg-card/90 p-3.5 text-left transition-[border-color,background-color] hover:border-brand-purple/40 hover:bg-surface/75 focus-visible:ring-2 focus-visible:ring-brand-purple/40 focus-visible:outline-none"
@@ -332,7 +333,7 @@ export function VaultLibraryView({
                   </div>
                 </div>
                 <span className="truncate text-sm font-medium text-foreground group-hover:text-brand-purple">
-                  {file.title}
+                  {getVisiblePageTitle(file.title)}
                 </span>
                 <span className="inline-flex items-center gap-1 truncate text-[11px] text-muted-foreground">
                   <PikaIcon icon={FolderIcon} className="size-3 shrink-0" aria-hidden="true" />
@@ -717,7 +718,7 @@ export function VaultLibraryView({
                         />
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate font-medium text-foreground group-hover:text-brand-purple">
-                            {file.title}
+                            {getVisiblePageTitle(file.title)}
                           </span>
                         </span>
                         <span
@@ -782,8 +783,8 @@ export function VaultLibraryView({
                           aria-pressed={file.pinned}
                           aria-label={
                             file.pinned
-                              ? `Remove ${file.title} from Favorites`
-                              : `Add ${file.title} to Favorites`
+                              ? `Remove ${getVisiblePageTitle(file.title)} from Favorites`
+                              : `Add ${getVisiblePageTitle(file.title)} to Favorites`
                           }
                           onClick={() => onToggleFavorite(file)}
                           className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md transition-opacity focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${
@@ -797,7 +798,7 @@ export function VaultLibraryView({
 
                         <DropdownMenu>
                           <DropdownMenuTrigger
-                            aria-label={`Actions for ${file.title}`}
+                            aria-label={`Actions for ${getVisiblePageTitle(file.title)}`}
                             className="inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 transition-opacity [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 hover:bg-surface hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                           >
                             <PikaIcon

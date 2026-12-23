@@ -51,8 +51,14 @@ export interface BlockNoteSurfaceProps {
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   /** Optional callback to persist updates to external `.db.md` files (two-way relations / linked DBs) */
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
+  /** Optional callback to open or create a linked Excalidraw canvas */
+  onOpenOrCreateCanvas?: () => void;
+  /** Optional callback to open the Markdown/CSV vault import picker */
+  onImportMarkdown?: () => void;
   /** Triggered on user edits inside BlockNote, returning serialized Markdown */
   onChangeBody: (nextMarkdownBody: string) => void;
+  /** Whether the editor accepts user edits (false when page is locked) */
+  editable?: boolean;
   /** Callback ref allowing the parent Document Outline sidebar to jump to a heading */
   scrollHandlerRef?: React.MutableRefObject<((headingIndex: number, text: string) => void) | null>;
   /** Callback ref allowing toolbar Insert button to open the `/` command palette */
@@ -259,36 +265,106 @@ function upgradeModusDbCodeBlocks<
 }
 
 const SLASH_SHORT_TAGS: Record<string, string> = {
+  Text: "T",
+  Paragraph: "T",
   "Heading 1": "H1",
   "Heading 2": "H2",
   "Heading 3": "H3",
   "Heading 4": "H4",
   "Heading 5": "H5",
   "Heading 6": "H6",
-  Paragraph: "¶",
   "Bullet List": "•",
+  "Bulleted list": "•",
   "Numbered List": "1.",
+  "Numbered list": "1.",
   "Check List": "☑",
+  "To-do list": "☑",
   "Toggle List": "▸",
-  "Toggle Heading 1": "T1",
-  "Toggle Heading 2": "T2",
-  "Toggle Heading 3": "T3",
+  "Toggle list": "▸",
+  "Toggle Heading 1": "H1▸",
+  "Toggle Heading 2": "H2▸",
+  "Toggle Heading 3": "H3▸",
+  Page: "PG",
+  Callout: "!",
   Quote: "”",
-  "Code Block": "</>",
   Table: "⊞",
   Divider: "―",
+  "Link to page": "↗",
+  "Link Vault Note": "[[",
   Image: "IMG",
   Video: "VID",
   Audio: "AUD",
+  "Code Block": "</>",
+  Code: "</>",
   File: "FILE",
-  Emoji: ":)",
-  "Link Vault Note": "[[ ]]",
-  "Inline Database": "DB",
-  "Database — Board": "BRD",
-  "Database — Calendar": "CAL",
-  "Database — Gallery": "GAL",
-  "Database — Timeline": "TML",
-  "Database — Chart": "CHT",
+  "Web bookmark": "BM",
+  "Table view": "TB",
+  "Board view": "BD",
+  "Gallery view": "GL",
+  "List view": "LS",
+  "Feed view": "FD",
+  "Calendar view": "CA",
+  "Timeline view": "TL",
+  "Vertical bar chart": "▮▮",
+  "Horizontal bar chart": "≡",
+  "Line chart": "∿",
+  "Donut chart": "◔",
+  Form: "FM",
+  "Database - Inline": "DB",
+  "Database - Full page": "DB↗",
+  "Table of contents": "TOC",
+  "Block equation": "∑",
+  "2 columns": "2C",
+  "3 columns": "3C",
+  "4 columns": "4C",
+  "5 columns": "5C",
+  "Code - Mermaid": "MD",
+  "Code - HTML": "HT",
+  "Mention a page": "@",
+  "Date or reminder": "DT",
+  Emoji: "☺",
+  "Inline equation": "√x",
+  Embed: "<>",
+  Excalidraw: "EX",
+  PDF: "PDF",
+  "GitHub Gist": "GH",
+  Tweet: "𝕏",
+  "Google Maps": "MAP",
+  Figma: "FG",
+  CodePen: "CP",
+  Loom: "LM",
+  YouTube: "YT",
+  Replit: "RP",
+  Miro: "MR",
+  Linear: "LN",
+  "Text and Markdown": ".MD",
+  CSV: "CSV",
+};
+
+const TEXT_COLOR_PREVIEW: Record<string, string> = {
+  "Default text": "text-foreground",
+  "Gray text": "text-zinc-400",
+  "Brown text": "text-amber-600/80",
+  "Orange text": "text-orange-400",
+  "Yellow text": "text-yellow-400",
+  "Green text": "text-emerald-400",
+  "Blue text": "text-sky-400",
+  "Purple text": "text-purple-400",
+  "Pink text": "text-pink-400",
+  "Red text": "text-rose-400",
+};
+
+const BG_COLOR_PREVIEW: Record<string, string> = {
+  "Default background": "bg-transparent border-border",
+  "Gray background": "bg-zinc-600/45 border-zinc-500/40",
+  "Brown background": "bg-amber-900/55 border-amber-700/40",
+  "Orange background": "bg-orange-800/55 border-orange-600/40",
+  "Yellow background": "bg-yellow-700/50 border-yellow-500/40",
+  "Green background": "bg-emerald-800/55 border-emerald-600/40",
+  "Blue background": "bg-sky-800/55 border-sky-600/40",
+  "Purple background": "bg-purple-800/55 border-purple-600/40",
+  "Pink background": "bg-pink-800/55 border-pink-600/40",
+  "Red background": "bg-rose-800/55 border-rose-600/40",
 };
 
 function formatShortcutBadge(raw?: string): string | null {
@@ -297,9 +373,9 @@ function formatShortcutBadge(raw?: string): string | null {
 }
 
 /**
- * Custom Threadboard `/` Command Palette replacing BlockNote's unstyled default SuggestionMenu:
- * matches Threadboard monochrome surfaces, `--brand-purple` keyboard selection state,
- * `type-eyebrow` group headers, crisp monospace tags, and keyboard `<kbd>` caps.
+ * Custom Notion-style `/` Command Palette replacing BlockNote's default SuggestionMenu.
+ * Matches matte popover surfaces, grouped sections, right-aligned shortcuts, color swatches,
+ * and a pinned `Close menu (esc)` footer.
  */
 function ModusSlashMenu({
   items,
@@ -316,7 +392,6 @@ function ModusSlashMenu({
     activeEl?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex]);
 
-  // Group items while preserving overall index order for keyboard selection alignment
   const groupedSections = React.useMemo(() => {
     const groups: Array<{
       label: string;
@@ -325,7 +400,7 @@ function ModusSlashMenu({
     const groupMap = new Map<string, number>();
 
     items.forEach((item, index) => {
-      const groupName = item.group || "Blocks";
+      const groupName = item.group || "Basic blocks";
       let gIdx = groupMap.get(groupName);
       if (gIdx === undefined) {
         gIdx = groups.length;
@@ -338,27 +413,20 @@ function ModusSlashMenu({
     return groups;
   }, [items]);
 
+  const handleCloseMenu = () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+    document.activeElement?.dispatchEvent(event);
+  };
+
   return (
     <nav
       aria-label="Insert block"
-      className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-foreground/12 bg-popover/72 p-1.5 text-popover-foreground shadow-[inset_0_1px_0_color-mix(in_oklab,white_55%,transparent),0_20px_48px_-14px_color-mix(in_oklab,var(--foreground)_18%,transparent)] backdrop-blur-2xl backdrop-saturate-180 dark:border-white/15 dark:bg-popover/65 dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent),0_22px_52px_-14px_oklch(0_0_0_/_0.65)]"
+      className="w-[316px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
     >
-      <div className="mb-1 flex items-center justify-between border-b border-foreground/10 px-2 pb-1.5 text-[11px] text-muted-foreground dark:border-white/10">
-        <span className="font-medium text-foreground">Insert block</span>
-        <span className="flex items-center gap-1 font-mono text-[10px]">
-          <kbd className="rounded border border-foreground/12 bg-surface/65 px-1 py-0.5 backdrop-blur-xs dark:border-white/12">
-            ↑↓
-          </kbd>
-          <kbd className="rounded border border-foreground/12 bg-surface/65 px-1 py-0.5 backdrop-blur-xs dark:border-white/12">
-            ↵
-          </kbd>
-          <kbd className="rounded border border-foreground/12 bg-surface/65 px-1 py-0.5 backdrop-blur-xs dark:border-white/12">
-            Esc
-          </kbd>
-        </span>
-      </div>
-
-      <div ref={listRef} className="modus-bn-slash-list max-h-72 overflow-y-auto pr-0.5">
+      <div
+        ref={listRef}
+        className="modus-bn-slash-list max-h-[min(64vh,430px)] overflow-y-auto px-1.5 py-1.5"
+      >
         {items.length === 0 ? (
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
             No matching blocks
@@ -367,13 +435,9 @@ function ModusSlashMenu({
           groupedSections.map((section, sectionIdx) => (
             <div
               key={section.label}
-              className={
-                sectionIdx > 0
-                  ? "mt-1.5 border-t border-foreground/8 pt-1 dark:border-white/10"
-                  : ""
-              }
+              className={sectionIdx > 0 ? "mt-1.5 border-t border-border/80 pt-1.5" : ""}
             >
-              <div className="px-2 pt-1 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground">
                 {section.label}
               </div>
               <div className="flex flex-col gap-0.5">
@@ -382,6 +446,8 @@ function ModusSlashMenu({
                   const shortTag =
                     SLASH_SHORT_TAGS[item.title] ?? item.title.slice(0, 2).toUpperCase();
                   const shortcut = formatShortcutBadge(item.badge);
+                  const textColorClass = TEXT_COLOR_PREVIEW[item.title];
+                  const bgColorClass = BG_COLOR_PREVIEW[item.title];
 
                   return (
                     <button
@@ -391,43 +457,35 @@ function ModusSlashMenu({
                       data-slash-index={index}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => onItemClick?.(item)}
-                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                        isSelected
-                          ? "bg-brand-purple-soft text-foreground ring-1 ring-brand-purple/35 backdrop-blur-xs"
-                          : "hover:bg-foreground/[0.05] dark:hover:bg-white/[0.06]"
+                      className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                        isSelected ? "bg-accent text-foreground" : "hover:bg-accent/70"
                       }`}
                     >
-                      <span
-                        className={`flex size-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[10px] font-semibold backdrop-blur-xs transition-colors ${
-                          isSelected
-                            ? "border-brand-purple/40 bg-card/85 text-brand-purple"
-                            : "border-foreground/10 bg-surface/65 text-muted-foreground dark:border-white/12"
-                        }`}
-                      >
-                        {shortTag}
-                      </span>
-
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-foreground">
-                          {item.title}
+                      {textColorClass ? (
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background/50 text-[13px] font-semibold ${textColorClass}`}
+                        >
+                          A
                         </span>
-                        {item.subtext && (
-                          <span className="block truncate text-[11px] text-muted-foreground">
-                            {item.subtext}
-                          </span>
-                        )}
+                      ) : bgColorClass ? (
+                        <span
+                          className={`size-6 shrink-0 rounded-md border ${bgColorClass}`}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-muted-foreground">
+                          {shortTag}
+                        </span>
+                      )}
+
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                        {item.title}
                       </span>
 
                       {shortcut && (
-                        <kbd
-                          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] backdrop-blur-xs ${
-                            isSelected
-                              ? "border-brand-purple/35 bg-card/85 text-brand-purple"
-                              : "border-foreground/10 bg-surface/60 text-muted-foreground dark:border-white/12"
-                          }`}
-                        >
+                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground/80">
                           {shortcut}
-                        </kbd>
+                        </span>
                       )}
                     </button>
                   );
@@ -436,6 +494,18 @@ function ModusSlashMenu({
             </div>
           ))
         )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-border bg-background/35 px-3 py-1.5 text-[12px] text-muted-foreground">
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleCloseMenu}
+          className="cursor-pointer rounded px-0.5 font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
+        >
+          Close menu
+        </button>
+        <span className="font-mono text-[11px] text-muted-foreground/80">esc</span>
       </div>
     </nav>
   );
@@ -457,7 +527,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   onOpenWikiLink,
   onCreateStandaloneNote,
   onUpdateExternalFile,
+  onOpenOrCreateCanvas,
+  onImportMarkdown,
   onChangeBody,
+  editable = true,
   scrollHandlerRef,
   openSlashMenuRef,
   insertLinksTextRef,
@@ -466,6 +539,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote({
     schema: modusBlockNoteSchema,
+    placeholders: {
+      default: "Press / to insert blocks",
+      heading: "Heading",
+    },
     uploadFile: async (file) => saveVaultAsset(file),
     resolveFileUrl: async (url) => resolveVaultAssetUrl(url),
   });
@@ -570,10 +647,22 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   }, [editor, openSlashMenuRef]);
 
   const insertInlineDatabaseBlock = React.useCallback(
-    (initialView: DbViewType = "table", replaceCurrentEmpty = false) => {
-      const dbJson = serializeDatabaseJson(
-        createBlankDatabaseDoc("Untitled Database", initialView),
-      );
+    (
+      initialView: DbViewType = "table",
+      replaceCurrentEmpty = false,
+      options?: { chartKind?: "bar" | "hbar" | "line" | "donut" },
+    ) => {
+      const doc = createBlankDatabaseDoc("Database", initialView);
+      if (initialView === "chart" && options?.chartKind) {
+        const chartView = doc.views.find((v) => v.type === "chart");
+        if (chartView) {
+          chartView.chart = {
+            ...(chartView.chart ?? { xProp: "title", agg: "count" }),
+            kind: options.chartKind,
+          };
+        }
+      }
+      const dbJson = serializeDatabaseJson(doc);
       const newBlock = {
         type: "modusDatabase" as const,
         props: { dbJson },
@@ -632,71 +721,531 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     };
   }, [editor, insertLinksTextRef]);
 
+  const insertMarkdownSnippet = React.useCallback(
+    (snippet: string) => {
+      const parsed = upgradeModusDbCodeBlocks(editor.tryParseMarkdownToBlocks(snippet));
+      const blocks =
+        parsed.length > 0 ? parsed : [{ type: "paragraph" as const, content: snippet }];
+      const cursorBlock = editor.getTextCursorPosition().block;
+      const anchor = cursorBlock ?? editor.document[editor.document.length - 1];
+      if (
+        cursorBlock &&
+        extractPlainBlockText(cursorBlock.content).trim() === ""
+      ) {
+        editor.replaceBlocks(
+          [cursorBlock],
+          blocks as unknown as Parameters<typeof editor.replaceBlocks>[1],
+        );
+      } else if (anchor) {
+        editor.insertBlocks(
+          blocks as unknown as Parameters<typeof editor.insertBlocks>[0],
+          anchor,
+          "after",
+        );
+      }
+    },
+    [editor],
+  );
+
+  const insertCodeBlock = React.useCallback(
+    (language: string, body = "") => {
+      const cursorBlock = editor.getTextCursorPosition().block;
+      const codeBlock = {
+        type: "codeBlock" as const,
+        props: { language },
+        content: body,
+      };
+      if (
+        cursorBlock &&
+        extractPlainBlockText(cursorBlock.content).trim() === ""
+      ) {
+        editor.replaceBlocks(
+          [cursorBlock],
+          [codeBlock] as unknown as Parameters<typeof editor.replaceBlocks>[1],
+        );
+      } else if (cursorBlock) {
+        editor.insertBlocks(
+          [codeBlock] as unknown as Parameters<typeof editor.insertBlocks>[0],
+          cursorBlock,
+          "after",
+        );
+      }
+    },
+    [editor],
+  );
+
+  const insertLinkCardBlock = React.useCallback(
+    (label: string, urlPlaceholder = "https://") => {
+      const rawUrl =
+        typeof window !== "undefined"
+          ? window.prompt(`Paste ${label} URL`, urlPlaceholder)
+          : null;
+      const trimmed = rawUrl?.trim();
+      if (!trimmed) return;
+      const safeUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      insertMarkdownSnippet(`> **${label}** — [${safeUrl}](${safeUrl})\n`);
+    },
+    [insertMarkdownSnippet],
+  );
+
+  const insertTableOfContents = React.useCallback(() => {
+    const headings = editor.document
+      .filter((b) => b.type === "heading")
+      .map((b) => ({
+        level: Number((b.props as { level?: number } | undefined)?.level ?? 1),
+        text: extractPlainBlockText(b.content).trim(),
+      }))
+      .filter((h) => h.text.length > 0);
+    if (headings.length === 0) {
+      insertMarkdownSnippet("**Table of contents**\n\n- Add headings to populate this outline.\n");
+      return;
+    }
+    const md = [
+      "**Table of contents**",
+      "",
+      ...headings.map((h) => `${"  ".repeat(Math.max(0, h.level - 1))}- ${h.text}`),
+    ].join("\n");
+    insertMarkdownSnippet(md);
+  }, [editor, insertMarkdownSnippet]);
+
+  const insertColumnsScaffold = React.useCallback(
+    (count: number) => {
+      const headers = Array.from({ length: count }, (_, i) => `Column ${i + 1}`).join(" | ");
+      const sep = Array.from({ length: count }, () => "---").join(" | ");
+      const row = Array.from({ length: count }, () => " ").join(" | ");
+      insertMarkdownSnippet(`| ${headers} |\n| ${sep} |\n| ${row} |\n`);
+    },
+    [insertMarkdownSnippet],
+  );
+
   const getAllSlashItems = React.useCallback(
     async (query: string): Promise<DefaultReactSuggestionItem[]> => {
       const defaults = getDefaultReactSlashMenuItems(editor);
+      const basicShortcutByTitle: Record<string, string> = {
+        Paragraph: "",
+        "Heading 1": "#",
+        "Heading 2": "##",
+        "Heading 3": "###",
+        "Heading 4": "####",
+        "Bullet List": "-",
+        "Numbered List": "1.",
+        "Check List": "[]",
+        "Toggle List": ">",
+        "Toggle Heading 1": "# >",
+        "Toggle Heading 2": "## >",
+        "Toggle Heading 3": "### >",
+        Quote: '"',
+        Divider: "---",
+      };
 
-      const inlineDbItems: DefaultReactSuggestionItem[] = [
+      const normalizedDefaults = defaults.map((item) => {
+        if (item.title === "Paragraph") {
+          return { ...item, title: "Text", group: "Basic blocks", badge: undefined };
+        }
+        if (item.title === "Bullet List") {
+          return { ...item, title: "Bulleted list", group: "Basic blocks", badge: "-" };
+        }
+        if (item.title === "Numbered List") {
+          return { ...item, title: "Numbered list", group: "Basic blocks", badge: "1." };
+        }
+        if (item.title === "Check List") {
+          return { ...item, title: "To-do list", group: "Basic blocks", badge: "[]" };
+        }
+        if (item.title === "Toggle List") {
+          return { ...item, title: "Toggle list", group: "Basic blocks", badge: ">" };
+        }
+        if (item.title === "Code Block") {
+          return { ...item, title: "Code", group: "Media", badge: undefined };
+        }
+        if (item.title.startsWith("Toggle Heading")) {
+          return {
+            ...item,
+            group: "Advanced blocks",
+            badge: basicShortcutByTitle[item.title] ?? item.badge,
+          };
+        }
+        if (["Heading 1", "Heading 2", "Heading 3", "Heading 4", "Quote", "Table", "Divider"].includes(item.title)) {
+          return {
+            ...item,
+            group: "Basic blocks",
+            badge: basicShortcutByTitle[item.title] || undefined,
+          };
+        }
+        if (["Image", "Video", "Audio", "File"].includes(item.title)) {
+          return { ...item, group: "Media", badge: undefined };
+        }
+        if (item.title === "Emoji") {
+          return { ...item, group: "Inline", badge: undefined };
+        }
+        return { ...item, badge: undefined };
+      });
+
+      const extraBasicItems: DefaultReactSuggestionItem[] = [
+        ...(onCreateStandaloneNote
+          ? [
+              {
+                title: "Page",
+                subtext: "Create a linked sub-page inside this vault",
+                aliases: ["page", "subpage", "new page", "note"],
+                group: "Basic blocks",
+                onItemClick: () => {
+                  const rawTitle =
+                    typeof window !== "undefined" ? window.prompt("New page title", "") : "";
+                  if (rawTitle === null) return;
+                  const cleanTitle = rawTitle.trim();
+                  const folder = currentFilePath.includes("/")
+                    ? currentFilePath.slice(0, currentFilePath.lastIndexOf("/"))
+                    : "";
+                  void onCreateStandaloneNote(cleanTitle, "", folder).then((createdPath) => {
+                    if (!createdPath) return;
+                    const label = cleanTitle || "New page";
+                    editor.insertInlineContent([
+                      { type: "text", text: `[[${label}]] `, styles: {} },
+                    ]);
+                  });
+                },
+              } satisfies DefaultReactSuggestionItem,
+            ]
+          : []),
         {
-          title: "Inline Database",
-          subtext: "Create an empty database inside this note from scratch",
-          aliases: ["database", "db", "notion", "collection", "inline", "empty", "blank"],
+          title: "Callout",
+          subtext: "Highlight an important note or tip",
+          aliases: ["callout", "note", "info", "tip", "alert", "banner"],
+          group: "Basic blocks",
+          onItemClick: () => insertMarkdownSnippet("> [!NOTE] Write your callout here\n"),
+        },
+        {
+          title: "Link to page",
+          subtext: "Link to another note or canvas via [[WikiLinks]]",
+          aliases: ["link", "wikilink", "note", "backlink", "page", "[["],
+          group: "Basic blocks",
+          onItemClick: () => {
+            editor.getExtension(SuggestionMenu)?.openSuggestionMenu("[", {
+              deleteTriggerCharacter: false,
+              ignoreQueryLength: true,
+            });
+          },
+        },
+      ];
+
+      const extraMediaItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Web bookmark",
+          subtext: "Save a clean link card in Markdown",
+          aliases: ["bookmark", "web", "url", "link card"],
+          group: "Media",
+          onItemClick: () => insertLinkCardBlock("Bookmark"),
+        },
+      ];
+
+      const databaseItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Table view",
+          aliases: ["table", "database", "db", "grid", "spreadsheet"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("table", true),
         },
         {
-          title: "Database — Board",
-          subtext: "Create an empty Kanban Board database in this note",
+          title: "Board view",
           aliases: ["board", "kanban", "status", "db"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("board", true),
         },
         {
-          title: "Database — Calendar",
-          subtext: "Create an empty Calendar database in this note",
-          aliases: ["calendar", "schedule", "events", "db"],
-          group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("calendar", true),
-        },
-        {
-          title: "Database — Gallery",
-          subtext: "Create an empty Gallery database in this note",
+          title: "Gallery view",
           aliases: ["gallery", "cards", "grid", "db"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("gallery", true),
         },
         {
-          title: "Database — Timeline",
-          subtext: "Create an empty Timeline database in this note",
+          title: "List view",
+          aliases: ["list", "database", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("list", true),
+        },
+        {
+          title: "Feed view",
+          aliases: ["feed", "updates", "stream", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("feed", true),
+        },
+        {
+          title: "Calendar view",
+          aliases: ["calendar", "schedule", "events", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("calendar", true),
+        },
+        {
+          title: "Timeline view",
           aliases: ["timeline", "gantt", "roadmap", "db"],
           group: "Database",
           onItemClick: () => insertInlineDatabaseBlock("timeline", true),
         },
         {
-          title: "Database — Chart",
-          subtext: "Create an empty Chart database in this note",
-          aliases: ["chart", "graph", "analytics", "db"],
+          title: "Vertical bar chart",
+          aliases: ["bar chart", "chart", "vertical", "graph", "analytics"],
           group: "Database",
-          onItemClick: () => insertInlineDatabaseBlock("chart", true),
+          onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "bar" }),
+        },
+        {
+          title: "Horizontal bar chart",
+          aliases: ["horizontal bar", "chart", "graph"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "hbar" }),
+        },
+        {
+          title: "Line chart",
+          aliases: ["line chart", "chart", "trend", "graph"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "line" }),
+        },
+        {
+          title: "Donut chart",
+          aliases: ["donut", "pie", "chart", "ring"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("chart", true, { chartKind: "donut" }),
+        },
+        {
+          title: "Form",
+          aliases: ["form", "survey", "input", "db"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("form", true),
+        },
+        {
+          title: "Database - Inline",
+          aliases: ["database", "inline database", "db", "collection"],
+          group: "Database",
+          onItemClick: () => insertInlineDatabaseBlock("table", true),
+        },
+        ...(onCreateStandaloneNote
+          ? [
+              {
+                title: "Database - Full page",
+                aliases: ["full page database", "db page", "new database"],
+                group: "Database",
+                onItemClick: () => {
+                  const rawTitle =
+                    typeof window !== "undefined" ? window.prompt("Database name", "Database") : "";
+                  const cleanTitle = (rawTitle ?? "").trim();
+                  if (!cleanTitle) return;
+                  const folder = currentFilePath.includes("/")
+                    ? currentFilePath.slice(0, currentFilePath.lastIndexOf("/"))
+                    : "";
+                  const dbBody = `# ${cleanTitle}\n\n\`\`\`modus-db\n${serializeDatabaseJson(createBlankDatabaseDoc(cleanTitle, "table"))}\n\`\`\`\n`;
+                  void onCreateStandaloneNote(cleanTitle, dbBody, folder).then(
+                    (createdPath) => {
+                      if (!createdPath) return;
+                      editor.insertInlineContent([
+                        { type: "text", text: `[[${cleanTitle}]] `, styles: {} },
+                      ]);
+                    },
+                  );
+                },
+              } satisfies DefaultReactSuggestionItem,
+            ]
+          : []),
+      ];
+
+      const advancedItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Table of contents",
+          aliases: ["toc", "table of contents", "outline", "headings"],
+          group: "Advanced blocks",
+          onItemClick: insertTableOfContents,
+        },
+        {
+          title: "Block equation",
+          aliases: ["equation", "math", "latex", "katex", "$$"],
+          group: "Advanced blocks",
+          onItemClick: () => insertCodeBlock("latex", "$$\nE = mc^2\n$$"),
+        },
+        {
+          title: "2 columns",
+          aliases: ["2 columns", "columns", "two columns", "layout"],
+          group: "Advanced blocks",
+          onItemClick: () => insertColumnsScaffold(2),
+        },
+        {
+          title: "3 columns",
+          aliases: ["3 columns", "columns", "three columns", "layout"],
+          group: "Advanced blocks",
+          onItemClick: () => insertColumnsScaffold(3),
+        },
+        {
+          title: "4 columns",
+          aliases: ["4 columns", "columns", "four columns", "layout"],
+          group: "Advanced blocks",
+          onItemClick: () => insertColumnsScaffold(4),
+        },
+        {
+          title: "5 columns",
+          aliases: ["5 columns", "columns", "five columns", "layout"],
+          group: "Advanced blocks",
+          onItemClick: () => insertColumnsScaffold(5),
+        },
+        {
+          title: "Code - Mermaid",
+          aliases: ["mermaid", "diagram", "flowchart", "sequence"],
+          group: "Advanced blocks",
+          onItemClick: () =>
+            insertCodeBlock("mermaid", "flowchart LR\n  A[Idea] --> B[Draft] --> C[Ship]"),
+        },
+        {
+          title: "Code - HTML",
+          aliases: ["html", "embed", "markup"],
+          group: "Advanced blocks",
+          onItemClick: () => insertCodeBlock("html", "<div>\n  \n</div>"),
         },
       ];
 
-      const wikiLinkItem: DefaultReactSuggestionItem = {
-        title: "Link Vault Note",
-        subtext: "Suggest existing notes & canvases via [[WikiLinks]]",
-        aliases: ["link", "wikilink", "note", "canvas", "backlink", "[["],
-        group: "Vault",
-        onItemClick: () => {
-          editor.getExtension(SuggestionMenu)?.openSuggestionMenu("[", {
-            deleteTriggerCharacter: false,
-            ignoreQueryLength: true,
-          });
+      const inlineItems: DefaultReactSuggestionItem[] = [
+        {
+          title: "Mention a page",
+          aliases: ["mention", "page", "link", "@", "[["],
+          group: "Inline",
+          onItemClick: () => {
+            editor.getExtension(SuggestionMenu)?.openSuggestionMenu("[", {
+              deleteTriggerCharacter: false,
+              ignoreQueryLength: true,
+            });
+          },
         },
-      };
+        {
+          title: "Date or reminder",
+          aliases: ["date", "today", "reminder", "time"],
+          group: "Inline",
+          onItemClick: () => {
+            const iso = new Date().toISOString().slice(0, 10);
+            editor.insertInlineContent([{ type: "text", text: `${iso} `, styles: {} }]);
+          },
+        },
+        {
+          title: "Inline equation",
+          aliases: ["inline equation", "math", "formula", "latex", "$"],
+          group: "Inline",
+          onItemClick: () => {
+            editor.insertInlineContent([{ type: "text", text: "$x + y$ ", styles: {} }]);
+          },
+        },
+      ];
 
-      return filterSuggestionItems([...defaults, ...inlineDbItems, wikiLinkItem], query);
+      const embedServices: Array<{ title: string; placeholder: string; aliases: string[] }> = [
+        { title: "Embed", placeholder: "https://", aliases: ["embed", "iframe", "url"] },
+        { title: "PDF", placeholder: "https://example.com/document.pdf", aliases: ["pdf", "doc"] },
+        { title: "GitHub Gist", placeholder: "https://gist.github.com/", aliases: ["github", "gist"] },
+        { title: "Tweet", placeholder: "https://x.com/", aliases: ["tweet", "twitter", "x"] },
+        { title: "Google Maps", placeholder: "https://maps.google.com/", aliases: ["maps", "location"] },
+        { title: "Figma", placeholder: "https://www.figma.com/file/", aliases: ["figma", "design"] },
+        { title: "CodePen", placeholder: "https://codepen.io/", aliases: ["codepen", "pen"] },
+        { title: "Loom", placeholder: "https://www.loom.com/share/", aliases: ["loom", "video"] },
+        { title: "YouTube", placeholder: "https://www.youtube.com/watch?v=", aliases: ["youtube", "video"] },
+        { title: "Replit", placeholder: "https://replit.com/", aliases: ["replit", "code"] },
+        { title: "Miro", placeholder: "https://miro.com/app/board/", aliases: ["miro", "whiteboard"] },
+        { title: "Linear", placeholder: "https://linear.app/", aliases: ["linear", "issue"] },
+      ];
+
+      const embedItems: DefaultReactSuggestionItem[] = [
+        ...(onOpenOrCreateCanvas
+          ? [
+              {
+                title: "Excalidraw",
+                aliases: ["excalidraw", "canvas", "draw", "sketch", "whiteboard"],
+                group: "Embeds",
+                onItemClick: () => onOpenOrCreateCanvas(),
+              } satisfies DefaultReactSuggestionItem,
+            ]
+          : []),
+        ...embedServices.map((svc) => ({
+          title: svc.title,
+          aliases: svc.aliases,
+          group: "Embeds",
+          onItemClick: () => insertLinkCardBlock(svc.title, svc.placeholder),
+        })),
+      ];
+
+      const importItems: DefaultReactSuggestionItem[] = [
+        ...(onImportMarkdown
+          ? [
+              {
+                title: "Text and Markdown",
+                aliases: ["import", "markdown", "md", "text"],
+                group: "Import",
+                onItemClick: () => onImportMarkdown(),
+              } satisfies DefaultReactSuggestionItem,
+            ]
+          : []),
+        {
+          title: "CSV",
+          aliases: ["csv", "spreadsheet", "table", "import"],
+          group: "Import",
+          onItemClick: () => insertInlineDatabaseBlock("table", true),
+        },
+      ];
+
+      const colorNames = [
+        { key: "default", label: "Default" },
+        { key: "gray", label: "Gray" },
+        { key: "brown", label: "Brown" },
+        { key: "orange", label: "Orange" },
+        { key: "yellow", label: "Yellow" },
+        { key: "green", label: "Green" },
+        { key: "blue", label: "Blue" },
+        { key: "purple", label: "Purple" },
+        { key: "pink", label: "Pink" },
+        { key: "red", label: "Red" },
+      ] as const;
+
+      const textColorItems: DefaultReactSuggestionItem[] = colorNames.map((c) => ({
+        title: `${c.label} text`,
+        aliases: [c.label.toLowerCase(), `${c.label.toLowerCase()} text`, "color", "text color"],
+        group: "Text color",
+        onItemClick: () => {
+          editor.focus();
+          editor.toggleStyles({ textColor: c.key });
+        },
+      }));
+
+      const bgColorItems: DefaultReactSuggestionItem[] = colorNames.map((c) => ({
+        title: `${c.label} background`,
+        aliases: [c.label.toLowerCase(), `${c.label.toLowerCase()} background`, "bg", "highlight"],
+        group: "Background color",
+        onItemClick: () => {
+          editor.focus();
+          editor.toggleStyles({ backgroundColor: c.key });
+        },
+      }));
+
+      const ordered = [
+        ...normalizedDefaults.filter((i) => i.group === "Basic blocks"),
+        ...extraBasicItems,
+        ...normalizedDefaults.filter((i) => i.group === "Media"),
+        ...extraMediaItems,
+        ...databaseItems,
+        ...normalizedDefaults.filter((i) => i.group === "Advanced blocks"),
+        ...advancedItems,
+        ...inlineItems,
+        ...normalizedDefaults.filter((i) => i.group === "Inline"),
+        ...embedItems,
+        ...importItems,
+        ...textColorItems,
+        ...bgColorItems,
+      ];
+
+      return filterSuggestionItems(ordered, query);
     },
-    [editor, insertInlineDatabaseBlock],
+    [
+      currentFilePath,
+      editor,
+      insertCodeBlock,
+      insertColumnsScaffold,
+      insertInlineDatabaseBlock,
+      insertLinkCardBlock,
+      insertMarkdownSnippet,
+      insertTableOfContents,
+      onCreateStandaloneNote,
+      onImportMarkdown,
+      onOpenOrCreateCanvas,
+    ],
   );
 
   // Reactive autocomplete for `[` or `[[` powered automatically by `vaultFiles`
@@ -745,6 +1294,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       >
         <BlockNoteView
           editor={editor}
+          editable={editable}
           slashMenu={false}
           theme={resolvedTheme === "dark" ? "dark" : "light"}
           onChange={(bnEditor) => {

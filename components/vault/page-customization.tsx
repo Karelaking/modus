@@ -16,7 +16,11 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   EMOJI_CATEGORIES,
+  extractFirstEmojiGrapheme,
+  isPureEmojiInput,
   RANDOM_EMOJI_POOL,
+  readRecentEmojis,
+  recordRecentEmoji,
   searchEmojiEntries,
   type EmojiEntry,
 } from "@/lib/modus-emoji";
@@ -30,9 +34,6 @@ import {
   type PageProperty,
 } from "@/lib/modus-page-style";
 import { resolveVaultAssetUrl } from "@/lib/modus-vault";
-
-const POPOVER_CLASS =
-  "max-h-[min(86vh,40rem)] w-[min(23rem,calc(100vw-2rem))] gap-3 overflow-y-auto rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg";
 
 /** Resolves vault-backed icon images to a displayable object URL. */
 function useResolvedIconSource(source: string): string | null {
@@ -146,237 +147,385 @@ export function PageIconPickerPopover({
   trigger,
   align = "start",
 }: PageIconPickerPopoverProps) {
+  const [activeTab, setActiveTab] = React.useState<"emoji" | "upload">("emoji");
   const [query, setQuery] = React.useState("");
-  const [customIcon, setCustomIcon] = React.useState("");
   const [customIconError, setCustomIconError] = React.useState<string | null>(null);
   const [categoryId, setCategoryId] = React.useState<string>(EMOJI_CATEGORIES[0].id);
+  const [recentEmojis, setRecentEmojis] = React.useState<string[]>(() => readRecentEmojis());
+  const [osShortcut, setOsShortcut] = React.useState("Win + .");
   const iconFileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
 
-  const results: readonly EmojiEntry[] = React.useMemo(() => {
-    const found = searchEmojiEntries(query);
-    if (query.trim()) return found.slice(0, 96);
-    const category = EMOJI_CATEGORIES.find((c) => c.id === categoryId) ?? EMOJI_CATEGORIES[0];
-    return category.entries;
-  }, [query, categoryId]);
+  React.useEffect(() => {
+    if (typeof navigator === "undefined") return;
+    const isMac = /mac|iphone|ipad/i.test(navigator.userAgent);
+    setOsShortcut(isMac ? "⌃⌘Space" : "Win + .");
+  }, []);
+
+  React.useEffect(() => {
+    if (open) {
+      setRecentEmojis(readRecentEmojis());
+      setCustomIconError(null);
+    } else {
+      setQuery("");
+      setActiveTab("emoji");
+    }
+  }, [open]);
+
+  const selectIconAndRemember = React.useCallback(
+    (value: string) => {
+      const cleaned = sanitizePageIcon(value.trim());
+      if (!cleaned) {
+        setCustomIconError("Enter a valid emoji, symbol, or image URL.");
+        return;
+      }
+      setCustomIconError(null);
+      if (isPureEmojiInput(cleaned)) {
+        setRecentEmojis(recordRecentEmoji(cleaned));
+      }
+      onSelect(cleaned);
+      setQuery("");
+      onOpenChange(false);
+    },
+    [onOpenChange, onSelect],
+  );
+
+  const searchResults: readonly EmojiEntry[] = React.useMemo(() => {
+    if (!query.trim()) return [];
+    return searchEmojiEntries(query).slice(0, 120);
+  }, [query]);
 
   const handlePickRandom = () => {
     const pool = RANDOM_EMOJI_POOL;
     const next = pool[Math.floor(Math.random() * pool.length)];
     if (next) {
-      onSelect(next);
-      onOpenChange(false);
+      selectIconAndRemember(next);
     }
   };
 
-  const applyCustomIcon = (value: string) => {
-    const cleaned = sanitizePageIcon(value.trim());
-    if (!cleaned) {
-      setCustomIconError("Enter an emoji, symbol, short text, or a valid image URL.");
-      return;
-    }
+  const handleFilterChange = (raw: string) => {
     setCustomIconError(null);
-    onSelect(cleaned);
-    setCustomIcon("");
-    onOpenChange(false);
+    // When a user inserts ANY emoji directly from the native OS / mobile keyboard, apply it immediately.
+    if (isPureEmojiInput(raw)) {
+      const grapheme = extractFirstEmojiGrapheme(raw);
+      if (grapheme) {
+        selectIconAndRemember(grapheme);
+        return;
+      }
+    }
+    setQuery(raw);
+  };
+
+  const scrollToCategory = (id: string) => {
+    setCategoryId(id);
+    setQuery("");
+    const el = scrollRef.current?.querySelector(`[data-emoji-cat="${id}"]`);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
   };
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent align={align} sideOffset={8} className={POPOVER_CLASS}>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Page icon</h2>
-          <div className="flex items-center gap-1">
+      <PopoverContent
+        align={align}
+        sideOffset={8}
+        className="w-[min(25rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-xl border border-border bg-popover p-0 text-popover-foreground shadow-lg"
+      >
+        {/* Top Notion-style tab bar */}
+        <div className="flex items-center justify-between border-b border-border px-3">
+          <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={handlePickRandom}
-              title="Pick a random emoji"
-              aria-label="Pick a random emoji"
-              className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
+              onClick={() => setActiveTab("emoji")}
+              className={cn(
+                "cursor-pointer border-b-2 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                activeTab === "emoji"
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
             >
-              <PikaIcon icon={RefreshIcon} className="size-3.5" aria-hidden="true" />
-              <span>Random</span>
+              Emoji
             </button>
-            {icon && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("upload")}
+              className={cn(
+                "cursor-pointer border-b-2 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                activeTab === "upload"
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Upload
+            </button>
+          </div>
+          {icon && (
+            <button
+              type="button"
+              onClick={() => {
+                onRemove();
+                onOpenChange(false);
+              }}
+              aria-label="Remove page icon"
+              className="cursor-pointer rounded px-1.5 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-2 focus-visible:outline-brand-purple"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+
+        {activeTab === "emoji" ? (
+          <div className="flex flex-col">
+            {/* Filter + Native OS emoji keyboard input + Random button */}
+            <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
+              <div className="relative min-w-0 flex-1">
+                <PikaIcon
+                  icon={SearchIcon}
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  ref={searchInputRef}
+                  autoFocus
+                  value={query}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && query.trim()) {
+                      e.preventDefault();
+                      selectIconAndRemember(query);
+                    }
+                  }}
+                  placeholder={`Filter or press ${osShortcut}…`}
+                  aria-label="Filter emojis or insert any native system emoji"
+                  className="h-8 bg-background/60 pl-8 text-[13px]"
+                />
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  onRemove();
-                  onOpenChange(false);
-                }}
-                title="Remove icon"
-                aria-label="Remove page icon"
-                className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-brand-purple"
+                onClick={handlePickRandom}
+                title="Pick a random emoji"
+                aria-label="Pick a random emoji"
+                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-background/50 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple"
               >
-                <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
-                <span>Remove</span>
+                <PikaIcon icon={RefreshIcon} className="size-3.5" aria-hidden="true" />
               </button>
+            </div>
+
+            {customIconError && (
+              <p className="px-3 pb-1.5 text-[11px] text-destructive">{customIconError}</p>
             )}
-          </div>
-        </div>
 
-        {/* Free-form icons: any emoji, symbol, short text, or custom image URL. */}
-        <div className="space-y-1.5 rounded-lg border border-border/80 bg-surface/45 p-2">
-          <p className="text-[11px] font-medium text-muted-foreground">Your own icon</p>
-          <div className="flex items-center gap-1.5">
-            <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-xl leading-none">
-              {customIcon.trim() ? (
-                <PageIconView
-                  icon={customIcon}
-                  className="text-xl"
-                  imageClassName="size-7 object-contain"
-                />
+            {/* Scrollable native OS emoji grid */}
+            <div ref={scrollRef} className="max-h-72 overflow-y-auto px-3 pb-2">
+              {query.trim() ? (
+                <div className="space-y-2 py-1">
+                  <p className="text-[11px] font-medium text-muted-foreground">Search results</p>
+                  {searchResults.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">
+                      No match for “{query.trim()}”. Press{" "}
+                      <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px]">
+                        {osShortcut}
+                      </kbd>{" "}
+                      to insert any system emoji.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-9 gap-0.5">
+                      {searchResults.map((entry) => (
+                        <button
+                          key={`${entry.char}-${entry.name}`}
+                          type="button"
+                          title={entry.name}
+                          aria-label={entry.name}
+                          onClick={() => selectIconAndRemember(entry.char)}
+                          className={cn(
+                            "modus-page-icon-glyph flex size-8 cursor-pointer items-center justify-center rounded-md text-[21px] transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple",
+                            icon === entry.char && "bg-brand-purple-soft ring-1 ring-brand-purple/40",
+                          )}
+                        >
+                          {entry.char}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => selectIconAndRemember(query)}
+                    className="w-full cursor-pointer rounded-md border border-border/80 py-1.5 text-[12px] font-medium text-foreground/85 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple"
+                  >
+                    Use “{query.trim()}” as page icon
+                  </button>
+                </div>
               ) : (
-                <span className="text-muted-foreground/60" aria-hidden="true">
-                  ✦
-                </span>
+                <div className="space-y-3 py-1">
+                  {recentEmojis.length > 0 && (
+                    <section data-emoji-cat="recent">
+                      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Recent</p>
+                      <div className="grid grid-cols-9 gap-0.5">
+                        {recentEmojis.map((char) => (
+                          <button
+                            key={`recent-${char}`}
+                            type="button"
+                            aria-label={`Use ${char}`}
+                            onClick={() => selectIconAndRemember(char)}
+                            className={cn(
+                              "modus-page-icon-glyph flex size-8 cursor-pointer items-center justify-center rounded-md text-[21px] transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple",
+                              icon === char && "bg-brand-purple-soft ring-1 ring-brand-purple/40",
+                            )}
+                          >
+                            {char}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {EMOJI_CATEGORIES.map((category) => (
+                    <section key={category.id} data-emoji-cat={category.id}>
+                      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                        {category.label}
+                      </p>
+                      <div className="grid grid-cols-9 gap-0.5">
+                        {category.entries.map((entry) => (
+                          <button
+                            key={`${category.id}-${entry.char}`}
+                            type="button"
+                            title={entry.name}
+                            aria-label={entry.name}
+                            onClick={() => selectIconAndRemember(entry.char)}
+                            className={cn(
+                              "modus-page-icon-glyph flex size-8 cursor-pointer items-center justify-center rounded-md text-[21px] transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple",
+                              icon === entry.char && "bg-brand-purple-soft ring-1 ring-brand-purple/40",
+                            )}
+                          >
+                            {entry.char}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               )}
-            </span>
-            <Input
-              value={customIcon}
-              onChange={(e) => {
-                setCustomIcon(e.target.value);
-                setCustomIconError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  applyCustomIcon(customIcon);
-                }
-              }}
-              placeholder="Paste any emoji, symbol, or image URL"
-              aria-label="Custom page icon"
-              className="h-8 min-w-0 flex-1 text-xs"
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!customIcon.trim()}
-              onClick={() => applyCustomIcon(customIcon)}
-              className="h-8 shrink-0 px-2.5 text-xs"
-            >
-              Use
-            </Button>
-          </div>
-          {customIconError && <p className="text-[11px] text-destructive">{customIconError}</p>}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] leading-tight text-muted-foreground">
-              Paste from your emoji keyboard, or use a custom image.
-            </p>
-            <input
-              ref={iconFileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
-              className="sr-only"
-              aria-label="Upload custom page icon"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void onUpload(file);
-              }}
-            />
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => iconFileInputRef.current?.click()}
-              className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-brand-purple transition-colors hover:bg-brand-purple-soft focus-visible:outline-2 focus-visible:outline-brand-purple disabled:cursor-default disabled:opacity-60"
-            >
-              <PikaIcon icon={UploadBarUpIcon} className="size-3" aria-hidden="true" />
-              {uploading ? "Uploading…" : "Upload image"}
-            </button>
-          </div>
-          {uploadError && (
-            <p role="alert" className="text-[11px] text-destructive">
-              {uploadError}
-            </p>
-          )}
-        </div>
+            </div>
 
-        <div className="relative">
-          <PikaIcon
-            icon={SearchIcon}
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search emojis and symbols"
-            aria-label="Search icons"
-            className="h-8 pl-8 text-xs"
-          />
-        </div>
+            {/* Bottom category rail + native keyboard hint */}
+            <div className="flex items-center justify-between gap-1 border-t border-border bg-background/35 px-2 py-1.5">
+              <div className="flex items-center gap-0.5 overflow-x-auto">
+                {recentEmojis.length > 0 && (
+                  <button
+                    type="button"
+                    title="Recent"
+                    aria-label="Recent emojis"
+                    onClick={() => scrollToCategory("recent")}
+                    className={cn(
+                      "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sm transition-colors hover:bg-accent",
+                      categoryId === "recent" && "bg-accent",
+                    )}
+                  >
+                    🕒
+                  </button>
+                )}
+                {EMOJI_CATEGORIES.map((category) => (
+                  <button
+                    key={`rail-${category.id}`}
+                    type="button"
+                    title={category.label}
+                    aria-label={category.label}
+                    onClick={() => scrollToCategory(category.id)}
+                    className={cn(
+                      "modus-page-icon-glyph flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sm transition-colors hover:bg-accent",
+                      categoryId === category.id && "bg-accent",
+                    )}
+                  >
+                    {category.icon}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                title={`Focus input and press ${osShortcut} for every native system emoji`}
+                onClick={() => searchInputRef.current?.focus()}
+                className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                {osShortcut}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3 p-3">
+            <div className="space-y-1.5">
+              <p className="text-[12px] font-medium text-foreground">Upload custom icon</p>
+              <p className="text-[11px] text-muted-foreground">
+                PNG, JPG, WebP, GIF, AVIF, or SVG saved directly inside your local vault.
+              </p>
+              <input
+                ref={iconFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
+                className="sr-only"
+                aria-label="Upload custom page icon"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void onUpload(file);
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={uploading}
+                onClick={() => iconFileInputRef.current?.click()}
+                className="w-full gap-1.5 text-xs"
+              >
+                <PikaIcon icon={UploadBarUpIcon} className="size-3.5" aria-hidden="true" />
+                {uploading ? "Uploading…" : "Choose image file"}
+              </Button>
+              {uploadError && (
+                <p role="alert" className="text-[11px] text-destructive">
+                  {uploadError}
+                </p>
+              )}
+            </div>
 
-        {!query.trim() && (
-          <div
-            role="tablist"
-            aria-label="Emoji categories"
-            className="flex flex-wrap gap-1 border-b border-border pb-2"
-          >
-            {EMOJI_CATEGORIES.map((category) => {
-              const active = category.id === categoryId;
-              return (
-                <button
-                  key={category.id}
+            <div className="space-y-1.5 border-t border-border pt-3">
+              <p className="text-[12px] font-medium text-foreground">Paste image URL or emoji</p>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setCustomIconError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && query.trim()) {
+                      e.preventDefault();
+                      selectIconAndRemember(query);
+                    }
+                  }}
+                  placeholder="https://example.com/icon.png"
+                  aria-label="Custom icon image URL or emoji"
+                  className="h-8 min-w-0 flex-1 text-xs"
+                />
+                <Button
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  title={category.label}
-                  onClick={() => setCategoryId(category.id)}
-                  className={`inline-flex min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                    active ? "bg-brand-purple-soft ring-1 ring-brand-purple/35" : "hover:bg-surface"
-                  }`}
+                  variant="secondary"
+                  size="sm"
+                  disabled={!query.trim()}
+                  onClick={() => selectIconAndRemember(query)}
+                  className="h-8 shrink-0 px-2.5 text-xs"
                 >
-                  <span aria-hidden="true">{category.icon}</span>
-                  <span className="sr-only">{category.label}</span>
-                </button>
-              );
-            })}
+                  Use
+                </Button>
+              </div>
+              {customIconError && (
+                <p className="text-[11px] text-destructive">{customIconError}</p>
+              )}
+            </div>
           </div>
         )}
-
-        <div className="max-h-52 overflow-y-auto pr-0.5">
-          <p className="mb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-            {query.trim()
-              ? "Search results"
-              : EMOJI_CATEGORIES.find((c) => c.id === categoryId)?.label}
-          </p>
-          {results.length === 0 ? (
-            <div className="py-4 text-center">
-              <p className="text-xs text-muted-foreground">No preset matches “{query.trim()}”.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-8 gap-1">
-              {results.map((entry) => (
-                <button
-                  key={`${entry.char}-${entry.name}`}
-                  type="button"
-                  title={entry.name}
-                  aria-label={entry.name}
-                  onClick={() => {
-                    onSelect(entry.char);
-                    onOpenChange(false);
-                  }}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                    icon === entry.char ? "bg-brand-purple-soft ring-1 ring-brand-purple/45" : ""
-                  }`}
-                >
-                  <span aria-hidden="true">{entry.char}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {query.trim() && (
-            <button
-              type="button"
-              onClick={() => applyCustomIcon(query)}
-              className="mt-2 w-full cursor-pointer rounded-md border border-border/70 py-1.5 text-[11px] font-medium text-brand-purple transition-colors hover:bg-brand-purple-soft focus-visible:outline-2 focus-visible:outline-brand-purple"
-            >
-              Use “{query.trim()}” as the icon
-            </button>
-          )}
-        </div>
       </PopoverContent>
     </Popover>
   );
@@ -398,6 +547,15 @@ export interface PageCoverPickerPopoverProps {
   align?: "start" | "center" | "end";
 }
 
+interface BannerAsset {
+  id: string;
+  url: string;
+  label: string;
+  group: string;
+}
+
+let cachedBanners: BannerAsset[] | null = null;
+
 export function PageCoverPickerPopover({
   cover,
   coverDisplay,
@@ -413,14 +571,58 @@ export function PageCoverPickerPopover({
   trigger,
   align = "end",
 }: PageCoverPickerPopoverProps) {
+  const [activeTab, setActiveTab] = React.useState<"gallery" | "upload" | "link">("gallery");
+  const [banners, setBanners] = React.useState<BannerAsset[]>(() => cachedBanners ?? []);
+  const [bannersLoading, setBannersLoading] = React.useState(false);
+  const [bannersError, setBannersError] = React.useState<string | null>(null);
   const [urlInput, setUrlInput] = React.useState("");
   const [urlError, setUrlError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  const loadBanners = React.useCallback(async () => {
+    setBannersLoading(cachedBanners === null);
+    setBannersError(null);
+    try {
+      const res = await fetch("/api/banners", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { banners?: BannerAsset[] };
+      const list = Array.isArray(data.banners) ? data.banners : [];
+      cachedBanners = list;
+      setBanners(list);
+    } catch {
+      if (!cachedBanners) {
+        setBannersError("Could not load banners from /public/banners.");
+      }
+    } finally {
+      setBannersLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    void loadBanners();
+  }, [loadBanners, open]);
+
+  const groupedBanners = React.useMemo(() => {
+    const groups = new Map<string, BannerAsset[]>();
+    for (const banner of banners) {
+      const key = banner.group || "Gallery";
+      const list = groups.get(key);
+      if (list) {
+        list.push(banner);
+      } else {
+        groups.set(key, [banner]);
+      }
+    }
+    return Array.from(groups.entries());
+  }, [banners]);
+
   const applyUrl = () => {
     const candidate = urlInput.trim();
-    if (!/^https?:\/\/[^\s]+$/i.test(candidate)) {
-      setUrlError("Enter a valid http:// or https:// image URL.");
+    const isValidRemote = /^https?:\/\/[^\s]+$/i.test(candidate);
+    const isValidLocalBanner = /^\/banners\/[^\s\\?#]+$/i.test(candidate);
+    if (!isValidRemote && !isValidLocalBanner) {
+      setUrlError("Enter a valid http://, https://, or /banners/... image URL.");
       return;
     }
     setUrlError(null);
@@ -432,9 +634,36 @@ export function PageCoverPickerPopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent align={align} sideOffset={8} className={POPOVER_CLASS}>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Page cover</h2>
+      <PopoverContent
+        align={align}
+        sideOffset={8}
+        className="w-[min(28rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-xl border border-border bg-popover p-0 text-popover-foreground shadow-lg"
+      >
+        {/* Notion-style cover picker tab bar */}
+        <div className="flex items-center justify-between border-b border-border px-3">
+          <div className="flex items-center gap-4">
+            {(
+              [
+                { id: "gallery", label: "Gallery" },
+                { id: "upload", label: "Upload" },
+                { id: "link", label: "Link" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "cursor-pointer border-b-2 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                  activeTab === tab.id
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
           {cover && (
             <button
               type="button"
@@ -442,151 +671,228 @@ export function PageCoverPickerPopover({
                 onRemove();
                 onOpenChange(false);
               }}
-              className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-brand-purple"
+              aria-label="Remove page cover"
+              className="cursor-pointer rounded px-1.5 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-2 focus-visible:outline-brand-purple"
             >
-              <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
               Remove
             </button>
           )}
         </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-          className="sr-only"
-          aria-label="Upload banner image"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void onUpload(file);
-          }}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="h-9 w-full justify-center gap-2 border-border bg-surface/70 text-xs font-medium hover:border-brand-purple/45 hover:bg-brand-purple-soft hover:text-brand-purple"
-        >
-          <PikaIcon icon={UploadBarUpIcon} className="size-4" aria-hidden="true" />
-          {uploading ? "Uploading…" : "Upload image from device"}
-        </Button>
-        {uploadError && (
-          <p role="alert" className="text-xs text-destructive">
-            {uploadError}
-          </p>
+        {activeTab === "gallery" && (
+          <div className="max-h-96 space-y-4 overflow-y-auto p-3">
+            {/* Auto-discovered local banners from public/banners/ */}
+            {bannersLoading ? (
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium text-muted-foreground">Banners</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} className="h-14 animate-pulse rounded-md bg-surface" />
+                  ))}
+                </div>
+              </div>
+            ) : bannersError ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface/50 px-3 py-2 text-xs text-muted-foreground">
+                <span>{bannersError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadBanners()}
+                  className="cursor-pointer font-medium text-foreground underline underline-offset-2"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : groupedBanners.length > 0 ? (
+              groupedBanners.map(([groupName, items]) => (
+                <div key={groupName} className="space-y-2">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    {groupName === "Gallery" ? "Banners" : groupName}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {items.map((banner) => {
+                      const active = cover === banner.url;
+                      return (
+                        <button
+                          key={banner.id}
+                          type="button"
+                          title={banner.label}
+                          aria-label={`Select ${banner.label} banner`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            onSelect(banner.url);
+                            onOpenChange(false);
+                          }}
+                          className={cn(
+                            "group/banner relative h-14 cursor-pointer overflow-hidden rounded-md border bg-surface transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple",
+                            active
+                              ? "border-brand-purple ring-2 ring-brand-purple/45"
+                              : "border-border/70 hover:border-foreground/30",
+                          )}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={banner.url}
+                            alt={banner.label}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-full object-cover transition-transform duration-200 group-hover/banner:scale-[1.03]"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            ) : null}
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium text-muted-foreground">Gradients</p>
+              <div className="grid grid-cols-6 gap-1.5">
+                {COVER_GRADIENT_PRESETS.map((preset) => {
+                  const value = `gradient:${preset.id}`;
+                  const active = cover === value;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.label}
+                      aria-label={`${preset.label} gradient cover`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        onSelect(value);
+                        onOpenChange(false);
+                      }}
+                      style={{ background: preset.css }}
+                      className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                        active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium text-muted-foreground">Solid colors</p>
+              <div className="grid grid-cols-6 gap-1.5">
+                {COVER_SOLID_PRESETS.map((preset) => {
+                  const active = cover === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      title={preset.label}
+                      aria-label={`${preset.label} solid cover`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        onSelect(preset.id);
+                        onOpenChange(false);
+                      }}
+                      style={{ background: preset.css }}
+                      className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
+                        active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {coverDisplay?.kind === "image" && (
+              <div className="space-y-1.5 border-t border-border pt-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <label htmlFor="modus-cover-position" className="font-medium text-muted-foreground">
+                    Vertical position
+                  </label>
+                  <span className="font-mono text-foreground">{coverPosition}%</span>
+                </div>
+                <input
+                  id="modus-cover-position"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={coverPosition}
+                  onChange={(e) => onChangePosition(Number(e.target.value))}
+                  className="h-2 w-full cursor-pointer accent-[var(--brand-purple)]"
+                />
+              </div>
+            )}
+          </div>
         )}
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="modus-cover-url"
-            className="text-[11px] font-medium text-muted-foreground"
-          >
-            Image URL
-          </label>
-          <div className="flex gap-1.5">
-            <Input
-              id="modus-cover-url"
-              value={urlInput}
+        {activeTab === "upload" && (
+          <div className="space-y-3 p-3">
+            <p className="text-[12px] text-muted-foreground">
+              Choose an image from your device. It will be optimized and stored in your local vault.
+            </p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+              className="sr-only"
+              aria-label="Upload banner image"
               onChange={(e) => {
-                setUrlInput(e.target.value);
-                setUrlError(null);
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void onUpload(file);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  applyUrl();
-                }
-              }}
-              placeholder="https://example.com/banner.jpg"
-              className="h-8 text-xs"
             />
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={applyUrl}
-              className="h-8 shrink-0 px-3 text-xs"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-9 w-full justify-center gap-2 text-xs font-medium"
             >
-              Add
+              <PikaIcon icon={UploadBarUpIcon} className="size-4" aria-hidden="true" />
+              {uploading ? "Uploading…" : "Choose an image"}
             </Button>
+            {uploadError && (
+              <p role="alert" className="text-xs text-destructive">
+                {uploadError}
+              </p>
+            )}
           </div>
-          {urlError && <p className="text-[11px] text-destructive">{urlError}</p>}
-        </div>
+        )}
 
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Gradients</p>
-          <div className="grid grid-cols-6 gap-1.5">
-            {COVER_GRADIENT_PRESETS.map((preset) => {
-              const value = `gradient:${preset.id}`;
-              const active = cover === value;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  title={preset.label}
-                  aria-label={`${preset.label} gradient cover`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    onSelect(value);
-                    onOpenChange(false);
-                  }}
-                  style={{ background: preset.css }}
-                  className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                    active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
-                  }`}
-                />
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Solid colors</p>
-          <div className="grid grid-cols-6 gap-1.5">
-            {COVER_SOLID_PRESETS.map((preset) => {
-              const active = cover === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  title={preset.label}
-                  aria-label={`${preset.label} solid cover`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    onSelect(preset.id);
-                    onOpenChange(false);
-                  }}
-                  style={{ background: preset.css }}
-                  className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                    active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
-                  }`}
-                />
-              );
-            })}
-          </div>
-        </div>
-
-        {coverDisplay?.kind === "image" && (
-          <div className="space-y-1.5 border-t border-border pt-2.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <label htmlFor="modus-cover-position" className="font-medium text-muted-foreground">
-                Vertical position
-              </label>
-              <span className="font-mono text-foreground">{coverPosition}%</span>
+        {activeTab === "link" && (
+          <div className="space-y-2.5 p-3">
+            <label
+              htmlFor="modus-cover-url"
+              className="block text-[12px] font-medium text-foreground"
+            >
+              Paste an image link
+            </label>
+            <div className="flex gap-1.5">
+              <Input
+                id="modus-cover-url"
+                value={urlInput}
+                onChange={(e) => {
+                  setUrlInput(e.target.value);
+                  setUrlError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyUrl();
+                  }
+                }}
+                placeholder="https://example.com/banner.jpg"
+                className="h-8 text-xs"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={applyUrl}
+                className="h-8 shrink-0 px-3 text-xs"
+              >
+                Submit
+              </Button>
             </div>
-            <input
-              id="modus-cover-position"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={coverPosition}
-              onChange={(e) => onChangePosition(Number(e.target.value))}
-              className="h-2 w-full cursor-pointer accent-[var(--brand-purple)]"
-            />
+            {urlError && <p className="text-[11px] text-destructive">{urlError}</p>}
           </div>
         )}
       </PopoverContent>

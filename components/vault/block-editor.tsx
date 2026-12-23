@@ -6,29 +6,36 @@ import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
+  ArrowRightIcon,
   CheckTickCircleIcon,
+  ClipboardCheckIcon,
+  ClockIcon,
   CodeIcon,
+  CopyIcon,
   DatabaseIcon,
   DeleteDustbin01Icon,
   DownloadBarDownIcon,
   EyeOnIcon,
   File02Icon,
-  FilterVerticalIcon,
   LayerThreeIcon,
   LayoutGridStackLeftIcon,
   LinkChainHorizontalIcon,
+  LockCloseIcon,
+  LockOpenIcon,
   PaintBrushIcon,
   PhotoImagePlusIcon,
   PlusIcon,
   RefreshIcon,
+  SearchIcon,
   StarIcon,
+  ThreeDotsMenuHorizontalIcon,
   ThreeDotsMenuVerticalIcon,
+  UploadBarUpIcon,
 } from "@pikaicons/core-free";
 
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -41,7 +48,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import {
   PageCoverPickerPopover,
   PageIconPickerPopover,
@@ -54,9 +62,10 @@ import {
   extractDocumentStats,
   parseMarkdownToDocument,
 } from "@/lib/markdown-blocks";
-import { isCanvasFilePath } from "@/lib/modus-canvas";
+import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
 import { getBacklinksForFile } from "@/lib/modus-graph";
+import { getVisiblePageTitle, isPageIdFileName } from "@/lib/modus-routes";
 import {
   combineMarkdownFrontmatter,
   getCoverDisplay,
@@ -100,13 +109,75 @@ export interface BlockEditorProps {
   saveState: "saved" | "saving" | "dirty" | "error";
   onRetrySave?: () => void;
   onChangeMarkdown: (nextMarkdown: string) => void;
+  onTitleChange?: (nextTitle: string) => void;
   onTogglePin: () => void;
   onOpenWikiLink: (noteName: string) => void;
   onOpenOrCreateCanvas: (sourceFile: VaultFileRecord) => void;
   onDownloadMarkdown: () => void;
+  vaultName?: string;
   onCloseFile?: () => void;
+  onImportMarkdown?: () => void;
+  onDuplicatePage?: (file: VaultFileRecord) => void;
+  onRenameMovePage?: (file: VaultFileRecord) => void;
+  onDeletePage?: (file: VaultFileRecord) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
+}
+
+function formatLastEditedTimestamp(isoString: string): string {
+  const date = new Date(isoString);
+  if (!Number.isFinite(date.getTime())) return "Recently";
+  const now = new Date();
+  const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (isToday) return `Today at ${timeStr}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    date.getFullYear() === yesterday.getFullYear() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getDate() === yesterday.getDate();
+  if (isYesterday) return `Yesterday at ${timeStr}`;
+  return `${date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined })} at ${timeStr}`;
+}
+
+function formatRelativeEdited(isoString: string): string {
+  const ts = new Date(isoString).getTime();
+  if (!Number.isFinite(ts)) return "Saved";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Edited just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Edited ${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `Edited ${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 30) return `Edited ${diffDays}d ago`;
+  return `Edited ${new Date(ts).toLocaleDateString()}`;
+}
+
+function splitLeadingHeading(markdownBody: string): { title: string; body: string } {
+  const match = markdownBody.match(/^[ \t]*#[ \t]+([^\r\n]*)(?:\r?\n\r?\n|\r?\n|$)/);
+  if (!match) {
+    return { title: "", body: markdownBody };
+  }
+  return {
+    title: match[1] ?? "",
+    body: markdownBody.slice(match[0].length),
+  };
+}
+
+function combineLeadingHeading(title: string, body: string): string {
+  const cleanTitle = title.replace(/\r?\n/g, " ");
+  if (!cleanTitle.trim()) {
+    return body;
+  }
+  if (!body.trim()) {
+    return `# ${cleanTitle}\n`;
+  }
+  return `# ${cleanTitle}\n\n${body}`;
 }
 
 const OutlinePanelContent = React.memo(function OutlinePanelContent({
@@ -191,7 +262,7 @@ const OutlinePanelContent = React.memo(function OutlinePanelContent({
                   className="size-3 shrink-0 text-brand-purple"
                   aria-hidden="true"
                 />
-                <span className="truncate">{source.title}</span>
+                <span className="truncate">{getVisiblePageTitle(source.title)}</span>
               </button>
             ))}
           </div>
@@ -224,17 +295,28 @@ function BlockEditorSession({
   saveState,
   onRetrySave,
   onChangeMarkdown,
+  onTitleChange,
   onTogglePin,
   onOpenWikiLink,
   onOpenOrCreateCanvas,
   onDownloadMarkdown,
+  vaultName,
   onCloseFile,
+  onImportMarkdown,
+  onDuplicatePage,
+  onRenameMovePage,
+  onDeletePage,
   onCreateStandaloneNote,
   onUpdateExternalFile,
 }: BlockEditorProps) {
   const initialSplit = React.useMemo(() => splitMarkdownFrontmatter(file.content), [file.content]);
+  const initialHeadingSplit = React.useMemo(
+    () => splitLeadingHeading(initialSplit.body),
+    [initialSplit.body],
+  );
   const [frontmatter, setFrontmatter] = React.useState(initialSplit.frontmatter);
-  const [bodyDraft, setBodyDraft] = React.useState(initialSplit.body);
+  const [titleDraft, setTitleDraft] = React.useState(initialHeadingSplit.title);
+  const [bodyDraft, setBodyDraft] = React.useState(initialHeadingSplit.body);
   const [rawSource, setRawSource] = React.useState(file.content);
   const [externalRevision, setExternalRevision] = React.useState(0);
   const [viewMode, setViewMode] = React.useState<"blocks" | "split" | "source">("blocks");
@@ -242,6 +324,11 @@ function BlockEditorSession({
   const [iconPickerOpen, setIconPickerOpen] = React.useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = React.useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = React.useState(false);
+  const [menuSearch, setMenuSearch] = React.useState("");
+  const [outlineOpen, setOutlineOpen] = React.useState(false);
+  const [showToc, setShowToc] = React.useState(settings.showOutline);
+  const [copiedLink, setCopiedLink] = React.useState(false);
+  const [copiedContents, setCopiedContents] = React.useState(false);
   const [propertiesOpen, setPropertiesOpen] = React.useState(false);
   const [repositionMode, setRepositionMode] = React.useState(false);
   const [dragPosition, setDragPosition] = React.useState<number | null>(null);
@@ -253,23 +340,31 @@ function BlockEditorSession({
   const headingScrollRef = React.useRef<((headingIndex: number, text: string) => void) | null>(
     null,
   );
+  const editorColumnRef = React.useRef<HTMLDivElement | null>(null);
+  const titleInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const openSlashMenuRef = React.useRef<(() => void) | null>(null);
   const insertLinksTextRef = React.useRef<((targets: VaultFileRecord[]) => void) | null>(null);
   const insertInlineDbRef = React.useRef<((initialView?: DbViewType) => void) | null>(null);
   const frontmatterRef = React.useRef(frontmatter);
+  const titleDraftRef = React.useRef(titleDraft);
+  const bodyDraftRef = React.useRef(bodyDraft);
   const rawSourceRef = React.useRef(rawSource);
   const onChangeMarkdownRef = React.useRef(onChangeMarkdown);
+  const onTitleChangeRef = React.useRef(onTitleChange);
   React.useEffect(() => {
     frontmatterRef.current = frontmatter;
+    titleDraftRef.current = titleDraft;
+    bodyDraftRef.current = bodyDraft;
     rawSourceRef.current = rawSource;
     onChangeMarkdownRef.current = onChangeMarkdown;
-  }, [frontmatter, rawSource, onChangeMarkdown]);
+    onTitleChangeRef.current = onTitleChange;
+  }, [frontmatter, titleDraft, bodyDraft, rawSource, onChangeMarkdown, onTitleChange]);
 
-  const deferredSource = React.useDeferredValue(rawSource);
+  const deferredBody = React.useDeferredValue(bodyDraft);
   const stats = React.useMemo(() => {
-    const parsed = parseMarkdownToDocument(deferredSource);
+    const parsed = parseMarkdownToDocument(deferredBody);
     return extractDocumentStats(parsed.blocks);
-  }, [deferredSource]);
+  }, [deferredBody]);
 
   const backlinks = React.useMemo(
     () => getBacklinksForFile(allFiles, file.path),
@@ -284,17 +379,44 @@ function BlockEditorSession({
     setRawSource(nextRaw);
     rawSourceRef.current = nextRaw;
     const nextSplit = splitMarkdownFrontmatter(nextRaw);
+    const nextHeadingSplit = splitLeadingHeading(nextSplit.body);
     setFrontmatter(nextSplit.frontmatter);
-    setBodyDraft(nextSplit.body);
+    frontmatterRef.current = nextSplit.frontmatter;
+    setTitleDraft(nextHeadingSplit.title);
+    titleDraftRef.current = nextHeadingSplit.title;
+    setBodyDraft(nextHeadingSplit.body);
+    bodyDraftRef.current = nextHeadingSplit.body;
     setExternalRevision((n) => n + 1);
     onChangeMarkdownRef.current(nextRaw);
+    onTitleChangeRef.current?.(nextHeadingSplit.title.trim());
   }, []);
+
+  const handleTitleChange = React.useCallback((nextTitle: string) => {
+    const singleLine = nextTitle.replace(/\r?\n/g, " ");
+    setTitleDraft(singleLine);
+    titleDraftRef.current = singleLine;
+    const combinedBody = combineLeadingHeading(singleLine, bodyDraftRef.current);
+    const full = combineMarkdownFrontmatter(frontmatterRef.current, combinedBody);
+    setRawSource(full);
+    rawSourceRef.current = full;
+    onChangeMarkdownRef.current(full);
+    onTitleChangeRef.current?.(singleLine.trim());
+  }, []);
+
+  React.useLayoutEffect(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [titleDraft, viewMode]);
 
   const handleConfirmMultiLinks = React.useCallback(
     (selectedFiles: VaultFileRecord[]) => {
       if (selectedFiles.length === 0) return;
       if (viewMode === "source") {
-        const additions = selectedFiles.map((f) => `- [[${f.title}]]`).join("\n");
+        const additions = selectedFiles
+          .map((f) => `- [[${getVisiblePageTitle(f.title)}]]`)
+          .join("\n");
         const nextRaw = `${rawSourceRef.current.trimEnd()}\n\n${additions}\n`;
         handleRawMarkdownChange(nextRaw);
         return;
@@ -306,11 +428,24 @@ function BlockEditorSession({
 
   const handleBlockNoteBodyChange = React.useCallback((nextBody: string) => {
     setBodyDraft(nextBody);
-    const full = combineMarkdownFrontmatter(frontmatterRef.current, nextBody);
+    bodyDraftRef.current = nextBody;
+    const combinedBody = combineLeadingHeading(titleDraftRef.current, nextBody);
+    const full = combineMarkdownFrontmatter(frontmatterRef.current, combinedBody);
     setRawSource(full);
     rawSourceRef.current = full;
     onChangeMarkdownRef.current(full);
   }, []);
+
+  const normalizedMenuQuery = menuSearch.trim().toLowerCase();
+  const matchesMenuSearch = (...terms: string[]) =>
+    !normalizedMenuQuery || terms.some((t) => t.toLowerCase().includes(normalizedMenuQuery));
+
+  const titlePlaceholder = React.useMemo(
+    () => (isPageIdFileName(file.path) ? "New page" : stripVaultExtension(file.name) || "New page"),
+    [file.name, file.path],
+  );
+  const breadcrumbTitle = titleDraft.trim() || file.title.trim() || "New page";
+  const isBreadcrumbUntitled = !titleDraft.trim() && !file.title.trim();
 
   const pageStyle = React.useMemo(() => parsePageStyle(rawSource), [rawSource]);
   const pageProperties = React.useMemo(() => parsePageProperties(rawSource), [rawSource]);
@@ -319,7 +454,73 @@ function BlockEditorSession({
     pageStyle.pageWidth ?? (settings.editorWidth === "wide" ? "wide" : "readable");
   const effectiveFont: PageFontPreference = pageStyle.pageFont ?? settings.fontStyle;
   const effectiveFontSize = pageStyle.smallText ? "sm" : settings.fontSize;
-  const containerWidthClass = effectiveWidth === "wide" ? "max-w-5xl" : "max-w-3xl";
+  const containerWidthClass = effectiveWidth === "wide" ? "max-w-5xl" : "max-w-[720px]";
+  const isPageLocked = pageStyle.locked;
+  const hasOutlineContent =
+    stats.headings.length > 0 || stats.wikiLinks.length > 0 || backlinks.length > 0;
+  const editedLabel = React.useMemo(() => formatRelativeEdited(file.updatedAt), [file.updatedAt]);
+  const lastEditedTimestamp = React.useMemo(
+    () => formatLastEditedTimestamp(file.updatedAt),
+    [file.updatedAt],
+  );
+
+  const handleCopyPageLink = React.useCallback(async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Clipboard unavailable (e.g. non-secure context)
+    }
+  }, []);
+
+  const handleCopyPageContents = React.useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(rawSourceRef.current);
+      setCopiedContents(true);
+      window.setTimeout(() => setCopiedContents(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  }, []);
+
+  const handleUndoAction = React.useCallback(() => {
+    const editable = editorColumnRef.current?.querySelector('.bn-editor [contenteditable="true"]');
+    if (editable instanceof HTMLElement) {
+      editable.focus();
+    }
+    try {
+      document.execCommand("undo");
+    } catch {
+      // Fallback no-op when browser restricts execCommand
+    }
+  }, []);
+
+  // Page action keyboard shortcuts (Ctrl+Alt+L copy link, Ctrl+D duplicate, Ctrl+Shift+P move)
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (e.altKey && key === "l") {
+        e.preventDefault();
+        void handleCopyPageLink();
+        return;
+      }
+      if (e.shiftKey && key === "p" && onRenameMovePage) {
+        e.preventDefault();
+        onRenameMovePage(file);
+        return;
+      }
+      if (!e.shiftKey && !e.altKey && key === "d" && onDuplicatePage) {
+        e.preventDefault();
+        onDuplicatePage(file);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [file, handleCopyPageLink, onDuplicatePage, onRenameMovePage]);
 
   const [resolvedCoverAsset, setResolvedCoverAsset] = React.useState<{
     source: string;
@@ -426,6 +627,9 @@ function BlockEditorSession({
 
   const handleCoverPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!repositionMode || coverDisplay?.kind !== "image") return;
+    if (event.target instanceof Element && event.target.closest("button, input, label")) {
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     dragStateRef.current = {
       startY: event.clientY,
@@ -491,84 +695,91 @@ function BlockEditorSession({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Document toolbar (bottom on mobile so cover/icon controls stay unobstructed) */}
-      <div className="order-2 z-30 border-t border-border/80 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 md:order-0 md:border-t-0 md:border-b md:sticky md:top-0">
-        <div className="flex min-h-12 items-center gap-2 px-2 pb-[env(safe-area-inset-bottom)] sm:px-3 md:justify-between md:gap-3 md:px-4 md:pb-0">
-          <div className="hidden min-w-0 items-center gap-2 text-[13px] md:flex">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      {/* Minimal 44px document bar (bottom on mobile so cover/icon controls stay unobstructed) */}
+      <div className="order-2 z-30 border-t border-border/80 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 md:order-0 md:sticky md:top-0 md:border-t-0 md:border-b md:border-transparent">
+        <div className="flex h-11 items-center justify-between gap-2 px-2 pb-[env(safe-area-inset-bottom)] sm:px-3 md:pb-0">
+          {/* Left: subtle back, page icon, title, and quiet Local/folder tag */}
+          <div className="hidden min-w-0 items-center gap-1.5 text-[13px] md:flex">
             {onCloseFile && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Back to Home"
-                title="Close file (Back to Home)"
+                title="Close page (Back to Home)"
                 onClick={onCloseFile}
-                className="inline-flex size-9 shrink-0 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground"
+                className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <PikaIcon icon={ArrowLeftIcon} className="size-5" aria-hidden="true" />
+                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
               </Button>
             )}
 
-            <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/80">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="inline-flex size-5 shrink-0 items-center justify-center text-foreground/80">
                 {pageStyle.icon ? (
                   <PageIconView
                     icon={pageStyle.icon}
-                    className="text-[17px]"
-                    imageClassName="size-5 object-contain"
+                    className="text-[15px]"
+                    imageClassName="size-4 rounded object-contain"
                   />
                 ) : (
-                  <PikaIcon icon={File02Icon} className="size-5" aria-hidden="true" />
+                  <PikaIcon
+                    icon={File02Icon}
+                    className="size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 )}
               </span>
-              {file.folder && (
-                <span className="hidden max-w-48 truncate text-muted-foreground sm:inline">
-                  {file.folder}
-                </span>
-              )}
-              {file.folder && (
-                <span aria-hidden="true" className="hidden text-muted-foreground/60 sm:inline">
-                  /
-                </span>
-              )}
               <h1
                 id="workspace-content"
                 tabIndex={-1}
-                className="min-w-0 truncate font-medium text-foreground outline-none"
+                className={cn(
+                  "min-w-0 max-w-60 truncate text-[13px] font-medium outline-none",
+                  isBreadcrumbUntitled ? "text-muted-foreground" : "text-foreground",
+                )}
               >
-                {file.title}
+                {breadcrumbTitle}
               </h1>
+              <span
+                className="hidden shrink-0 items-center rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground lg:inline-flex"
+                title={file.folder ? `Folder: ${file.folder}` : "Stored locally on disk"}
+              >
+                {file.folder ? file.folder : "Local"}
+              </span>
+              {isPageLocked && (
+                <span
+                  className="hidden shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
+                  title="Page is locked"
+                >
+                  <PikaIcon icon={LockCloseIcon} className="size-3" aria-hidden="true" />
+                  <span>Locked</span>
+                </span>
+              )}
             </div>
+          </div>
 
-            <span aria-hidden="true" className="hidden text-muted-foreground/40 sm:inline">
-              •
-            </span>
+          {/* Right: quiet status, Copy Link, Favorite Star, and overflow ··· menu */}
+          <div
+            className="flex min-w-0 flex-1 items-center justify-between gap-1 md:flex-none md:justify-end"
+            aria-label="Page tools"
+          >
             <span
-              className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1.5 px-1.5 text-[12px] text-muted-foreground sm:inline-flex"
               aria-live="polite"
             >
-              {saveState === "saved" && (
-                <>
-                  <PikaIcon
-                    icon={CheckTickCircleIcon}
-                    className="size-3.5 text-success"
-                    aria-hidden="true"
-                  />
-                  <span>Saved</span>
-                </>
-              )}
+              {saveState === "saved" && <span>{editedLabel}</span>}
               {saveState === "saving" && (
                 <>
                   <PikaIcon
                     icon={RefreshIcon}
-                    className="size-3.5 animate-spin text-muted-foreground"
+                    className="size-3 animate-spin text-muted-foreground"
                     aria-hidden="true"
                   />
-                  <span>Saving</span>
+                  <span>Saving…</span>
                 </>
               )}
-              {saveState === "dirty" && <span className="text-foreground/70">Unsaved</span>}
+              {saveState === "dirty" && <span>Unsaved</span>}
               {saveState === "error" && (
                 <span className="inline-flex items-center gap-1 text-destructive">
                   <PikaIcon icon={AlertCircleIcon} className="size-3.5" aria-hidden="true" />
@@ -586,494 +797,1016 @@ function BlockEditorSession({
               )}
             </span>
 
-            {settings.showWordCount && (
-              <span className="hidden items-center gap-1.5 text-xs text-muted-foreground lg:inline-flex">
-                <span aria-hidden="true" className="text-muted-foreground/40">
-                  •
-                </span>
-                <span className="tabular-nums">{stats.wordCount} words</span>
-              </span>
+            {/* Mobile-only compact back + view toggles */}
+            {onCloseFile && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Back to Home"
+                onClick={onCloseFile}
+                className="size-9 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+              >
+                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
+              </Button>
             )}
-          </div>
 
-          <div
-            className="flex min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto overscroll-x-contain scrollbar-none md:justify-end [&::-webkit-scrollbar]:hidden"
-            aria-label="Page tools"
-          >
-            <fieldset className="inline-flex shrink-0 items-center rounded-md p-0.5">
-              <legend className="sr-only">Editor view mode</legend>
-              {(
-                [
-                  { id: "blocks", label: "Blocks", icon: EyeOnIcon },
-                  { id: "split", label: "Split", icon: File02Icon },
-                  { id: "source", label: "Source", icon: CodeIcon },
-                ] as const
-              ).map((tab) => {
-                const active = viewMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={tab.label}
-                    title={tab.label}
-                    onClick={() => setViewMode(tab.id)}
-                    className={cn(
-                      "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple pointer-coarse:min-h-10",
-                      active
-                        ? "bg-surface text-foreground"
-                        : "text-muted-foreground hover:bg-surface/70 hover:text-foreground",
-                    )}
-                  >
-                    <PikaIcon icon={tab.icon} className="size-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </fieldset>
-
-            <div aria-hidden="true" className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
-
-            {viewMode !== "source" && (
+            <div className="flex items-center gap-0.5">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label="Insert block"
-                title="Insert block (/)"
-                onClick={() => openSlashMenuRef.current?.()}
-                className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
+                onClick={() => void handleCopyPageLink()}
+                aria-label={copiedLink ? "Link copied" : "Copy page link"}
+                title="Copy page link"
+                className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
               >
                 <PikaIcon
-                  icon={PlusIcon}
-                  data-icon="inline-start"
-                  className="size-4"
+                  icon={copiedLink ? CheckTickCircleIcon : CopyIcon}
+                  className={cn("size-3.5", copiedLink && "text-success")}
                   aria-hidden="true"
                 />
-                <span className="hidden md:inline">Insert</span>
+                <span className="hidden sm:inline">{copiedLink ? "Copied" : "Copy link"}</span>
               </Button>
-            )}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMultiLinkOpen(true)}
-              title="Link notes or canvases"
-              aria-label="Link notes or canvases"
-              className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
-            >
-              <PikaIcon
-                icon={LinkChainHorizontalIcon}
-                data-icon="inline-start"
-                className="size-4"
-                aria-hidden="true"
-              />
-              <span className="hidden md:inline">Link</span>
-            </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-pressed={file.pinned}
+                aria-label={file.pinned ? "Remove from favorites" : "Add to favorites"}
+                title={file.pinned ? "Remove from favorites" : "Add to favorites"}
+                onClick={onTogglePin}
+                className={cn(
+                  "size-7 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10",
+                  file.pinned
+                    ? "text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <PikaIcon icon={StarIcon} className="size-4" aria-hidden="true" />
+              </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onOpenOrCreateCanvas(file)}
-              title="Open or create a canvas"
-              aria-label="Open or create a canvas"
-              className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
-            >
-              <PikaIcon
-                icon={LayerThreeIcon}
-                data-icon="inline-start"
-                className="size-4"
-                aria-hidden="true"
-              />
-              <span className="hidden md:inline">Canvas</span>
-            </Button>
-
-            {viewMode !== "source" && (
-              <DropdownMenu>
+              <DropdownMenu
+                open={styleMenuOpen}
+                onOpenChange={(next) => {
+                  setStyleMenuOpen(next);
+                  if (!next) setMenuSearch("");
+                }}
+              >
                 <DropdownMenuTrigger
                   render={
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      title="Insert an inline database"
-                      aria-label="Insert an inline database"
-                      className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
+                      size="icon-sm"
+                      title="Page actions, appearance, and layout"
+                      aria-label="Page actions"
+                      className="size-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                     />
                   }
                 >
                   <PikaIcon
-                    icon={DatabaseIcon}
-                    data-icon="inline-start"
+                    icon={ThreeDotsMenuHorizontalIcon}
                     className="size-4"
                     aria-hidden="true"
                   />
-                  <span className="hidden md:inline">Database</span>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  {(Object.keys(DB_VIEW_LABELS) as DbViewType[]).map((viewType) => (
+                <DropdownMenuContent
+                  align="end"
+                  sideOffset={6}
+                  className="w-68 gap-0 rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+                >
+                  {/* Top search input matching reference */}
+                  <div
+                    className="relative mb-1.5 px-0.5"
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape") {
+                        e.stopPropagation();
+                      }
+                    }}
+                  >
+                    <PikaIcon
+                      icon={SearchIcon}
+                      className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={menuSearch}
+                      onChange={(e) => setMenuSearch(e.target.value)}
+                      placeholder="Search actions..."
+                      aria-label="Search page actions"
+                      className="h-8 w-full rounded-lg border border-border bg-background/60 pr-2.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                    />
+                  </div>
+
+                  {/* Primary action list */}
+                  {matchesMenuSearch("copy link", "url", "share") && (
                     <DropdownMenuItem
-                      key={viewType}
-                      onClick={() => insertInlineDbRef.current?.(viewType)}
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        void handleCopyPageLink();
+                      }}
                     >
-                      Insert {DB_VIEW_LABELS[viewType]} view
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={copiedLink ? CheckTickCircleIcon : LinkChainHorizontalIcon}
+                          className={cn(
+                            "size-4 text-muted-foreground",
+                            copiedLink && "text-success",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>{copiedLink ? "Link copied" : "Copy link"}</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground/80">Ctrl+Alt+L</span>
                     </DropdownMenuItem>
-                  ))}
+                  )}
+
+                  {matchesMenuSearch("copy page contents", "markdown", "copy text") && (
+                    <DropdownMenuItem
+                      className="h-8 rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        void handleCopyPageContents();
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={copiedContents ? CheckTickCircleIcon : ClipboardCheckIcon}
+                          className={cn(
+                            "size-4 text-muted-foreground",
+                            copiedContents && "text-success",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>{copiedContents ? "Contents copied" : "Copy page contents"}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {onDuplicatePage && matchesMenuSearch("duplicate", "clone", "copy page") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        onDuplicatePage(file);
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={CopyIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Duplicate</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground/80">Ctrl+D</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {onRenameMovePage && matchesMenuSearch("move to", "rename", "folder") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        onRenameMovePage(file);
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={ArrowRightIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Move to</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground/80">Ctrl+⇧+P</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {matchesMenuSearch("outline", "backlinks", "headings", "table of contents") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        setOutlineOpen(true);
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={LayoutGridStackLeftIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Outline &amp; backlinks</span>
+                      </span>
+                      {(stats.headings.length > 0 || backlinks.length > 0) && (
+                        <span className="text-[11px] text-muted-foreground/80 tabular-nums">
+                          {stats.headings.length + backlinks.length}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  )}
+
+                  {matchesMenuSearch("view", "split", "source", "blocks", "markdown") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        setViewMode((m) =>
+                          m === "blocks" ? "split" : m === "split" ? "source" : "blocks",
+                        );
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={ClockIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Switch view mode</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground/80 capitalize">
+                        {viewMode}
+                      </span>
+                    </DropdownMenuItem>
+                  )}
+
+                  <DropdownMenuSeparator className="my-1.5" />
+
+                  {/* Appearance & layout submenu (matches Image 2) */}
+                  {matchesMenuSearch(
+                    "appearance",
+                    "layout",
+                    "font",
+                    "serif",
+                    "mono",
+                    "small text",
+                    "full width",
+                    "table of contents",
+                    "cover",
+                    "icon",
+                    "properties",
+                  ) && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="h-8 rounded-md px-2 text-[13px]">
+                        <span className="flex items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex w-4 justify-center text-[13px] font-medium text-muted-foreground"
+                          >
+                            Aa
+                          </span>
+                          <span>Appearance &amp; layout</span>
+                        </span>
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent
+                        sideOffset={6}
+                        className="w-66 rounded-xl border border-border bg-popover p-2.5 shadow-lg"
+                      >
+                        <div className="mb-2 text-[12px] font-medium text-muted-foreground">
+                          Font style
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5 pb-2.5">
+                          {(
+                            [
+                              { id: "sans", label: "Default", className: "font-sans" },
+                              { id: "serif", label: "Serif", className: "font-serif" },
+                              { id: "mono", label: "Mono", className: "font-mono" },
+                            ] as const
+                          ).map((fontOpt) => {
+                            const active = effectiveFont === fontOpt.id;
+                            return (
+                              <button
+                                key={fontOpt.id}
+                                type="button"
+                                onClick={() => applyPageStylePatch({ pageFont: fontOpt.id })}
+                                className={cn(
+                                  "flex cursor-pointer flex-col items-center justify-center rounded-lg py-2 transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                                  active
+                                    ? "bg-brand-purple-soft text-brand-purple"
+                                    : "text-foreground/85 hover:bg-accent",
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "text-[22px] leading-tight font-medium",
+                                    fontOpt.className,
+                                  )}
+                                >
+                                  Ag
+                                </span>
+                                <span
+                                  className={cn(
+                                    "mt-0.5 text-[11px]",
+                                    active
+                                      ? "font-medium text-brand-purple"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {fontOpt.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <DropdownMenuSeparator className="my-1" />
+
+                        <div className="mt-1.5 mb-1.5 px-1 text-[12px] font-medium text-muted-foreground">
+                          Appearance
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <div
+                            role="menuitemcheckbox"
+                            aria-checked={pageStyle.smallText}
+                            tabIndex={0}
+                            onClick={() => applyPageStylePatch({ smallText: !pageStyle.smallText })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                applyPageStylePatch({ smallText: !pageStyle.smallText });
+                              }
+                            }}
+                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                          >
+                            <span className="flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex w-4 justify-center text-[11px] font-medium text-muted-foreground"
+                              >
+                                A↓
+                              </span>
+                              <span>Small text</span>
+                            </span>
+                            <Switch
+                              size="sm"
+                              checked={pageStyle.smallText}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) =>
+                                applyPageStylePatch({ smallText: Boolean(checked) })
+                              }
+                              aria-label="Small text"
+                            />
+                          </div>
+
+                          <div
+                            role="menuitemcheckbox"
+                            aria-checked={effectiveWidth === "wide"}
+                            tabIndex={0}
+                            onClick={() =>
+                              applyPageStylePatch({
+                                pageWidth: effectiveWidth === "wide" ? "readable" : "wide",
+                              })
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                applyPageStylePatch({
+                                  pageWidth: effectiveWidth === "wide" ? "readable" : "wide",
+                                });
+                              }
+                            }}
+                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                          >
+                            <span className="flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex w-4 justify-center text-[12px] text-muted-foreground"
+                              >
+                                ↔
+                              </span>
+                              <span>Full width</span>
+                            </span>
+                            <Switch
+                              size="sm"
+                              checked={effectiveWidth === "wide"}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) =>
+                                applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
+                              }
+                              aria-label="Full width"
+                            />
+                          </div>
+
+                          <div
+                            role="menuitemcheckbox"
+                            aria-checked={showToc}
+                            tabIndex={0}
+                            onClick={() => setShowToc((prev) => !prev)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setShowToc((prev) => !prev);
+                              }
+                            }}
+                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                          >
+                            <span className="flex items-center gap-2">
+                              <PikaIcon
+                                icon={LayoutGridStackLeftIcon}
+                                className="size-4 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                              <span>Table of contents</span>
+                            </span>
+                            <Switch
+                              size="sm"
+                              checked={showToc}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => setShowToc(Boolean(checked))}
+                              aria-label="Table of contents"
+                            />
+                          </div>
+
+                          <div
+                            role="menuitemcheckbox"
+                            aria-checked={propertiesOpen}
+                            tabIndex={0}
+                            onClick={() => setPropertiesOpen((prev) => !prev)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setPropertiesOpen((prev) => !prev);
+                              }
+                            }}
+                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                          >
+                            <span className="flex items-center gap-2">
+                              <PikaIcon
+                                icon={PaintBrushIcon}
+                                className="size-4 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                              <span>Page properties</span>
+                            </span>
+                            <Switch
+                              size="sm"
+                              checked={propertiesOpen}
+                              onClick={(e) => e.stopPropagation()}
+                              onCheckedChange={(checked) => setPropertiesOpen(Boolean(checked))}
+                              aria-label="Page properties"
+                            />
+                          </div>
+                        </div>
+
+                        <DropdownMenuSeparator className="my-1.5" />
+
+                        <DropdownMenuItem
+                          className="h-8 rounded-md px-1.5 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            setCoverPickerOpen(true);
+                          }}
+                        >
+                          <PikaIcon
+                            icon={PhotoImagePlusIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>{pageStyle.cover ? "Change cover" : "Add cover"}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="h-8 rounded-md px-1.5 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            setIconPickerOpen(true);
+                          }}
+                        >
+                          <PikaIcon
+                            icon={PaintBrushIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>{pageStyle.icon ? "Change icon" : "Add icon"}</span>
+                        </DropdownMenuItem>
+                        {coverDisplay?.kind === "image" && (
+                          <DropdownMenuItem
+                            className="h-8 rounded-md px-1.5 text-[13px]"
+                            onClick={() => {
+                              setStyleMenuOpen(false);
+                              setRepositionMode(true);
+                            }}
+                          >
+                            <PikaIcon
+                              icon={PhotoImagePlusIcon}
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span>Reposition cover</span>
+                          </DropdownMenuItem>
+                        )}
+                        {pageStyle.cover && (
+                          <DropdownMenuItem
+                            className="h-8 rounded-md px-1.5 text-[13px] text-destructive focus:text-destructive"
+                            onClick={() => applyPageStylePatch({ cover: null })}
+                          >
+                            <PikaIcon
+                              icon={DeleteDustbin01Icon}
+                              className="size-4"
+                              aria-hidden="true"
+                            />
+                            <span>Remove cover</span>
+                          </DropdownMenuItem>
+                        )}
+                        {pageStyle.icon && (
+                          <DropdownMenuItem
+                            className="h-8 rounded-md px-1.5 text-[13px] text-destructive focus:text-destructive"
+                            onClick={() => applyPageStylePatch({ icon: null })}
+                          >
+                            <PikaIcon
+                              icon={DeleteDustbin01Icon}
+                              className="size-4"
+                              aria-hidden="true"
+                            />
+                            <span>Remove icon</span>
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+
+                  <DropdownMenuSeparator className="my-1.5" />
+
+                  {/* Lock page toggle switch */}
+                  {matchesMenuSearch("lock", "read only", "unlock") && (
+                    <div
+                      role="menuitemcheckbox"
+                      aria-checked={isPageLocked}
+                      tabIndex={0}
+                      onClick={() => applyPageStylePatch({ locked: !isPageLocked })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          applyPageStylePatch({ locked: !isPageLocked });
+                        }
+                      }}
+                      className="flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-[13px] hover:bg-accent"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={isPageLocked ? LockCloseIcon : LockOpenIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Lock page</span>
+                      </span>
+                      <Switch
+                        size="sm"
+                        checked={isPageLocked}
+                        onClick={(e) => e.stopPropagation()}
+                        onCheckedChange={(checked) =>
+                          applyPageStylePatch({ locked: Boolean(checked) })
+                        }
+                        aria-label="Lock page"
+                      />
+                    </div>
+                  )}
+
+                  {onDeletePage && matchesMenuSearch("delete", "trash", "remove") && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      className="h-8 rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        onDeletePage(file);
+                      }}
+                    >
+                      <PikaIcon icon={DeleteDustbin01Icon} className="size-4" aria-hidden="true" />
+                      <span>Move to Trash</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  <DropdownMenuSeparator className="my-1.5" />
+
+                  {/* More submenu (matches Images 3 & 4, real Threadboard actions) */}
+                  {matchesMenuSearch(
+                    "more",
+                    "undo",
+                    "import",
+                    "export",
+                    "blocks",
+                    "split",
+                    "source",
+                    "canvas",
+                    "database",
+                    "link",
+                    "insert",
+                  ) && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="h-8 rounded-md px-2 text-[13px]">
+                        <span className="flex items-center gap-2.5">
+                          <PikaIcon
+                            icon={ThreeDotsMenuHorizontalIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>More</span>
+                        </span>
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent
+                        sideOffset={6}
+                        className="w-59 rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+                      >
+                        <DropdownMenuItem
+                          className="h-8 justify-between rounded-md px-2 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            handleUndoAction();
+                          }}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <PikaIcon
+                              icon={ArrowLeftIcon}
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span>Undo</span>
+                          </span>
+                          <span className="text-[11px] text-muted-foreground/80">Ctrl+Z</span>
+                        </DropdownMenuItem>
+
+                        {onImportMarkdown && (
+                          <DropdownMenuItem
+                            className="h-8 rounded-md px-2 text-[13px]"
+                            onClick={() => {
+                              setStyleMenuOpen(false);
+                              onImportMarkdown();
+                            }}
+                          >
+                            <PikaIcon
+                              icon={DownloadBarDownIcon}
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span>Import</span>
+                          </DropdownMenuItem>
+                        )}
+
+                        <DropdownMenuItem
+                          className="h-8 rounded-md px-2 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            onDownloadMarkdown();
+                          }}
+                        >
+                          <PikaIcon
+                            icon={UploadBarUpIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>Export</span>
+                        </DropdownMenuItem>
+
+                        <DropdownMenuSeparator className="my-1" />
+
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="px-2 py-1 text-[11px] text-muted-foreground">
+                            View mode
+                          </DropdownMenuLabel>
+                        </DropdownMenuGroup>
+                        <DropdownMenuRadioGroup
+                          value={viewMode}
+                          onValueChange={(value) =>
+                            setViewMode(value as "blocks" | "split" | "source")
+                          }
+                        >
+                          <DropdownMenuRadioItem value="blocks" className="h-8 text-[13px]">
+                            <PikaIcon icon={EyeOnIcon} className="size-3.5" aria-hidden="true" />
+                            <span>Blocks</span>
+                          </DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem value="split" className="h-8 text-[13px]">
+                            <PikaIcon icon={File02Icon} className="size-3.5" aria-hidden="true" />
+                            <span>Split Markdown</span>
+                          </DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem value="source" className="h-8 text-[13px]">
+                            <PikaIcon icon={CodeIcon} className="size-3.5" aria-hidden="true" />
+                            <span>Raw .md source</span>
+                          </DropdownMenuRadioItem>
+                        </DropdownMenuRadioGroup>
+
+                        <DropdownMenuSeparator className="my-1" />
+
+                        {viewMode !== "source" && (
+                          <DropdownMenuItem
+                            className="h-8 rounded-md px-2 text-[13px]"
+                            onClick={() => {
+                              setStyleMenuOpen(false);
+                              openSlashMenuRef.current?.();
+                            }}
+                          >
+                            <PikaIcon
+                              icon={PlusIcon}
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                            <span>Insert block (/)</span>
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          className="h-8 rounded-md px-2 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            setMultiLinkOpen(true);
+                          }}
+                        >
+                          <PikaIcon
+                            icon={LinkChainHorizontalIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>Link notes</span>
+                        </DropdownMenuItem>
+                        {viewMode !== "source" && (
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger className="h-8 rounded-md px-2 text-[13px]">
+                              <span className="flex items-center gap-2.5">
+                                <PikaIcon
+                                  icon={DatabaseIcon}
+                                  className="size-4 text-muted-foreground"
+                                  aria-hidden="true"
+                                />
+                                <span>Insert database</span>
+                              </span>
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="w-44">
+                              {(Object.keys(DB_VIEW_LABELS) as DbViewType[]).map((viewType) => (
+                                <DropdownMenuItem
+                                  key={viewType}
+                                  onClick={() => {
+                                    setStyleMenuOpen(false);
+                                    insertInlineDbRef.current?.(viewType);
+                                  }}
+                                >
+                                  {DB_VIEW_LABELS[viewType]} view
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
+                        <DropdownMenuItem
+                          className="h-8 rounded-md px-2 text-[13px]"
+                          onClick={() => {
+                            setStyleMenuOpen(false);
+                            onOpenOrCreateCanvas(file);
+                          }}
+                        >
+                          <PikaIcon
+                            icon={LayerThreeIcon}
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>Open / create canvas</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+
+                  <DropdownMenuSeparator className="my-1.5" />
+
+                  {/* Footer metadata matching Image 1 */}
+                  <div className="space-y-0.5 px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
+                    <p className="font-medium text-muted-foreground">Last edited</p>
+                    <p className="truncate text-foreground/75">{vaultName || "Local vault"}</p>
+                    <p>{lastEditedTimestamp}</p>
+                    {settings.showWordCount && (
+                      <p className="tabular-nums">{stats.wordCount} words</p>
+                    )}
+                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
-
-            <DropdownMenu open={styleMenuOpen} onOpenChange={setStyleMenuOpen}>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    title="Page style, cover, icon, and properties"
-                    aria-label="Page style"
-                    className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10"
-                  />
-                }
-              >
-                <PikaIcon
-                  icon={PaintBrushIcon}
-                  data-icon="inline-start"
-                  className="size-3.5"
-                  aria-hidden="true"
-                />
-                <span className="hidden md:inline">Style</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Page appearance</DropdownMenuLabel>
-                </DropdownMenuGroup>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setStyleMenuOpen(false);
-                    setCoverPickerOpen(true);
-                  }}
-                >
-                  <PikaIcon icon={PhotoImagePlusIcon} className="size-3.5" aria-hidden="true" />
-                  {pageStyle.cover ? "Change cover" : "Add cover"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    setStyleMenuOpen(false);
-                    setIconPickerOpen(true);
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-4 items-center justify-center leading-none"
-                  >
-                    {pageStyle.icon ? (
-                      <PageIconView
-                        icon={pageStyle.icon}
-                        className="text-sm"
-                        imageClassName="size-4 object-contain"
-                      />
-                    ) : (
-                      <span className="text-sm leading-none">😀</span>
-                    )}
-                  </span>
-                  {pageStyle.icon ? "Change icon" : "Add icon"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuCheckboxItem
-                  checked={propertiesOpen}
-                  onCheckedChange={(checked) => {
-                    setStyleMenuOpen(false);
-                    setPropertiesOpen(Boolean(checked));
-                  }}
-                >
-                  Page properties
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={effectiveWidth === "wide"}
-                  onCheckedChange={(checked) =>
-                    applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
-                  }
-                >
-                  Full width
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={pageStyle.smallText}
-                  onCheckedChange={(checked) =>
-                    applyPageStylePatch({ smallText: Boolean(checked) })
-                  }
-                >
-                  Small text
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>Page font</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuRadioGroup
-                      value={effectiveFont}
-                      onValueChange={(value) =>
-                        applyPageStylePatch({ pageFont: value as PageFontPreference })
-                      }
-                    >
-                      <DropdownMenuRadioItem value="sans">Default</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="serif">Serif</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="mono">Monospace</DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                {(pageStyle.cover || pageStyle.icon) && <DropdownMenuSeparator />}
-                {pageStyle.cover && (
-                  <DropdownMenuItem onClick={() => applyPageStylePatch({ cover: null })}>
-                    <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
-                    Remove cover
-                  </DropdownMenuItem>
-                )}
-                {pageStyle.icon && (
-                  <DropdownMenuItem onClick={() => applyPageStylePatch({ icon: null })}>
-                    <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
-                    Remove icon
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <div aria-hidden="true" className="mx-1 hidden h-4 w-px bg-border sm:block" />
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-pressed={file.pinned}
-              aria-label={file.pinned ? "Remove from favorites" : "Add to favorites"}
-              title={file.pinned ? "Remove from favorites" : "Add to favorites"}
-              onClick={onTogglePin}
-              className={cn(
-                "size-8 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10",
-                file.pinned
-                  ? "text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
-                  : "text-muted-foreground hover:bg-surface hover:text-foreground",
-              )}
-            >
-              <PikaIcon icon={StarIcon} className="size-4" aria-hidden="true" />
-            </Button>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={onDownloadMarkdown}
-              aria-label="Export as Markdown"
-              title="Export as Markdown"
-              className="size-8 rounded-md text-muted-foreground hover:bg-surface hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:min-w-10"
-            >
-              <PikaIcon icon={DownloadBarDownIcon} className="size-4" aria-hidden="true" />
-            </Button>
-
-            {settings.showOutline && viewMode !== "source" && (
-              <Sheet>
-                <SheetTrigger
-                  aria-label="Outline and linked notes"
-                  title="Outline and linked notes"
-                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple xl:hidden pointer-coarse:min-h-10 pointer-coarse:min-w-10"
-                >
-                  <PikaIcon icon={LayoutGridStackLeftIcon} className="size-4" aria-hidden="true" />
-                </SheetTrigger>
-                <SheetContent side="right" className="w-72 overflow-y-auto p-5">
-                  <SheetHeader className="p-0 pb-4">
-                    <SheetTitle className="text-sm font-semibold">Page Outline</SheetTitle>
-                  </SheetHeader>
-                  <OutlinePanelContent
-                    stats={stats}
-                    backlinks={backlinks}
-                    onJumpToHeading={handleJumpToHeading}
-                    onOpenWikiLink={onOpenWikiLink}
-                  />
-                </SheetContent>
-              </Sheet>
-            )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Main Editor Canvas + Sticky Right Outline Sidebar (only editor column scrolls) */}
+      {/* Main Editor Canvas + Quiet Optional Outline Rail */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto py-6 sm:py-8">
-          <div className={cn("mx-auto w-full", containerWidthClass)}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/* Full-bleed edge-to-edge cover banner (spans entire editor pane width) */}
+          {viewMode !== "source" && coverDisplay && (
+            <div
+              className={cn(
+                "group/cover relative h-60 w-full shrink-0 overflow-hidden bg-surface sm:h-67 md:h-75",
+                repositionMode && coverDisplay.kind === "image" && "cursor-ns-resize touch-none",
+              )}
+              style={coverDisplay.kind === "image" ? undefined : { background: coverDisplay.css }}
+              onPointerDown={handleCoverPointerDown}
+              onPointerMove={handleCoverPointerMove}
+              onPointerUp={handleCoverPointerUp}
+              onPointerCancel={handleCoverPointerUp}
+            >
+              {coverDisplay.kind === "image" && resolvedCoverUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={resolvedCoverUrl}
+                  alt=""
+                  draggable={false}
+                  className="pointer-events-none size-full object-cover"
+                  style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
+                />
+              )}
+              {repositionMode && coverDisplay.kind === "image" && (
+                <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center px-3">
+                  <span className="rounded-md bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+                    Drag image to reposition
+                  </span>
+                </div>
+              )}
+              <div className="absolute top-3 right-3 flex items-center gap-1.5 sm:right-5">
+                {repositionMode && coverDisplay.kind === "image" && (
+                  <div className="flex items-center gap-2 rounded-md border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
+                    <label htmlFor="modus-inline-cover-position" className="sr-only">
+                      Cover vertical position
+                    </label>
+                    <input
+                      id="modus-inline-cover-position"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={effectiveCoverPosition}
+                      onChange={(e) => {
+                        const next = Number(e.target.value);
+                        dragPositionRef.current = next;
+                        setDragPosition(next);
+                        applyPageStylePatch({ coverPosition: next });
+                      }}
+                      className="h-1.5 w-24 cursor-pointer accent-white"
+                    />
+                    <span className="font-mono">{effectiveCoverPosition}%</span>
+                    <button
+                      type="button"
+                      onClick={() => setRepositionMode(false)}
+                      className="min-h-6 cursor-pointer rounded px-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      Done
+                    </button>
+                  </div>
+                )}
+                <div
+                  className={cn(
+                    "flex items-center divide-x divide-white/15 overflow-hidden rounded-md border border-white/15 bg-black/65 text-[12px] font-medium text-white backdrop-blur-sm transition-opacity",
+                    repositionMode
+                      ? "opacity-100"
+                      : "opacity-0 focus-within:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setCoverPickerOpen(true)}
+                    className="inline-flex min-h-7 cursor-pointer items-center px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                  >
+                    Change
+                  </button>
+                  {coverDisplay.kind === "image" && (
+                    <button
+                      type="button"
+                      onClick={() => setRepositionMode((v) => !v)}
+                      title={repositionMode ? "Finish repositioning" : "Reposition cover"}
+                      className="inline-flex min-h-7 cursor-pointer items-center gap-1 px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      <span>{repositionMode ? "Done" : "Reposition"}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyPageStylePatch({ cover: null });
+                      setRepositionMode(false);
+                    }}
+                    aria-label="Remove cover"
+                    title="Remove cover"
+                    className="inline-flex min-h-7 cursor-pointer items-center px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                  >
+                    <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "group/page-top mx-auto flex w-full flex-1 flex-col px-2 pb-10 sm:px-4",
+              containerWidthClass,
+              coverDisplay && viewMode !== "source" ? "pt-0" : "pt-10 sm:pt-14",
+            )}
+          >
             {viewMode !== "source" && (
               <div
                 className={cn(
-                  "group/page-header relative",
+                  "relative",
                   (pageStyle.icon || coverDisplay) && "modus-page-decorated",
                 )}
               >
-                {coverDisplay && (
+                <div className="flex items-end justify-between gap-2 px-3 sm:px-4">
                   <div
-                    className={cn(
-                      "relative -mt-6 h-44 overflow-hidden border-b border-border/70 bg-surface sm:-mt-8 sm:h-56 md:h-64",
-                      repositionMode &&
-                        coverDisplay.kind === "image" &&
-                        "cursor-ns-resize touch-none",
-                    )}
-                    style={
-                      coverDisplay.kind === "image" ? undefined : { background: coverDisplay.css }
-                    }
-                    onPointerDown={handleCoverPointerDown}
-                    onPointerMove={handleCoverPointerMove}
-                    onPointerUp={handleCoverPointerUp}
-                    onPointerCancel={handleCoverPointerUp}
+                    className={cn("min-w-0", coverDisplay && pageStyle.icon ? "-mt-10" : "pt-3")}
                   >
-                    {coverDisplay.kind === "image" && resolvedCoverUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={resolvedCoverUrl}
-                        alt=""
-                        draggable={false}
-                        className="pointer-events-none size-full object-cover"
-                        style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
+                    {pageStyle.icon ? (
+                      <PageIconPickerPopover
+                        icon={pageStyle.icon}
+                        onSelect={(icon) => applyPageStylePatch({ icon })}
+                        onRemove={() => applyPageStylePatch({ icon: null })}
+                        onUpload={handleUploadIcon}
+                        uploading={iconUploading}
+                        uploadError={iconUploadError}
+                        open={iconPickerOpen}
+                        onOpenChange={(next) => {
+                          setIconPickerOpen(next);
+                          if (next) setIconUploadError(null);
+                        }}
+                        trigger={
+                          <button
+                            type="button"
+                            aria-label="Change page icon"
+                            title="Change icon"
+                            className="relative inline-flex size-20 cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.5rem] leading-none transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-brand-purple"
+                          >
+                            <span className="relative z-1 flex size-full items-center justify-center">
+                              <PageIconView
+                                icon={pageStyle.icon}
+                                className="text-[4.5rem] leading-none"
+                                imageClassName="size-[4.75rem] rounded-2xl border border-border/70 bg-background object-cover"
+                              />
+                            </span>
+                          </button>
+                        }
+                        align="start"
                       />
-                    )}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-black/35 to-transparent" />
-                    <div className="absolute right-3 bottom-3 flex items-center gap-1.5 sm:right-6">
-                      {repositionMode && coverDisplay.kind === "image" && (
-                        <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-black/55 px-2.5 py-1.5 text-[11px] text-white backdrop-blur-sm">
-                          <label htmlFor="modus-inline-cover-position" className="sr-only">
-                            Cover vertical position
-                          </label>
-                          <input
-                            id="modus-inline-cover-position"
-                            type="range"
-                            min={0}
-                            max={100}
-                            value={effectiveCoverPosition}
-                            onChange={(e) => {
-                              const next = Number(e.target.value);
-                              dragPositionRef.current = next;
-                              setDragPosition(next);
-                              applyPageStylePatch({ coverPosition: next });
-                            }}
-                            className="h-1.5 w-24 cursor-pointer accent-white"
-                          />
-                          <span className="font-mono">{effectiveCoverPosition}%</span>
-                          <button
-                            type="button"
-                            onClick={() => setRepositionMode(false)}
-                            className="min-h-6 cursor-pointer rounded px-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-white"
-                          >
-                            Done
-                          </button>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-0.5 rounded-lg border border-white/25 bg-black/50 p-0.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm transition-opacity focus-within:opacity-100 group-hover/page-header:opacity-100 [@media(hover:hover)]:opacity-0">
-                        {coverDisplay.kind === "image" && (
-                          <button
-                            type="button"
-                            onClick={() => setRepositionMode((v) => !v)}
-                            title={repositionMode ? "Finish repositioning" : "Reposition cover"}
-                            className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                          >
-                            <PikaIcon
-                              icon={FilterVerticalIcon}
-                              className="size-3"
-                              aria-hidden="true"
-                            />
-                            <span>{repositionMode ? "Done" : "Reposition"}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setCoverPickerOpen(true)}
-                          className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                        >
-                          Change
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
+                    ) : (
+                      <div className="flex items-center gap-1 opacity-65 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                        <PageIconPickerPopover
+                          icon={pageStyle.icon}
+                          onSelect={(icon) => applyPageStylePatch({ icon })}
+                          onRemove={() => applyPageStylePatch({ icon: null })}
+                          onUpload={handleUploadIcon}
+                          uploading={iconUploading}
+                          uploadError={iconUploadError}
+                          open={iconPickerOpen}
+                          onOpenChange={(next) => {
+                            setIconPickerOpen(next);
+                            if (next) setIconUploadError(null);
+                          }}
+                          trigger={iconPickerTrigger}
+                          align="start"
+                        />
+                        <PageCoverPickerPopover
+                          cover={pageStyle.cover}
+                          coverDisplay={coverDisplay}
+                          coverPosition={pageStyle.coverPosition}
+                          onSelect={(cover) => {
+                            applyPageStylePatch({ cover });
+                            setRepositionMode(false);
+                          }}
+                          onRemove={() => {
                             applyPageStylePatch({ cover: null });
                             setRepositionMode(false);
                           }}
-                          className="inline-flex min-h-7 cursor-pointer items-center rounded-md px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                        >
-                          Remove
-                        </button>
+                          onChangePosition={(position) =>
+                            applyPageStylePatch({ coverPosition: position })
+                          }
+                          onUpload={handleUploadCover}
+                          uploading={coverUploading}
+                          uploadError={coverUploadError}
+                          open={coverPickerOpen}
+                          onOpenChange={setCoverPickerOpen}
+                          trigger={coverPickerTrigger}
+                          align="start"
+                        />
                       </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-end justify-between gap-2 px-3 sm:px-4">
-                  <div className={cn("min-w-0", coverDisplay ? "-mt-10" : "pt-1")}>
-                    {pageStyle.icon ? (
-                      <button
-                        type="button"
-                        onClick={() => setIconPickerOpen(true)}
-                        aria-label="Change page icon"
-                        title="Change icon"
-                        className="relative inline-flex size-19 cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.25rem] leading-none transition-[background-color,border-color,box-shadow] hover:bg-background/75 hover:shadow-xs focus-visible:outline-2 focus-visible:outline-brand-purple"
-                      >
-                        <span className="relative z-1 flex size-full items-center justify-center">
-                          <PageIconView
-                            icon={pageStyle.icon}
-                            className="text-[4.25rem] leading-none"
-                            imageClassName="size-[4.5rem] rounded-2xl border border-border/70 bg-background/70 object-cover shadow-sm"
-                          />
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setIconPickerOpen(true)}
-                        aria-label="Add page icon"
-                        className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground opacity-75 transition hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple group-hover/page-header:opacity-100"
-                      >
-                        <span aria-hidden="true" className="text-sm leading-none">
-                          😀
-                        </span>
-                        <span>Add icon</span>
-                      </button>
                     )}
                   </div>
-                  <div className="mb-1 flex shrink-0 items-center gap-1 opacity-75 transition-opacity focus-within:opacity-100 group-hover/page-header:opacity-100">
-                    <PageIconPickerPopover
-                      icon={pageStyle.icon}
-                      onSelect={(icon) => applyPageStylePatch({ icon })}
-                      onRemove={() => applyPageStylePatch({ icon: null })}
-                      onUpload={handleUploadIcon}
-                      uploading={iconUploading}
-                      uploadError={iconUploadError}
-                      open={iconPickerOpen}
-                      onOpenChange={(next) => {
-                        setIconPickerOpen(next);
-                        if (next) setIconUploadError(null);
-                      }}
-                      trigger={iconPickerTrigger}
-                      align="end"
-                    />
-                    <PageCoverPickerPopover
-                      cover={pageStyle.cover}
-                      coverDisplay={coverDisplay}
-                      coverPosition={pageStyle.coverPosition}
-                      onSelect={(cover) => {
-                        applyPageStylePatch({ cover });
-                        setRepositionMode(false);
-                      }}
-                      onRemove={() => {
-                        applyPageStylePatch({ cover: null });
-                        setRepositionMode(false);
-                      }}
-                      onChangePosition={(position) =>
-                        applyPageStylePatch({ coverPosition: position })
-                      }
-                      onUpload={handleUploadCover}
-                      uploading={coverUploading}
-                      uploadError={coverUploadError}
-                      open={coverPickerOpen}
-                      onOpenChange={setCoverPickerOpen}
-                      trigger={coverPickerTrigger}
-                      align="end"
-                    />
-                  </div>
+                  {pageStyle.icon && (
+                    <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                      <PageCoverPickerPopover
+                        cover={pageStyle.cover}
+                        coverDisplay={coverDisplay}
+                        coverPosition={pageStyle.coverPosition}
+                        onSelect={(cover) => {
+                          applyPageStylePatch({ cover });
+                          setRepositionMode(false);
+                        }}
+                        onRemove={() => {
+                          applyPageStylePatch({ cover: null });
+                          setRepositionMode(false);
+                        }}
+                        onChangePosition={(position) =>
+                          applyPageStylePatch({ coverPosition: position })
+                        }
+                        onUpload={handleUploadCover}
+                        uploading={coverUploading}
+                        uploadError={coverUploadError}
+                        open={coverPickerOpen}
+                        onOpenChange={setCoverPickerOpen}
+                        trigger={coverPickerTrigger}
+                        align="end"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {propertiesOpen && (
@@ -1107,29 +1840,59 @@ function BlockEditorSession({
               )}
 
             <div
-              className={
-                viewMode === "split" ? "grid gap-6 lg:grid-cols-2 lg:items-start" : "block"
-              }
+              ref={editorColumnRef}
+              className={cn(
+                "flex-1",
+                viewMode === "split" ? "grid gap-6 lg:grid-cols-2 lg:items-start" : "block",
+              )}
             >
               {/* BlockNote Notion-Style Visual Editor */}
               {viewMode !== "source" && (
-                <BlockNoteSurface
-                  markdownBody={bodyDraft}
-                  externalRevision={externalRevision}
-                  fontStyle={effectiveFont}
-                  fontSize={effectiveFontSize}
-                  vaultFiles={allFiles}
-                  currentFilePath={file.path}
-                  settings={settings}
-                  onOpenWikiLink={onOpenWikiLink}
-                  onCreateStandaloneNote={onCreateStandaloneNote}
-                  onUpdateExternalFile={onUpdateExternalFile}
-                  onChangeBody={handleBlockNoteBodyChange}
-                  scrollHandlerRef={headingScrollRef}
-                  openSlashMenuRef={openSlashMenuRef}
-                  insertLinksTextRef={insertLinksTextRef}
-                  insertInlineDbRef={insertInlineDbRef}
-                />
+                <div className="min-w-0">
+                  <div className="px-3 pt-3 pb-1 sm:px-4">
+                    <textarea
+                      ref={titleInputRef}
+                      rows={1}
+                      value={titleDraft}
+                      readOnly={isPageLocked}
+                      onChange={(e) => handleTitleChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          const editable = editorColumnRef.current?.querySelector(
+                            '.bn-editor [contenteditable="true"]',
+                          );
+                          if (editable instanceof HTMLElement) {
+                            editable.focus();
+                          }
+                        }
+                      }}
+                      placeholder={titlePlaceholder}
+                      aria-label="Page title"
+                      className="w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none placeholder:text-muted-foreground/38"
+                    />
+                  </div>
+                  <BlockNoteSurface
+                    markdownBody={bodyDraft}
+                    editable={!isPageLocked}
+                    externalRevision={externalRevision}
+                    fontStyle={effectiveFont}
+                    fontSize={effectiveFontSize}
+                    vaultFiles={allFiles}
+                    currentFilePath={file.path}
+                    settings={settings}
+                    onOpenWikiLink={onOpenWikiLink}
+                    onCreateStandaloneNote={onCreateStandaloneNote}
+                    onUpdateExternalFile={onUpdateExternalFile}
+                    onOpenOrCreateCanvas={() => onOpenOrCreateCanvas(file)}
+                    onImportMarkdown={onImportMarkdown}
+                    onChangeBody={handleBlockNoteBodyChange}
+                    scrollHandlerRef={headingScrollRef}
+                    openSlashMenuRef={openSlashMenuRef}
+                    insertLinksTextRef={insertLinksTextRef}
+                    insertInlineDbRef={insertInlineDbRef}
+                  />
+                </div>
               )}
 
               {/* Live Markdown Source Editor (Split or Raw `.md` mode) */}
@@ -1141,6 +1904,7 @@ function BlockEditorSession({
                   </div>
                   <textarea
                     value={rawSource}
+                    readOnly={isPageLocked}
                     aria-label="Raw Markdown source editor"
                     onChange={(e) => handleRawMarkdownChange(e.target.value)}
                     rows={22}
@@ -1153,11 +1917,11 @@ function BlockEditorSession({
           </div>
         </div>
 
-        {/* Optional Sticky Outline & Backlinks Side Panel */}
-        {settings.showOutline && viewMode !== "source" && (
+        {/* Sticky Outline & Backlinks Side Panel (shown on desktop only when content exists) */}
+        {showToc && viewMode !== "source" && hasOutlineContent && (
           <aside
             aria-label="Document outline and linked notes"
-            className="hidden h-full w-60 shrink-0 overflow-y-auto border-l border-border bg-surface/35 p-4 xl:block"
+            className="hidden h-full w-60 shrink-0 overflow-y-auto border-l border-border bg-sidebar/40 p-4 xl:block"
           >
             <OutlinePanelContent
               stats={stats}
@@ -1168,6 +1932,26 @@ function BlockEditorSession({
           </aside>
         )}
       </div>
+
+      <Sheet open={outlineOpen} onOpenChange={setOutlineOpen}>
+        <SheetContent side="right" className="w-72 overflow-y-auto p-5">
+          <SheetHeader className="p-0 pb-4">
+            <SheetTitle className="text-sm font-semibold">Page Outline</SheetTitle>
+          </SheetHeader>
+          <OutlinePanelContent
+            stats={stats}
+            backlinks={backlinks}
+            onJumpToHeading={(idx, text) => {
+              setOutlineOpen(false);
+              handleJumpToHeading(idx, text);
+            }}
+            onOpenWikiLink={(target) => {
+              setOutlineOpen(false);
+              onOpenWikiLink(target);
+            }}
+          />
+        </SheetContent>
+      </Sheet>
 
       <VaultMultiLinkDialog
         open={multiLinkOpen}

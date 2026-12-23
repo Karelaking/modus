@@ -37,6 +37,9 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["@pikaicons/core-free", "@pikaicons/react", "@base-ui/react"],
   },
+  outputFileTracingIncludes: {
+    "/api/banners": ["./public/banners/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

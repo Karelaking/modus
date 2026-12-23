@@ -10,6 +10,7 @@ export interface PageStyle {
   pageWidth: PageWidthPreference | null;
   pageFont: PageFontPreference | null;
   smallText: boolean;
+  locked: boolean;
 }
 
 export interface PageStylePatch {
@@ -19,6 +20,7 @@ export interface PageStylePatch {
   pageWidth?: PageWidthPreference | null;
   pageFont?: PageFontPreference | null;
   smallText?: boolean;
+  locked?: boolean;
 }
 
 export interface PageProperty {
@@ -56,6 +58,8 @@ const STYLE_KEYS = new Set([
   "pagewidth",
   "pagefont",
   "smalltext",
+  "locked",
+  "id",
 ]);
 
 export const COVER_GRADIENT_PRESETS: readonly CoverPreset[] = [
@@ -218,11 +222,45 @@ function setFrontmatterScalar(
   return combineMarkdownFrontmatter(nextFm, body);
 }
 
-/** Accepts vault assets, remote http(s) images, and inline base64 raster/SVG data URLs. */
+const LOCAL_BANNER_EXT_RE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
+
+/** Accepts safe local `/banners/...` paths with no traversal, backslashes, or query/hash parts. */
+function isSafeLocalBannerPath(value: string): boolean {
+  if (!value.startsWith("/banners/")) return false;
+  if (value.includes("\\") || value.includes("?") || value.includes("#")) return false;
+  const rawRest = value.slice("/banners/".length);
+  if (!rawRest || rawRest.startsWith("/")) return false;
+  const parts = rawRest.split("/");
+  for (const part of parts) {
+    if (!part) return false;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(part);
+    } catch {
+      return false;
+    }
+    if (
+      !decoded ||
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.startsWith(".") ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      /[\u0000-\u001f\u007f<>:"|?*]/.test(decoded)
+    ) {
+      return false;
+    }
+  }
+  const lastDecoded = decodeURIComponent(parts[parts.length - 1]);
+  return LOCAL_BANNER_EXT_RE.test(lastDecoded);
+}
+
+/** Accepts local `/banners/...` assets, vault assets, remote http(s) images, and inline base64 raster/SVG data URLs. */
 function sanitizeImageSource(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const value = raw.trim().replace(/[\u0000-\u001f\u007f]/g, "");
   if (!value) return null;
+  if (isSafeLocalBannerPath(value)) return value;
   if (isModusAssetUrl(value)) return value;
   if (/^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(value)) {
     return value;
@@ -302,6 +340,7 @@ export function parsePageStyle(raw: string): PageStyle {
     rawFont === "sans" || rawFont === "serif" || rawFont === "mono" ? rawFont : null;
 
   const rawSmallText = readFrontmatterValue(lines, ["smallText"])?.toLowerCase();
+  const rawLocked = readFrontmatterValue(lines, ["locked"])?.toLowerCase();
 
   return {
     icon: sanitizePageIcon(readFrontmatterValue(lines, ["icon", "emoji", "pageIcon"])),
@@ -312,6 +351,7 @@ export function parsePageStyle(raw: string): PageStyle {
     pageWidth,
     pageFont,
     smallText: rawSmallText === "true" || rawSmallText === "yes",
+    locked: rawLocked === "true" || rawLocked === "yes",
   };
 }
 
@@ -349,6 +389,9 @@ export function updatePageStyle(raw: string, patch: PageStylePatch): string {
   }
   if (patch.smallText !== undefined) {
     next = setFrontmatterScalar(next, "smallText", patch.smallText ? "true" : null, ["smallText"]);
+  }
+  if (patch.locked !== undefined) {
+    next = setFrontmatterScalar(next, "locked", patch.locked ? "true" : null, ["locked"]);
   }
   return next;
 }

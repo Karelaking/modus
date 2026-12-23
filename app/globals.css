@@ -111,13 +111,13 @@
   --section-y-compact: clamp(2rem, 3.5vw, 3rem);
   --radius: 0.625rem;
 
-  /* Bold tonal Notion-like neutral surfaces & soft charcoal ink */
-  --background: oklch(0.935 0.004 285);
-  --foreground: oklch(0.215 0.005 280);
-  --surface: oklch(0.968 0.002 285);
-  --surface-foreground: oklch(0.215 0.005 280);
+  /* Matte warm-white Notion-like neutral surfaces & soft charcoal ink */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.24 0.004 80);
+  --surface: oklch(0.968 0.002 90);
+  --surface-foreground: oklch(0.24 0.004 80);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.215 0.005 280);
+  --card-foreground: oklch(0.24 0.004 80);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.215 0.005 280);
 
@@ -185,25 +185,25 @@
 .dark {
   color-scheme: dark;
 
-  /* Bold obsidian-neutral surfaces & soft off-white ink (between black & white) */
-  --background: oklch(0.125 0.004 280);
-  --foreground: oklch(0.905 0.003 90);
-  --surface: oklch(0.168 0.005 280);
-  --surface-foreground: oklch(0.905 0.003 90);
-  --card: oklch(0.205 0.006 280);
-  --card-foreground: oklch(0.905 0.003 90);
-  --popover: oklch(0.235 0.006 280);
-  --popover-foreground: oklch(0.92 0.003 90);
+  /* Matte neutral charcoal surfaces inspired by calm modern editors */
+  --background: oklch(0.213 0 0);
+  --foreground: oklch(0.915 0 0);
+  --surface: oklch(0.264 0 0);
+  --surface-foreground: oklch(0.915 0 0);
+  --card: oklch(0.252 0 0);
+  --card-foreground: oklch(0.915 0 0);
+  --popover: oklch(0.275 0 0);
+  --popover-foreground: oklch(0.925 0 0);
 
   /* Actions & neutral hierarchy */
-  --primary: oklch(0.9 0.003 90);
-  --primary-foreground: oklch(0.14 0.004 280);
-  --secondary: oklch(0.235 0.005 280);
-  --secondary-foreground: oklch(0.905 0.003 90);
-  --muted: oklch(0.22 0.005 280);
-  --muted-foreground: oklch(0.71 0.004 90);
-  --accent: oklch(0.26 0.006 280);
-  --accent-foreground: oklch(0.92 0.003 90);
+  --primary: oklch(0.91 0 0);
+  --primary-foreground: oklch(0.2 0 0);
+  --secondary: oklch(0.275 0 0);
+  --secondary-foreground: oklch(0.91 0 0);
+  --muted: oklch(0.268 0 0);
+  --muted-foreground: oklch(0.665 0 0);
+  --accent: oklch(0.295 0 0);
+  --accent-foreground: oklch(0.93 0 0);
 
   /* Single restrained brand color: Purple shades (bright + muted) */
   --brand-purple: oklch(0.76 0.15 290);
@@ -224,10 +224,10 @@
   --warning-foreground: oklch(0.175 0.003 260);
 
   /* Structural borders & rails */
-  --border: oklch(1 0 0 / 11%);
-  --rail: oklch(1 0 0 / 10%);
-  --rail-intersection: oklch(1 0 0 / 24%);
-  --input: oklch(1 0 0 / 15%);
+  --border: oklch(1 0 0 / 8%);
+  --rail: oklch(1 0 0 / 8%);
+  --rail-intersection: oklch(1 0 0 / 20%);
+  --input: oklch(1 0 0 / 12%);
   --ring: var(--brand-purple);
 
   /* Charts */
@@ -237,19 +237,19 @@
   --chart-4: oklch(0.42 0.004 260);
   --chart-5: oklch(0.82 0.003 90);
 
-  /* Sidebar */
-  --sidebar: oklch(0.195 0.004 260);
-  --sidebar-foreground: oklch(0.895 0.003 90);
+  /* Sidebar (#202020 rail against #191919 editor canvas) */
+  --sidebar: oklch(0.244 0 0);
+  --sidebar-foreground: oklch(0.89 0 0);
   --sidebar-primary: var(--brand-purple);
   --sidebar-primary-foreground: var(--brand-purple-foreground);
-  --sidebar-accent: oklch(0.26 0.005 260);
-  --sidebar-accent-foreground: oklch(0.91 0.003 90);
-  --sidebar-border: oklch(1 0 0 / 11%);
+  --sidebar-accent: oklch(0.293 0 0);
+  --sidebar-accent-foreground: oklch(0.94 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: var(--brand-purple);
 
   /* Native browser UI tokens */
-  --scrollbar-thumb: oklch(0.44 0.004 260);
-  --scrollbar-track: oklch(0.2 0.004 260);
+  --scrollbar-thumb: oklch(0.39 0 0);
+  --scrollbar-track: oklch(0.213 0 0);
 }
 
 /* ==========================================================================
@@ -580,6 +580,11 @@
   }
 }
 
+.modus-blocknote .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
+  font-style: normal;
+}
+
 .modus-blocknote.modus-bn-sm .bn-default-styles {
   font-size: 0.9rem;
 }
@@ -617,11 +622,12 @@
   font-weight: 700;
 }
 
-/* Keep emoji/symbol page icons crisp and centered over covers. */
+/* Keep emoji/symbol page icons crisp, centered, and rendered with native OS emoji artwork. */
 .modus-page-icon-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji", sans-serif;
   line-height: 1;
   text-rendering: geometricPrecision;
   -webkit-font-smoothing: antialiased;

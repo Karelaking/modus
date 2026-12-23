@@ -23,6 +23,7 @@ import {
 } from "@/lib/modus-db";
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
 import { getPageIcon } from "@/lib/modus-page-style";
+import { generatePageId, isPageIdFileName } from "@/lib/modus-routes";
 import {
   hasDisallowedBinaryControlChars,
   isSafeVaultPath,
@@ -344,9 +345,143 @@ export function createInitialConfig(
   };
 }
 
+interface HandleWithRemove extends FileSystemHandle {
+  remove?: (options?: { recursive?: boolean }) => Promise<void>;
+}
+
 interface DirHandleWithPermissions extends FileSystemDirectoryHandle {
   queryPermission?: (descriptor: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
   requestPermission?: (descriptor: { mode: "read" | "readwrite" }) => Promise<PermissionState>;
+  remove?: (options?: { recursive?: boolean }) => Promise<void>;
+}
+
+type RemoveDiskEntryResult = "deleted" | "not-found" | "unsupported";
+
+function isDomErrorName(err: unknown, name: string): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "name" in err &&
+    (err as { name?: unknown }).name === name
+  );
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  return isDomErrorName(err, "NotAllowedError") || isDomErrorName(err, "SecurityError");
+}
+
+function isValidDirectoryHandle(handle: unknown): handle is DirHandleWithPermissions {
+  return (
+    typeof handle === "object" &&
+    handle !== null &&
+    typeof (handle as FileSystemDirectoryHandle).getDirectoryHandle === "function" &&
+    typeof (handle as FileSystemDirectoryHandle).getFileHandle === "function"
+  );
+}
+
+function getAncestorFolders(folderPath: string): string[] {
+  const clean = normalizeVaultPath(folderPath);
+  if (!clean) return [];
+  const parts = clean.split("/");
+  const ancestors: string[] = [];
+  let acc = "";
+  for (const part of parts) {
+    acc = acc ? `${acc}/${part}` : part;
+    ancestors.push(acc);
+  }
+  return ancestors;
+}
+
+function isPathInsideFolder(candidatePath: string, folderPath: string): boolean {
+  return candidatePath === folderPath || candidatePath.startsWith(`${folderPath}/`);
+}
+
+function sortVaultFiles(files: VaultFileRecord[]): VaultFileRecord[] {
+  return files.toSorted(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  );
+}
+
+function sortVaultFolders(folders: Iterable<string>): string[] {
+  return Array.from(new Set(folders)).toSorted((a, b) => a.localeCompare(b));
+}
+
+function hasPendingMutations(
+  snapshot: Pick<
+    CachedVaultSnapshot,
+    "configDirty" | "dirtyPaths" | "dirtyFolders" | "deletedPaths" | "deletedFolders"
+  >,
+): boolean {
+  return Boolean(
+    snapshot.configDirty ||
+      (snapshot.dirtyPaths && snapshot.dirtyPaths.length > 0) ||
+      (snapshot.dirtyFolders && snapshot.dirtyFolders.length > 0) ||
+      (snapshot.deletedPaths && snapshot.deletedPaths.length > 0) ||
+      (snapshot.deletedFolders && snapshot.deletedFolders.length > 0),
+  );
+}
+
+const UNSUPPORTED_DELETE_ERROR =
+  "This browser does not support deleting items directly from the connected folder. Remove it in your file manager, then refresh.";
+
+async function canRemoveDiskEntry(
+  dir: DirHandleWithPermissions,
+  name: string,
+  options?: { recursive?: boolean },
+): Promise<boolean> {
+  if (typeof dir.removeEntry === "function") {
+    return true;
+  }
+  try {
+    const entry = (
+      options?.recursive
+        ? await dir.getDirectoryHandle(name, { create: false })
+        : await dir.getFileHandle(name, { create: false })
+    ) as HandleWithRemove;
+    return typeof entry.remove === "function";
+  } catch (err) {
+    if (isDomErrorName(err, "NotFoundError")) {
+      return true;
+    }
+    return false;
+  }
+}
+
+async function removeDiskEntry(
+  dir: DirHandleWithPermissions,
+  name: string,
+  options?: { recursive?: boolean },
+): Promise<RemoveDiskEntryResult> {
+  if (typeof dir.removeEntry === "function") {
+    try {
+      await dir.removeEntry(name, options);
+      return "deleted";
+    } catch (err) {
+      if (isDomErrorName(err, "NotFoundError")) {
+        return "not-found";
+      }
+      throw err;
+    }
+  }
+
+  // Fallback to FileSystemHandle.remove() for environments missing dir.removeEntry
+  try {
+    const entry = (
+      options?.recursive
+        ? await dir.getDirectoryHandle(name, { create: false })
+        : await dir.getFileHandle(name, { create: false })
+    ) as HandleWithRemove;
+    if (typeof entry.remove === "function") {
+      await entry.remove(options);
+      return "deleted";
+    }
+    return "unsupported";
+  } catch (err) {
+    if (isDomErrorName(err, "NotFoundError")) {
+      return "not-found";
+    }
+    throw err;
+  }
 }
 
 const IDB_NAME = "modus-vault-db";
@@ -396,6 +531,7 @@ interface CachedVaultSnapshot {
   pendingSync?: boolean;
   configDirty?: boolean;
   dirtyPaths?: string[];
+  dirtyFolders?: string[];
   deletedPaths?: string[];
   deletedFolders?: string[];
   cachedAt: string;
@@ -664,6 +800,9 @@ export function getDisplayTitle(fileName: string, content?: string): string {
     const h1 = content.match(/^#\s+(.+)$/m);
     if (h1?.[1]?.trim()) return h1[1].trim();
   }
+  if (isPageIdFileName(fileName)) {
+    return "";
+  }
   return stripVaultExtension(fileName);
 }
 
@@ -758,13 +897,21 @@ interface ActiveRuntime {
   vaultPath: string;
   dirHandle?: DirHandleWithPermissions;
   cachedConfig?: ModusVaultConfig | null;
+  cachedFiles: VaultFileRecord[] | null;
+  cachedFolders: string[] | null;
+  cachedPermissionState?: PermissionState;
+  cachedSyncSource?: "disk" | "browser-cache";
   hasPendingCacheSync?: boolean;
   diskFileCache: Map<string, DiskFileCacheEntry>;
+  dirHandleCache: Map<string, DirHandleWithPermissions>;
 }
 
 let runtime: ActiveRuntime | null = null;
 let configWriteQueue: Promise<unknown> = Promise.resolve();
+let cacheWriteQueue: Promise<unknown> = Promise.resolve();
 let mapWriteQueue: Promise<void> = Promise.resolve();
+let flushInFlight: { vaultId: string; promise: Promise<void> } | null = null;
+let snapshotLoadInFlight: { vaultId: string; promise: Promise<VaultConnectionState> } | null = null;
 let mapPersistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingMapTask: {
   vaultId: string;
@@ -772,6 +919,76 @@ let pendingMapTask: {
   files: VaultFileRecord[];
 } | null = null;
 const lastMapSignatureByVault = new Map<string, string>();
+const DISK_FLUSH_CONCURRENCY = 4;
+
+function runSerializedCacheTask<T>(task: () => Promise<T>): Promise<T> {
+  const next = cacheWriteQueue.then(task, task);
+  cacheWriteQueue = next.catch(() => undefined);
+  return next;
+}
+
+function createRuntimeState(params: {
+  vaultId: string;
+  vaultName: string;
+  vaultPath: string;
+  dirHandle?: DirHandleWithPermissions;
+  cachedConfig?: ModusVaultConfig | null;
+  hasPendingCacheSync?: boolean;
+}): ActiveRuntime {
+  return {
+    vaultId: params.vaultId,
+    storageMode: "filesystem",
+    vaultName: params.vaultName,
+    vaultPath: params.vaultPath,
+    dirHandle: params.dirHandle,
+    cachedConfig: params.cachedConfig ?? null,
+    cachedFiles: null,
+    cachedFolders: null,
+    hasPendingCacheSync: params.hasPendingCacheSync,
+    diskFileCache: new Map(),
+    dirHandleCache: new Map(),
+  };
+}
+
+function invalidateCachedDirHandles(folderPath?: string): void {
+  if (!runtime) return;
+  if (!folderPath) {
+    runtime.dirHandleCache.clear();
+    return;
+  }
+  const clean = normalizeVaultPath(folderPath);
+  if (!clean) {
+    runtime.dirHandleCache.clear();
+    return;
+  }
+  for (const key of runtime.dirHandleCache.keys()) {
+    if (isPathInsideFolder(key, clean)) {
+      runtime.dirHandleCache.delete(key);
+    }
+  }
+}
+
+export function getCachedVaultSnapshot(): VaultConnectionState | null {
+  if (!runtime || !runtime.cachedConfig || !runtime.cachedFiles || !runtime.cachedFolders) {
+    return null;
+  }
+  const pinnedSet = new Set(runtime.cachedConfig.pinnedPaths ?? []);
+  const files = runtime.cachedFiles.map((file) =>
+    file.pinned === pinnedSet.has(file.path) ? file : { ...file, pinned: pinnedSet.has(file.path) },
+  );
+  return {
+    status: "ready",
+    storageMode: "filesystem",
+    vaultName: runtime.cachedConfig.vaultName || runtime.vaultName,
+    vaultPath: runtime.cachedConfig.vaultPath || runtime.vaultPath,
+    config: runtime.cachedConfig,
+    files,
+    folders: runtime.cachedFolders,
+    permissionState: runtime.cachedPermissionState,
+    syncSource: runtime.cachedSyncSource ?? "disk",
+    pendingDiskSync: Boolean(runtime.hasPendingCacheSync),
+  };
+}
 
 function clearPendingMapPersist(): void {
   if (mapPersistTimer !== null) {
@@ -839,9 +1056,30 @@ async function ensureDirectoryPath(
 ): Promise<DirHandleWithPermissions> {
   if (!folderPath) return root;
   const clean = assertSafeVaultPath(folderPath);
+  const useRuntimeCache = runtime?.dirHandle === root;
+  if (useRuntimeCache && runtime?.dirHandleCache.has(clean)) {
+    return runtime.dirHandleCache.get(clean)!;
+  }
   let current: DirHandleWithPermissions = root;
+  let acc = "";
   for (const part of clean.split("/")) {
-    current = (await current.getDirectoryHandle(part, { create })) as DirHandleWithPermissions;
+    acc = acc ? `${acc}/${part}` : part;
+    const cachedHandle = useRuntimeCache ? runtime?.dirHandleCache.get(acc) : undefined;
+    if (cachedHandle) {
+      current = cachedHandle;
+      continue;
+    }
+    try {
+      current = (await current.getDirectoryHandle(part, { create })) as DirHandleWithPermissions;
+    } catch (err) {
+      if (useRuntimeCache) {
+        invalidateCachedDirHandles(acc);
+      }
+      throw err;
+    }
+    if (useRuntimeCache) {
+      runtime?.dirHandleCache.set(acc, current);
+    }
   }
   return current;
 }
@@ -980,7 +1218,10 @@ async function scanDiskVault(
       filePromises.push(
         (async (): Promise<VaultFileRecord | null> => {
           const file = await (handle as FileSystemFileHandle).getFile();
-          const maxBytes = isCanvasFilePath(relPath) ? MAX_CANVAS_FILE_BYTES : MAX_NOTE_FILE_BYTES;
+          const maxBytes =
+            isCanvasFilePath(relPath) || isDatabaseFilePath(relPath)
+              ? MAX_CANVAS_FILE_BYTES
+              : MAX_NOTE_FILE_BYTES;
           if (file.size > maxBytes) {
             return null;
           }
@@ -1183,7 +1424,7 @@ async function queryDiskPermission(
   handle: DirHandleWithPermissions | undefined,
   mode: "read" | "readwrite",
 ): Promise<PermissionState> {
-  if (!handle) return "denied";
+  if (!isValidDirectoryHandle(handle)) return "denied";
   if (!handle.queryPermission) return "granted";
   try {
     return await handle.queryPermission({ mode });
@@ -1204,130 +1445,414 @@ async function readBrowserCacheSnapshot(vaultId: string): Promise<CachedVaultSna
   }
 }
 
+async function mutateBrowserCache(
+  vaultId: string,
+  mutator: (existing: CachedVaultSnapshot | null) => CachedVaultSnapshot | null,
+): Promise<CachedVaultSnapshot | null> {
+  if (!vaultId) return null;
+  return runSerializedCacheTask(async () => {
+    try {
+      const existing = (await idbGet<CachedVaultSnapshot>(STORE_VAULT_CACHE, vaultId)) ?? null;
+      const next = mutator(existing);
+      if (!next) return existing;
+      const normalizedPending =
+        typeof next.pendingSync === "boolean" ? next.pendingSync : hasPendingMutations(next);
+      const record: CachedVaultSnapshot = {
+        ...next,
+        vaultId,
+        pendingSync: normalizedPending,
+      };
+      await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, record);
+      if (runtime && runtime.vaultId === vaultId) {
+        runtime.hasPendingCacheSync = normalizedPending;
+      }
+      return record;
+    } catch {
+      return null;
+    }
+  });
+}
+
+function applyPendingCacheOverlay(
+  diskFiles: VaultFileRecord[],
+  diskFolders: string[],
+  diskConfig: ModusVaultConfig | null,
+  cached: CachedVaultSnapshot,
+): {
+  files: VaultFileRecord[];
+  folders: string[];
+  config: ModusVaultConfig | null;
+} {
+  const deletedFolders = cached.deletedFolders ?? [];
+  const deletedPaths = new Set(cached.deletedPaths ?? []);
+  const dirtyPaths = new Set(cached.dirtyPaths ?? []);
+  const dirtyFolders = cached.dirtyFolders ?? [];
+
+  const fileMap = new Map<string, VaultFileRecord>();
+  for (const file of diskFiles) {
+    if (deletedPaths.has(file.path)) continue;
+    if (deletedFolders.some((folder) => isPathInsideFolder(file.path, folder))) continue;
+    fileMap.set(file.path, file);
+  }
+  for (const file of cached.files) {
+    if (!dirtyPaths.has(file.path)) continue;
+    if (deletedPaths.has(file.path)) continue;
+    if (deletedFolders.some((folder) => isPathInsideFolder(file.path, folder))) continue;
+    fileMap.set(file.path, file);
+  }
+
+  const folderSet = new Set<string>();
+  for (const folder of diskFolders) {
+    if (deletedFolders.some((deleted) => isPathInsideFolder(folder, deleted))) continue;
+    folderSet.add(folder);
+  }
+  for (const folder of dirtyFolders) {
+    if (deletedFolders.some((deleted) => isPathInsideFolder(folder, deleted))) continue;
+    folderSet.add(folder);
+  }
+  if (cached.dirtyFolders === undefined) {
+    for (const folder of cached.folders) {
+      if (deletedFolders.some((deleted) => isPathInsideFolder(folder, deleted))) continue;
+      folderSet.add(folder);
+    }
+  }
+  for (const file of fileMap.values()) {
+    for (const ancestor of getAncestorFolders(file.folder)) {
+      folderSet.add(ancestor);
+    }
+  }
+
+  const resolvedConfig = cached.configDirty && cached.config ? cached.config : diskConfig;
+  const pinnedSet = new Set(resolvedConfig?.pinnedPaths ?? []);
+  const files = sortVaultFiles(
+    Array.from(fileMap.values()).map((file) =>
+      file.pinned === pinnedSet.has(file.path)
+        ? file
+        : { ...file, pinned: pinnedSet.has(file.path) },
+    ),
+  );
+
+  return {
+    files,
+    folders: sortVaultFolders(folderSet),
+    config: resolvedConfig,
+  };
+}
+
 async function persistBrowserCacheSnapshot(
   snapshot: VaultConnectionState,
   overrides?: Partial<
     Pick<
       CachedVaultSnapshot,
-      "pendingSync" | "configDirty" | "dirtyPaths" | "deletedPaths" | "deletedFolders"
+      | "pendingSync"
+      | "configDirty"
+      | "dirtyPaths"
+      | "dirtyFolders"
+      | "deletedPaths"
+      | "deletedFolders"
     >
   >,
 ): Promise<void> {
   if (!snapshot.config || !readGlobalConfig().rememberVaultCacheInBrowser) return;
   const vaultId = snapshot.config.vaultId || runtime?.vaultId;
   if (!vaultId) return;
-  try {
-    const existing = await idbGet<CachedVaultSnapshot>(STORE_VAULT_CACHE, vaultId);
-    const pendingSync = overrides?.pendingSync ?? existing?.pendingSync ?? false;
-    const record: CachedVaultSnapshot = {
+  const config = snapshot.config;
+  await mutateBrowserCache(vaultId, (existing) => {
+    const configDirty = overrides?.configDirty ?? existing?.configDirty ?? false;
+    const dirtyPaths = overrides?.dirtyPaths ?? existing?.dirtyPaths ?? [];
+    const dirtyFolders = overrides?.dirtyFolders ?? existing?.dirtyFolders ?? [];
+    const deletedPaths = overrides?.deletedPaths ?? existing?.deletedPaths ?? [];
+    const deletedFolders = overrides?.deletedFolders ?? existing?.deletedFolders ?? [];
+    const pendingSync =
+      overrides?.pendingSync ??
+      existing?.pendingSync ??
+      hasPendingMutations({ configDirty, dirtyPaths, dirtyFolders, deletedPaths, deletedFolders });
+    return {
       vaultId,
       vaultName: snapshot.vaultName,
       vaultPath: snapshot.vaultPath,
-      config: snapshot.config,
+      config,
       files: snapshot.files,
       folders: snapshot.folders,
       pendingSync,
-      configDirty: overrides?.configDirty ?? existing?.configDirty ?? false,
-      dirtyPaths: overrides?.dirtyPaths ?? existing?.dirtyPaths ?? [],
-      deletedPaths: overrides?.deletedPaths ?? existing?.deletedPaths ?? [],
-      deletedFolders: overrides?.deletedFolders ?? existing?.deletedFolders ?? [],
+      configDirty,
+      dirtyPaths,
+      dirtyFolders,
+      deletedPaths,
+      deletedFolders,
       cachedAt: new Date().toISOString(),
     };
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, record);
-    if (runtime && runtime.vaultId === vaultId) {
-      runtime.hasPendingCacheSync = pendingSync;
+  });
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let index = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (index < items.length) {
+      const current = items[index++];
+      await worker(current);
     }
-  } catch {
-    // Non-blocking fallback if IndexedDB quota or privacy mode prevents caching
-  }
+  });
+  await Promise.all(workers);
 }
 
 async function flushCachedEditsToDisk(): Promise<void> {
   if (!runtime?.dirHandle) return;
   if (runtime.hasPendingCacheSync === false) return;
 
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (!cached?.pendingSync) {
-    runtime.hasPendingCacheSync = false;
-    return;
+  const activeVaultId = runtime.vaultId;
+  const activeDirHandle = runtime.dirHandle;
+
+  if (flushInFlight?.vaultId === activeVaultId) {
+    return flushInFlight.promise;
   }
 
-  for (const folder of cached.deletedFolders ?? []) {
-    try {
-      const clean = assertSafeVaultPath(folder);
-      const parent = getParentFolder(clean);
-      const folderName = clean.split("/").pop() ?? clean;
-      const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
-      await dir.removeEntry(folderName, { recursive: true });
-    } catch {
-      // Already deleted on disk or invalid
+  const promise = (async () => {
+    const cached = await readBrowserCacheSnapshot(activeVaultId);
+    if (!cached || !hasPendingMutations(cached)) {
+      if (cached?.pendingSync) {
+        await mutateBrowserCache(activeVaultId, (existing) => {
+          if (!existing || hasPendingMutations(existing)) return null;
+          return { ...existing, pendingSync: false };
+        });
+      }
+      if (runtime?.vaultId === activeVaultId) {
+        runtime.hasPendingCacheSync = false;
+      }
+      return;
     }
-  }
 
-  for (const filePath of cached.deletedPaths ?? []) {
-    try {
-      const clean = assertSafeVaultPath(filePath);
-      const parent = getParentFolder(clean);
-      const fileName = clean.split("/").pop() ?? clean;
-      const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
-      await dir.removeEntry(fileName);
-      runtime.diskFileCache.delete(clean);
-    } catch {
-      // Already removed on disk or invalid
+    const toDeleteFolders = cached.deletedFolders ?? [];
+    const toDeletePaths = cached.deletedPaths ?? [];
+    const toCreateFolders =
+      cached.dirtyFolders !== undefined ? cached.dirtyFolders : cached.folders;
+    const toWritePaths = cached.dirtyPaths ?? [];
+    const shouldWriteConfig = Boolean(cached.configDirty && cached.config);
+    const configSnapshot = cached.config;
+    const configUpdatedAt = cached.config?.updatedAt;
+
+    const flushedDeletedFolders = new Set<string>();
+    const failedDeletedFolders = new Set<string>();
+    const flushedDeletedPaths = new Set<string>();
+    const failedDeletedPaths = new Set<string>();
+    const flushedDirtyFolders = new Set<string>();
+    const flushedDirtyFiles = new Map<string, string>();
+    let flushedConfig = false;
+    let permissionLost = false;
+
+    for (const folder of toDeleteFolders) {
+      try {
+        const clean = assertSafeVaultPath(folder);
+        const parent = getParentFolder(clean);
+        const folderName = clean.split("/").pop() ?? clean;
+        const dir = await ensureDirectoryPath(activeDirHandle, parent, false);
+        const result = await removeDiskEntry(dir, folderName, { recursive: true });
+        invalidateCachedDirHandles(clean);
+        if (result === "deleted" || result === "not-found" || result === "unsupported") {
+          flushedDeletedFolders.add(folder);
+        }
+      } catch (err) {
+        if (isDomErrorName(err, "NotFoundError")) {
+          invalidateCachedDirHandles(folder);
+          flushedDeletedFolders.add(folder);
+        } else if (isPermissionDeniedError(err)) {
+          permissionLost = true;
+          failedDeletedFolders.add(folder);
+          break;
+        } else {
+          failedDeletedFolders.add(folder);
+        }
+      }
     }
-  }
 
-  for (const dirtyPath of cached.dirtyPaths ?? []) {
-    const file = cached.files.find((item) => item.path === dirtyPath);
-    if (file && isSafeVaultPath(file.path)) {
-      const savedMeta = await writeTextFileToDisk(runtime.dirHandle, file.path, file.content);
-      runtime.diskFileCache.set(file.path, {
-        lastModified: savedMeta.lastModified,
-        size: savedMeta.size,
-        record: { ...file, updatedAt: savedMeta.updatedAt, size: savedMeta.size },
+    if (!permissionLost) {
+      for (const filePath of toDeletePaths) {
+        try {
+          const clean = assertSafeVaultPath(filePath);
+          const parent = getParentFolder(clean);
+          const fileName = clean.split("/").pop() ?? clean;
+          const dir = await ensureDirectoryPath(activeDirHandle, parent, false);
+          const result = await removeDiskEntry(dir, fileName);
+          if (result === "deleted" || result === "not-found" || result === "unsupported") {
+            flushedDeletedPaths.add(filePath);
+            if (runtime?.vaultId === activeVaultId) {
+              runtime.diskFileCache.delete(clean);
+            }
+          }
+        } catch (err) {
+          if (isDomErrorName(err, "NotFoundError")) {
+            flushedDeletedPaths.add(filePath);
+            if (runtime?.vaultId === activeVaultId) {
+              runtime.diskFileCache.delete(normalizeVaultPath(filePath));
+            }
+          } else if (isPermissionDeniedError(err)) {
+            permissionLost = true;
+            failedDeletedPaths.add(filePath);
+            break;
+          } else {
+            failedDeletedPaths.add(filePath);
+          }
+        }
+      }
+    }
+
+    if (!permissionLost) {
+      const filesToWrite = toWritePaths
+        .map((dirtyPath) => cached.files.find((item) => item.path === dirtyPath))
+        .filter((file): file is VaultFileRecord => {
+          if (!file || !isSafeVaultPath(file.path)) return false;
+          for (const failedFolder of failedDeletedFolders) {
+            if (isPathInsideFolder(file.path, failedFolder)) return false;
+          }
+          return true;
+        });
+
+      await runWithConcurrency(filesToWrite, DISK_FLUSH_CONCURRENCY, async (file) => {
+        if (permissionLost) return;
+        try {
+          const savedMeta = await writeTextFileToDisk(activeDirHandle, file.path, file.content);
+          flushedDirtyFiles.set(file.path, file.updatedAt);
+          if (runtime?.vaultId === activeVaultId) {
+            runtime.diskFileCache.set(file.path, {
+              lastModified: savedMeta.lastModified,
+              size: savedMeta.size,
+              record: { ...file, updatedAt: savedMeta.updatedAt, size: savedMeta.size },
+            });
+          }
+        } catch (err) {
+          if (isPermissionDeniedError(err)) {
+            permissionLost = true;
+          }
+        }
       });
     }
-  }
 
-  for (const folder of cached.folders) {
-    if (folder && isSafeVaultPath(folder)) {
-      await ensureDirectoryPath(runtime.dirHandle, folder, true);
+    if (!permissionLost) {
+      for (const folder of toCreateFolders) {
+        if (!folder || !isSafeVaultPath(folder)) {
+          flushedDirtyFolders.add(folder);
+          continue;
+        }
+        if (Array.from(failedDeletedFolders).some((f) => isPathInsideFolder(folder, f))) {
+          continue;
+        }
+        try {
+          await ensureDirectoryPath(activeDirHandle, folder, true);
+          flushedDirtyFolders.add(folder);
+        } catch (err) {
+          if (isPermissionDeniedError(err)) {
+            permissionLost = true;
+            break;
+          }
+        }
+      }
     }
-  }
 
-  if (cached.configDirty && cached.config) {
-    await writeManagedInternalFile(
-      runtime.dirHandle,
-      CONFIG_FILE_NAME,
-      JSON.stringify(cached.config, null, 2),
-    );
-    runtime.cachedConfig = cached.config;
-  }
+    if (!permissionLost && shouldWriteConfig && configSnapshot) {
+      try {
+        await writeManagedInternalFile(
+          activeDirHandle,
+          CONFIG_FILE_NAME,
+          JSON.stringify(configSnapshot, null, 2),
+        );
+        flushedConfig = true;
+        if (runtime?.vaultId === activeVaultId) {
+          runtime.cachedConfig = configSnapshot;
+        }
+      } catch (err) {
+        if (isPermissionDeniedError(err)) {
+          permissionLost = true;
+        }
+      }
+    }
 
-  await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-    ...cached,
-    pendingSync: false,
-    configDirty: false,
-    dirtyPaths: [],
-    deletedPaths: [],
-    deletedFolders: [],
-    cachedAt: new Date().toISOString(),
+    if (permissionLost) {
+      invalidateCachedDirHandles();
+    }
+
+    await mutateBrowserCache(activeVaultId, (existing) => {
+      if (!existing) return null;
+      const nextDeletedFolders = (existing.deletedFolders ?? []).filter(
+        (folder) => !flushedDeletedFolders.has(folder),
+      );
+      const nextDeletedPaths = (existing.deletedPaths ?? []).filter(
+        (filePath) => !flushedDeletedPaths.has(filePath),
+      );
+      const nextDirtyFolders = (existing.dirtyFolders ?? []).filter(
+        (folder) => !flushedDirtyFolders.has(folder),
+      );
+      const nextDirtyPaths = (existing.dirtyPaths ?? []).filter((dirtyPath) => {
+        const flushedUpdatedAt = flushedDirtyFiles.get(dirtyPath);
+        if (!flushedUpdatedAt) return true;
+        const latestFile = existing.files.find((item) => item.path === dirtyPath);
+        return Boolean(latestFile && latestFile.updatedAt !== flushedUpdatedAt);
+      });
+      const nextConfigDirty =
+        existing.configDirty && !(flushedConfig && existing.config?.updatedAt === configUpdatedAt);
+      const pendingSync = hasPendingMutations({
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+      });
+
+      return {
+        ...existing,
+        pendingSync,
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+        cachedAt: new Date().toISOString(),
+      };
+    });
+  })().finally(() => {
+    if (flushInFlight?.promise === promise) {
+      flushInFlight = null;
+    }
   });
-  runtime.hasPendingCacheSync = false;
+
+  flushInFlight = { vaultId: activeVaultId, promise };
+  return promise;
 }
 
-export async function ensureDiskWritePermission(): Promise<boolean> {
+export async function ensureDiskWritePermission(options?: {
+  requestPermission?: boolean;
+  flushPending?: boolean;
+}): Promise<boolean> {
   if (!runtime?.dirHandle) return false;
+  const shouldFlush = options?.flushPending ?? true;
+  const shouldRequest = options?.requestPermission ?? true;
   const current = await queryDiskPermission(runtime.dirHandle, "readwrite");
   if (current === "granted") {
-    await flushCachedEditsToDisk();
+    runtime.cachedPermissionState = "granted";
+    if (shouldFlush) {
+      await flushCachedEditsToDisk();
+    }
     return true;
+  }
+  runtime.cachedPermissionState = current;
+  if (!shouldRequest) {
+    return false;
   }
   try {
     const requested = await runtime.dirHandle.requestPermission?.({ mode: "readwrite" });
     if (requested === "granted") {
-      await flushCachedEditsToDisk();
+      runtime.cachedPermissionState = "granted";
+      if (shouldFlush) {
+        await flushCachedEditsToDisk();
+      }
       return true;
+    }
+    if (requested) {
+      runtime.cachedPermissionState = requested;
     }
   } catch {
     // Expected when invoked without a user activation (e.g. debounced background auto-save)
@@ -1384,14 +1909,15 @@ export async function readManagedConfig(): Promise<ModusVaultConfig | null> {
 
 async function writeManagedConfig(
   next: ModusVaultConfig,
-  options?: { skipCacheUpdate?: boolean },
+  options?: { skipCacheUpdate?: boolean; knownCanWrite?: boolean; requestPermission?: boolean },
 ): Promise<ModusVaultConfig> {
   if (!runtime) throw new Error("No active local disk vault connected.");
+  const vaultId = next.vaultId || runtime.vaultId || generateVaultId();
   const stamped: ModusVaultConfig = {
     ...next,
     schemaVersion: 1,
     managedBy: "modus-web",
-    vaultId: next.vaultId || runtime.vaultId || generateVaultId(),
+    vaultId,
     storageMode: "filesystem",
     seededDefaults: next.seededDefaults ?? true,
     deletedDefaultPaths: Array.from(new Set(next.deletedDefaultPaths ?? [])),
@@ -1400,42 +1926,55 @@ async function writeManagedConfig(
 
   runtime.cachedConfig = stamped;
 
-  const canWriteDisk = await ensureDiskWritePermission();
+  const canWriteDisk =
+    options?.knownCanWrite ??
+    (await ensureDiskWritePermission({
+      requestPermission: options?.requestPermission ?? true,
+      flushPending: true,
+    }));
+
   if (canWriteDisk && runtime.dirHandle) {
-    const json = JSON.stringify(stamped, null, 2);
-    await writeManagedInternalFile(runtime.dirHandle, CONFIG_FILE_NAME, json);
-    if (!options?.skipCacheUpdate) {
-      const cached = await readBrowserCacheSnapshot(stamped.vaultId ?? runtime.vaultId);
-      if (cached) {
-        await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-          ...cached,
-          vaultName: stamped.vaultName,
-          vaultPath: stamped.vaultPath,
-          config: stamped,
-          cachedAt: new Date().toISOString(),
+    try {
+      const json = JSON.stringify(stamped, null, 2);
+      await writeManagedInternalFile(runtime.dirHandle, CONFIG_FILE_NAME, json);
+      if (!options?.skipCacheUpdate) {
+        await mutateBrowserCache(vaultId, (existing) => {
+          if (!existing) return null;
+          return {
+            ...existing,
+            vaultName: stamped.vaultName,
+            vaultPath: stamped.vaultPath,
+            config: stamped,
+            cachedAt: new Date().toISOString(),
+          };
         });
       }
+      return stamped;
+    } catch (err) {
+      if (!isPermissionDeniedError(err)) {
+        throw err;
+      }
+      runtime.cachedPermissionState = "prompt";
+      invalidateCachedDirHandles();
     }
-    return stamped;
   }
 
   if (!options?.skipCacheUpdate) {
-    const cached = await readBrowserCacheSnapshot(stamped.vaultId ?? runtime.vaultId);
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      vaultId: stamped.vaultId ?? runtime.vaultId,
+    await mutateBrowserCache(vaultId, (existing) => ({
+      vaultId,
       vaultName: stamped.vaultName,
       vaultPath: stamped.vaultPath,
       config: stamped,
-      files: cached?.files ?? [],
-      folders: cached?.folders ?? [],
+      files: existing?.files ?? runtime?.cachedFiles ?? [],
+      folders: existing?.folders ?? runtime?.cachedFolders ?? [],
       pendingSync: true,
       configDirty: true,
-      dirtyPaths: cached?.dirtyPaths ?? [],
-      deletedPaths: cached?.deletedPaths ?? [],
-      deletedFolders: cached?.deletedFolders ?? [],
+      dirtyPaths: existing?.dirtyPaths ?? [],
+      dirtyFolders: existing?.dirtyFolders ?? [],
+      deletedPaths: existing?.deletedPaths ?? [],
+      deletedFolders: existing?.deletedFolders ?? [],
       cachedAt: new Date().toISOString(),
-    });
-    runtime.hasPendingCacheSync = true;
+    }));
   }
   return stamped;
 }
@@ -1707,94 +2246,142 @@ export async function loadVaultSnapshot(): Promise<VaultConnectionState> {
     };
   }
 
-  const writePerm = await queryDiskPermission(runtime.dirHandle, "readwrite");
-  const readPerm =
-    writePerm === "granted" ? "granted" : await queryDiskPermission(runtime.dirHandle, "read");
-
-  if (runtime.dirHandle && readPerm === "granted") {
-    if (writePerm === "granted") {
-      await flushCachedEditsToDisk();
-    }
-
-    const config = await readManagedConfig();
-    if (config) {
-      runtime.vaultId = config.vaultId || runtime.vaultId;
-      runtime.vaultName = config.vaultName || runtime.vaultName;
-      runtime.vaultPath = config.vaultPath || runtime.vaultPath;
-    }
-
-    const pinnedSet = new Set(config?.pinnedPaths ?? []);
-    const nextDiskCache = new Map<string, DiskFileCacheEntry>();
-    const scanned = await scanDiskVault(
-      runtime.dirHandle,
-      "",
-      pinnedSet,
-      runtime.diskFileCache,
-      nextDiskCache,
-    );
-    runtime.diskFileCache = nextDiskCache;
-
-    const files = scanned.files.toSorted(
-      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    );
-    const folders = scanned.folders.toSorted((a, b) => a.localeCompare(b));
-
-    const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-    const snapshot: VaultConnectionState = {
-      status: "ready",
-      storageMode: "filesystem",
-      vaultName: config?.vaultName || runtime.vaultName,
-      vaultPath: config?.vaultPath || runtime.vaultPath,
-      config,
-      files,
-      folders,
-      permissionState: writePerm,
-      syncSource: "disk",
-      pendingDiskSync: Boolean(writePerm !== "granted" && cached?.pendingSync),
-    };
-
-    if (writePerm === "granted") {
-      await persistBrowserCacheSnapshot(snapshot, {
-        pendingSync: false,
-        configDirty: false,
-        dirtyPaths: [],
-        deletedPaths: [],
-        deletedFolders: [],
-      });
-      scheduleManagedMapPersist(files);
-    } else if (!cached) {
-      await persistBrowserCacheSnapshot(snapshot);
-    }
-
-    return snapshot;
+  const activeRuntime = runtime;
+  const activeVaultId = activeRuntime.vaultId;
+  if (snapshotLoadInFlight?.vaultId === activeVaultId) {
+    return snapshotLoadInFlight.promise;
   }
 
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (cached && readGlobalConfig().rememberVaultCacheInBrowser) {
+  const promise = (async (): Promise<VaultConnectionState> => {
+    const writePerm = await queryDiskPermission(activeRuntime.dirHandle, "readwrite");
+    const readPerm =
+      writePerm === "granted"
+        ? "granted"
+        : await queryDiskPermission(activeRuntime.dirHandle, "read");
+
+    if (runtime?.vaultId === activeVaultId) {
+      runtime.cachedPermissionState = writePerm;
+    }
+
+    if (activeRuntime.dirHandle && readPerm === "granted") {
+      if (writePerm === "granted") {
+        await flushCachedEditsToDisk();
+      }
+
+      const config = await readManagedConfig();
+      if (config && runtime?.vaultId === activeVaultId) {
+        runtime.vaultId = config.vaultId || runtime.vaultId;
+        runtime.vaultName = config.vaultName || runtime.vaultName;
+        runtime.vaultPath = config.vaultPath || runtime.vaultPath;
+      }
+
+      const pinnedSet = new Set(config?.pinnedPaths ?? []);
+      const nextDiskCache = new Map<string, DiskFileCacheEntry>();
+      const scanned = await scanDiskVault(
+        activeRuntime.dirHandle,
+        "",
+        pinnedSet,
+        activeRuntime.diskFileCache,
+        nextDiskCache,
+      );
+      if (runtime?.vaultId === activeVaultId) {
+        runtime.diskFileCache = nextDiskCache;
+      }
+
+      const diskFiles = sortVaultFiles(scanned.files);
+      const diskFolders = sortVaultFolders(scanned.folders);
+
+      const resolvedVaultId = runtime?.vaultId ?? activeVaultId;
+      const cached = await readBrowserCacheSnapshot(resolvedVaultId);
+      const hasPendingOverlay = Boolean(writePerm !== "granted" && cached?.pendingSync);
+
+      const resolved =
+        hasPendingOverlay && cached
+          ? applyPendingCacheOverlay(diskFiles, diskFolders, config, cached)
+          : { files: diskFiles, folders: diskFolders, config };
+
+      const snapshot: VaultConnectionState = {
+        status: "ready",
+        storageMode: "filesystem",
+        vaultName: resolved.config?.vaultName || activeRuntime.vaultName,
+        vaultPath: resolved.config?.vaultPath || activeRuntime.vaultPath,
+        config: resolved.config,
+        files: resolved.files,
+        folders: resolved.folders,
+        permissionState: writePerm,
+        syncSource: hasPendingOverlay ? "browser-cache" : "disk",
+        pendingDiskSync: hasPendingOverlay,
+      };
+
+      if (runtime?.vaultId === resolvedVaultId) {
+        runtime.cachedConfig = resolved.config;
+        runtime.cachedFiles = resolved.files;
+        runtime.cachedFolders = resolved.folders;
+        runtime.cachedPermissionState = writePerm;
+        runtime.cachedSyncSource = snapshot.syncSource;
+        runtime.hasPendingCacheSync = Boolean(snapshot.pendingDiskSync);
+      }
+
+      if (writePerm === "granted") {
+        await persistBrowserCacheSnapshot(snapshot, {
+          pendingSync: false,
+          configDirty: false,
+          dirtyPaths: [],
+          dirtyFolders: [],
+          deletedPaths: [],
+          deletedFolders: [],
+        });
+        scheduleManagedMapPersist(resolved.files);
+      } else if (!cached) {
+        await persistBrowserCacheSnapshot(snapshot);
+      }
+
+      return snapshot;
+    }
+
+    const cached = await readBrowserCacheSnapshot(activeVaultId);
+    if (cached && readGlobalConfig().rememberVaultCacheInBrowser) {
+      const snapshot: VaultConnectionState = {
+        status: "ready",
+        storageMode: "filesystem",
+        vaultName: cached.vaultName || activeRuntime.vaultName,
+        vaultPath: cached.vaultPath || activeRuntime.vaultPath,
+        config: cached.config,
+        files: cached.files,
+        folders: cached.folders,
+        permissionState: writePerm,
+        syncSource: "browser-cache",
+        pendingDiskSync: Boolean(cached.pendingSync),
+      };
+      if (runtime?.vaultId === activeVaultId) {
+        runtime.cachedConfig = cached.config;
+        runtime.cachedFiles = cached.files;
+        runtime.cachedFolders = cached.folders;
+        runtime.cachedPermissionState = writePerm;
+        runtime.cachedSyncSource = "browser-cache";
+        runtime.hasPendingCacheSync = Boolean(cached.pendingSync);
+      }
+      return snapshot;
+    }
+
     return {
-      status: "ready",
-      storageMode: "filesystem",
-      vaultName: cached.vaultName || runtime.vaultName,
-      vaultPath: cached.vaultPath || runtime.vaultPath,
-      config: cached.config,
-      files: cached.files,
-      folders: cached.folders,
+      status: activeRuntime.dirHandle ? "needs-permission" : "uninitialized",
+      storageMode: activeRuntime.dirHandle ? "filesystem" : null,
+      vaultName: activeRuntime.vaultName,
+      vaultPath: activeRuntime.vaultPath,
+      config: null,
+      files: [],
+      folders: [],
       permissionState: writePerm,
-      syncSource: "browser-cache",
-      pendingDiskSync: Boolean(cached.pendingSync),
     };
-  }
+  })().finally(() => {
+    if (snapshotLoadInFlight?.promise === promise) {
+      snapshotLoadInFlight = null;
+    }
+  });
 
-  return {
-    status: runtime.dirHandle ? "needs-permission" : "uninitialized",
-    storageMode: runtime.dirHandle ? "filesystem" : null,
-    vaultName: runtime.vaultName,
-    vaultPath: runtime.vaultPath,
-    config: null,
-    files: [],
-    folders: [],
-    permissionState: writePerm,
-  };
+  snapshotLoadInFlight = { vaultId: activeVaultId, promise };
+  return promise;
 }
 
 export async function restoreSavedVault(): Promise<VaultConnectionState> {
@@ -1845,15 +2432,13 @@ export async function restoreSavedVault(): Promise<VaultConnectionState> {
 
     const vaultId = saved.vaultId || generateVaultId();
     clearPendingMapPersist();
-    runtime = {
+    runtime = createRuntimeState({
       vaultId,
-      storageMode: "filesystem",
       vaultName: saved.vaultName,
       vaultPath: saved.vaultPath,
       dirHandle: saved.dirHandle,
       cachedConfig: null,
-      diskFileCache: new Map(),
-    };
+    });
 
     const snapshot = await loadVaultSnapshot();
     if (snapshot.status === "ready") {
@@ -1945,16 +2530,14 @@ export async function switchSavedVault(vaultId: string): Promise<VaultConnection
   if (perm !== "granted") {
     const cached = await readBrowserCacheSnapshot(entry.id);
     if (cached && readGlobalConfig().rememberVaultCacheInBrowser) {
-      runtime = {
+      runtime = createRuntimeState({
         vaultId: entry.id,
-        storageMode: "filesystem",
         vaultName: entry.vaultName,
         vaultPath: entry.vaultPath,
         dirHandle: entry.dirHandle,
         cachedConfig: cached.config,
         hasPendingCacheSync: Boolean(cached.pendingSync),
-        diskFileCache: new Map(),
-      };
+      });
       await idbPut<PersistedSessionRecord>(STORE_SESSION, {
         key: ACTIVE_VAULT_KEY,
         vaultId: entry.id,
@@ -1981,15 +2564,13 @@ export async function switchSavedVault(vaultId: string): Promise<VaultConnection
   const resolvedName = existingConfig?.vaultName || entry.vaultName;
   const resolvedPath = existingConfig?.vaultPath || entry.vaultPath;
 
-  runtime = {
+  runtime = createRuntimeState({
     vaultId: resolvedId,
-    storageMode: "filesystem",
     vaultName: resolvedName,
     vaultPath: resolvedPath,
     dirHandle: entry.dirHandle,
     cachedConfig: existingConfig,
-    diskFileCache: new Map(),
-  };
+  });
 
   await registerSavedVault(resolvedId, resolvedName, resolvedPath, entry.dirHandle);
   return loadVaultSnapshot();
@@ -2041,15 +2622,13 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
     const resolvedName = existingConfig.vaultName || folderName;
     const resolvedPath = existingConfig.vaultPath || fallbackLabel;
 
-    runtime = {
+    runtime = createRuntimeState({
       vaultId: resolvedId,
-      storageMode: "filesystem",
       vaultName: resolvedName,
       vaultPath: resolvedPath,
       dirHandle,
       cachedConfig: existingConfig,
-      diskFileCache: new Map(),
-    };
+    });
 
     const syncedId = await registerSavedVault(resolvedId, resolvedName, resolvedPath, dirHandle);
     if (!existingConfig.vaultId || existingConfig.seededDefaults === undefined) {
@@ -2065,15 +2644,13 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
 
   // Brand-new or unconfigured folder: scan disk first, seed starter notes ONLY if genuinely empty
   const newVaultId = generateVaultId();
-  runtime = {
+  runtime = createRuntimeState({
     vaultId: newVaultId,
-    storageMode: "filesystem",
     vaultName: folderName,
     vaultPath: fallbackLabel,
     dirHandle,
     cachedConfig: null,
-    diskFileCache: new Map(),
-  };
+  });
 
   const registeredId = await registerSavedVault(newVaultId, folderName, fallbackLabel, dirHandle);
   runtime.vaultId = registeredId;
@@ -2100,6 +2677,14 @@ export async function disconnectVault(): Promise<void> {
   await flushManagedMapPersist().catch(() => undefined);
   clearPendingMapPersist();
   mediaObjectUrlCache.clear();
+  if (runtime) {
+    if (flushInFlight?.vaultId === runtime.vaultId) {
+      flushInFlight = null;
+    }
+    if (snapshotLoadInFlight?.vaultId === runtime.vaultId) {
+      snapshotLoadInFlight = null;
+    }
+  }
   runtime = null;
   await idbDelete(STORE_SESSION, ACTIVE_VAULT_KEY);
 }
@@ -2107,6 +2692,7 @@ export async function disconnectVault(): Promise<void> {
 export async function saveVaultFile(
   relPath: string,
   content: string,
+  options?: { requestPermission?: boolean },
 ): Promise<ModusVaultConfig | null> {
   if (!runtime) throw new Error("No active local disk vault connected.");
 
@@ -2120,11 +2706,32 @@ export async function saveVaultFile(
   const stats = computeVaultFileStats(clean, safeContent);
   const name = clean.split("/").pop() ?? clean;
   const title = getDisplayTitle(name, safeContent);
+  const icon = getPageIcon(safeContent);
   const folder = getParentFolder(clean);
+  const ancestors = getAncestorFolders(folder);
+  const activeVaultId = runtime.vaultId;
 
-  const canWriteDisk = await ensureDiskWritePermission();
+  let canWriteDisk = await ensureDiskWritePermission({
+    requestPermission: options?.requestPermission ?? false,
+    flushPending: true,
+  });
+  let savedMeta: { updatedAt: string; size: number; lastModified: number } | null = null;
+
   if (canWriteDisk && runtime.dirHandle) {
-    const savedMeta = await writeTextFileToDisk(runtime.dirHandle, clean, safeContent);
+    try {
+      savedMeta = await writeTextFileToDisk(runtime.dirHandle, clean, safeContent);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        canWriteDisk = false;
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  if (canWriteDisk && savedMeta) {
     const updatedAt = savedMeta.updatedAt;
 
     const updatedConfig = await runSerializedConfigTask(async () => {
@@ -2146,7 +2753,7 @@ export async function saveVaultFile(
           ...config,
           recentFiles: nextRecent,
         },
-        { skipCacheUpdate: true },
+        { skipCacheUpdate: true, knownCanWrite: true },
       );
     });
 
@@ -2154,7 +2761,7 @@ export async function saveVaultFile(
       path: clean,
       name,
       title,
-      icon: getPageIcon(safeContent),
+      icon,
       folder,
       content: safeContent,
       updatedAt,
@@ -2168,31 +2775,51 @@ export async function saveVaultFile(
       size: savedMeta.size,
       record: nextRecord,
     });
+    if (runtime.cachedFiles) {
+      runtime.cachedFiles = sortVaultFiles([
+        nextRecord,
+        ...runtime.cachedFiles.filter((item) => item.path !== clean),
+      ]);
+    }
+    if (runtime.cachedFolders && ancestors.length > 0) {
+      runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...ancestors]);
+    }
+    runtime.cachedSyncSource = "disk";
 
-    const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-    if (cached && updatedConfig) {
-      const nextFiles = [nextRecord, ...cached.files.filter((item) => item.path !== clean)];
-      const nextFolders = folder
-        ? Array.from(new Set([...cached.folders, folder]))
-        : cached.folders;
-      await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-        ...cached,
+    const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
+      if (!existing || !updatedConfig) return null;
+      const nextFiles = sortVaultFiles([
+        nextRecord,
+        ...existing.files.filter((item) => item.path !== clean),
+      ]);
+      const nextFolders =
+        ancestors.length > 0 ? sortVaultFolders([...existing.folders, ...ancestors]) : existing.folders;
+      return {
+        ...existing,
         vaultName: updatedConfig.vaultName,
         vaultPath: updatedConfig.vaultPath,
         config: updatedConfig,
         files: nextFiles,
         folders: nextFolders,
+        dirtyPaths: (existing.dirtyPaths ?? []).filter((p) => p !== clean),
+        deletedPaths: (existing.deletedPaths ?? []).filter((p) => p !== clean),
+        deletedFolders: (existing.deletedFolders ?? []).filter((f) => !ancestors.includes(f)),
         cachedAt: updatedAt,
-      });
-      scheduleManagedMapPersist(nextFiles);
+      };
+    });
+    if (updatedCache) {
+      scheduleManagedMapPersist(updatedCache.files);
+    } else if (runtime.cachedFiles) {
+      scheduleManagedMapPersist(runtime.cachedFiles);
     }
     return updatedConfig;
   }
 
   const now = new Date().toISOString();
   return runSerializedConfigTask(async () => {
-    const cached = await readBrowserCacheSnapshot(runtime?.vaultId ?? "");
-    if (!cached) {
+    const existingCache = await readBrowserCacheSnapshot(activeVaultId);
+    const baseConfig = existingCache?.config ?? runtime?.cachedConfig;
+    if (!baseConfig) {
       throw new Error("Disk write permission is pending and browser cache is unavailable.");
     }
     const entry: VaultRecentEntry = {
@@ -2202,24 +2829,20 @@ export async function saveVaultFile(
       blockCount: stats.blockCount,
       wordCount: stats.wordCount,
     };
-    const nextRecent = [
-      entry,
-      ...cached.config.recentFiles.filter((item) => item.path !== clean),
-    ].slice(0, 25);
+    const nextRecent = [entry, ...baseConfig.recentFiles.filter((item) => item.path !== clean)].slice(
+      0,
+      25,
+    );
     const nextConfig: ModusVaultConfig = {
-      ...cached.config,
+      ...baseConfig,
       recentFiles: nextRecent,
       updatedAt: now,
     };
-    if (runtime) {
-      runtime.cachedConfig = nextConfig;
-      runtime.hasPendingCacheSync = true;
-    }
     const nextRecord: VaultFileRecord = {
       path: clean,
       name,
       title,
-      icon: getPageIcon(safeContent),
+      icon,
       folder,
       content: safeContent,
       updatedAt: now,
@@ -2228,18 +2851,39 @@ export async function saveVaultFile(
       blockCount: stats.blockCount,
       pinned: nextConfig.pinnedPaths.includes(clean),
     };
-    const nextFiles = [nextRecord, ...cached.files.filter((item) => item.path !== clean)];
-    const nextFolders = folder ? Array.from(new Set([...cached.folders, folder])) : cached.folders;
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      ...cached,
-      config: nextConfig,
-      files: nextFiles,
-      folders: nextFolders,
-      pendingSync: true,
-      configDirty: true,
-      dirtyPaths: Array.from(new Set([...(cached.dirtyPaths ?? []), clean])),
-      deletedPaths: (cached.deletedPaths ?? []).filter((p) => p !== clean),
-      cachedAt: now,
+    if (runtime?.vaultId === activeVaultId) {
+      runtime.cachedConfig = nextConfig;
+      runtime.hasPendingCacheSync = true;
+      runtime.cachedSyncSource = "browser-cache";
+      if (runtime.cachedFiles) {
+        runtime.cachedFiles = sortVaultFiles([
+          nextRecord,
+          ...runtime.cachedFiles.filter((item) => item.path !== clean),
+        ]);
+      }
+      if (runtime.cachedFolders && ancestors.length > 0) {
+        runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...ancestors]);
+      }
+    }
+    await mutateBrowserCache(activeVaultId, (existing) => {
+      const sourceFiles = existing?.files ?? runtime?.cachedFiles ?? [];
+      const sourceFolders = existing?.folders ?? runtime?.cachedFolders ?? [];
+      return {
+        vaultId: activeVaultId,
+        vaultName: existing?.vaultName ?? nextConfig.vaultName,
+        vaultPath: existing?.vaultPath ?? nextConfig.vaultPath,
+        config: nextConfig,
+        files: sortVaultFiles([nextRecord, ...sourceFiles.filter((item) => item.path !== clean)]),
+        folders:
+          ancestors.length > 0 ? sortVaultFolders([...sourceFolders, ...ancestors]) : sourceFolders,
+        pendingSync: true,
+        configDirty: true,
+        dirtyPaths: Array.from(new Set([...(existing?.dirtyPaths ?? []), clean])),
+        dirtyFolders: existing?.dirtyFolders ?? [],
+        deletedPaths: (existing?.deletedPaths ?? []).filter((p) => p !== clean),
+        deletedFolders: (existing?.deletedFolders ?? []).filter((f) => !ancestors.includes(f)),
+        cachedAt: now,
+      };
     });
     return nextConfig;
   });
@@ -2263,10 +2907,13 @@ export async function recordRecentNoteOpen(
       entry,
       ...config.recentFiles.filter((item) => item.path !== file.path),
     ].slice(0, 25);
-    return writeManagedConfig({
-      ...config,
-      recentFiles: nextRecent,
-    });
+    return writeManagedConfig(
+      {
+        ...config,
+        recentFiles: nextRecent,
+      },
+      { requestPermission: false },
+    );
   });
 }
 
@@ -2335,20 +2982,25 @@ export async function createVaultNote(
   const isCanvas = options?.kind === "canvas";
   const isDb = options?.kind === "database";
   const ext = isCanvas ? CANVAS_FILE_EXTENSION : isDb ? DB_FILE_EXTENSION : ".md";
+  const pageId = generatePageId();
   const sanitizedTitle = stripVaultExtension(
     title
       .trim()
       .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]+/g, "-")
       .replace(/^\.+|\.+$/g, ""),
   );
-  const safeBase =
-    sanitizedTitle || (isCanvas ? "Untitled Canvas" : isDb ? "Untitled Database" : "Untitled Note");
+  const isEmptyNewNote = !isCanvas && !isDb && !sanitizedTitle;
+  const safeBase = isEmptyNewNote
+    ? pageId
+    : sanitizedTitle || (isCanvas ? "Untitled Canvas" : "Untitled Database");
   const folderClean = folderPath.trim() ? assertSafeVaultPath(folderPath) : "";
   const initialTarget = folderClean ? `${folderClean}/${safeBase}${ext}` : `${safeBase}${ext}`;
   const targetPath = options?.allowOverwrite
     ? assertSafeVaultPath(initialTarget, { requireMarkdown: true })
     : await findAvailableNotePath(initialTarget, { isCanvas, isDatabase: isDb });
-  const resolvedTitle = stripVaultExtension(targetPath.split("/").pop() ?? safeBase);
+  const resolvedTitle = isEmptyNewNote
+    ? ""
+    : stripVaultExtension(targetPath.split("/").pop() ?? safeBase);
 
   const content =
     initialBody ??
@@ -2356,132 +3008,262 @@ export async function createVaultNote(
       ? createStarterCanvasMarkdown(resolvedTitle, options?.linkedTargets)
       : isDb
         ? createBlankDatabaseMarkdown(resolvedTitle)
-        : `# ${resolvedTitle}\n\nStart writing in Markdown or type \`/\` for blocks.\n`);
+        : isEmptyNewNote
+          ? `---\nid: ${pageId}\n---\n`
+          : `---\nid: ${pageId}\n---\n\n# ${resolvedTitle}\n`);
 
-  await saveVaultFile(targetPath, content);
+  await saveVaultFile(targetPath, content, { requestPermission: true });
   return targetPath;
 }
 
 export async function createVaultFolder(folderPath: string): Promise<string> {
   if (!runtime) throw new Error("No active local disk vault connected.");
   const clean = assertSafeVaultPath(folderPath);
+  const ancestors = getAncestorFolders(clean);
+  const activeVaultId = runtime.vaultId;
 
-  const canWrite = await ensureDiskWritePermission();
+  let canWrite = await ensureDiskWritePermission({ requestPermission: true, flushPending: true });
   if (canWrite && runtime.dirHandle) {
-    await ensureDirectoryPath(runtime.dirHandle, clean, true);
+    try {
+      await ensureDirectoryPath(runtime.dirHandle, clean, true);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        canWrite = false;
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
   }
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (cached) {
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      ...cached,
-      folders: Array.from(new Set([...cached.folders, clean])).toSorted((a, b) =>
-        a.localeCompare(b),
-      ),
-      pendingSync: !canWrite || Boolean(cached.pendingSync),
-      deletedFolders: (cached.deletedFolders ?? []).filter((f) => f !== clean),
+
+  if (runtime.cachedFolders) {
+    runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...ancestors]);
+  }
+  if (!canWrite) {
+    runtime.cachedSyncSource = "browser-cache";
+  }
+
+  await mutateBrowserCache(activeVaultId, (existing) => {
+    if (!existing) return null;
+    const nextDirtyFolders = !canWrite
+      ? sortVaultFolders([...(existing.dirtyFolders ?? []), clean])
+      : (existing.dirtyFolders ?? []).filter((f) => f !== clean);
+    const nextDeletedFolders = (existing.deletedFolders ?? []).filter(
+      (f) => !ancestors.includes(f),
+    );
+    const nextConfigDirty = existing.configDirty ?? false;
+    const nextDirtyPaths = existing.dirtyPaths ?? [];
+    const nextDeletedPaths = existing.deletedPaths ?? [];
+    return {
+      ...existing,
+      folders: sortVaultFolders([...existing.folders, ...ancestors]),
+      dirtyFolders: nextDirtyFolders,
+      deletedFolders: nextDeletedFolders,
+      pendingSync: hasPendingMutations({
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+      }),
       cachedAt: new Date().toISOString(),
-    });
-  }
+    };
+  });
   return clean;
 }
 
 export async function deleteVaultNote(relPath: string): Promise<void> {
   if (!runtime) throw new Error("No active local disk vault connected.");
   const clean = assertSafeVaultPath(relPath);
-  const canWrite = await ensureDiskWritePermission();
+  const activeVaultId = runtime.vaultId;
+  let canWrite = await ensureDiskWritePermission({ requestPermission: true, flushPending: true });
 
   if (canWrite && runtime.dirHandle) {
-    const parent = getParentFolder(clean);
-    const fileName = clean.split("/").pop() ?? clean;
-    const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
-    await dir.removeEntry(fileName);
+    try {
+      const parent = getParentFolder(clean);
+      const fileName = clean.split("/").pop() ?? clean;
+      const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
+      const result = await removeDiskEntry(dir, fileName);
+      if (result === "unsupported") {
+        throw new Error(UNSUPPORTED_DELETE_ERROR);
+      }
+    } catch (err) {
+      if (isDomErrorName(err, "NotFoundError")) {
+        // Already deleted on disk externally; proceed to clean up metadata & cache.
+      } else if (isPermissionDeniedError(err)) {
+        canWrite = false;
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
   }
   runtime.diskFileCache.delete(clean);
+  if (runtime.cachedFiles) {
+    runtime.cachedFiles = runtime.cachedFiles.filter((f) => f.path !== clean);
+  }
+  if (!canWrite) {
+    runtime.cachedSyncSource = "browser-cache";
+  }
 
   const starterDeleted = collectStarterPathsUnder(clean, false);
-  await runSerializedConfigTask(async () => {
+  const updatedConfig = await runSerializedConfigTask(async () => {
     const config = await readManagedConfig();
-    if (!config) return;
-    await writeManagedConfig({
-      ...config,
-      seededDefaults: true,
-      deletedDefaultPaths: Array.from(
-        new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
-      ),
-      pinnedPaths: config.pinnedPaths.filter((p) => p !== clean),
-      recentFiles: config.recentFiles.filter((r) => r.path !== clean),
-    });
+    if (!config) return null;
+    return writeManagedConfig(
+      {
+        ...config,
+        seededDefaults: true,
+        deletedDefaultPaths: Array.from(
+          new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
+        ),
+        pinnedPaths: config.pinnedPaths.filter((p) => p !== clean),
+        recentFiles: config.recentFiles.filter((r) => r.path !== clean),
+      },
+      { skipCacheUpdate: true, knownCanWrite: canWrite },
+    );
   });
 
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (cached) {
-    const nextFiles = cached.files.filter((f) => f.path !== clean);
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      ...cached,
+  const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
+    if (!existing) return null;
+    const nextFiles = existing.files.filter((f) => f.path !== clean);
+    const nextDirtyPaths = (existing.dirtyPaths ?? []).filter((p) => p !== clean);
+    const nextDeletedPaths = !canWrite
+      ? Array.from(new Set([...(existing.deletedPaths ?? []), clean]))
+      : (existing.deletedPaths ?? []).filter((p) => p !== clean);
+    const nextDirtyFolders = existing.dirtyFolders ?? [];
+    const nextDeletedFolders = existing.deletedFolders ?? [];
+    const nextConfigDirty = !canWrite ? true : Boolean(existing.configDirty);
+    return {
+      ...existing,
+      config: updatedConfig ?? existing.config,
       files: nextFiles,
-      pendingSync: !canWrite || Boolean(cached.pendingSync),
-      dirtyPaths: (cached.dirtyPaths ?? []).filter((p) => p !== clean),
-      deletedPaths: !canWrite
-        ? Array.from(new Set([...(cached.deletedPaths ?? []), clean]))
-        : (cached.deletedPaths ?? []),
+      pendingSync: hasPendingMutations({
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+      }),
+      configDirty: nextConfigDirty,
+      dirtyPaths: nextDirtyPaths,
+      dirtyFolders: nextDirtyFolders,
+      deletedPaths: nextDeletedPaths,
+      deletedFolders: nextDeletedFolders,
       cachedAt: new Date().toISOString(),
-    });
-    if (canWrite) {
-      scheduleManagedMapPersist(nextFiles);
-    }
+    };
+  });
+  if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
+    scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
 }
 
 export async function deleteVaultFolder(folderPath: string): Promise<void> {
   if (!runtime) throw new Error("No active local disk vault connected.");
   const clean = assertSafeVaultPath(folderPath);
+  const activeVaultId = runtime.vaultId;
 
-  const canWrite = await ensureDiskWritePermission();
+  let canWrite = await ensureDiskWritePermission({ requestPermission: true, flushPending: true });
   if (canWrite && runtime.dirHandle) {
-    const parent = getParentFolder(clean);
-    const folderName = clean.split("/").pop() ?? clean;
-    const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
-    await dir.removeEntry(folderName, { recursive: true });
+    try {
+      const parent = getParentFolder(clean);
+      const folderName = clean.split("/").pop() ?? clean;
+      const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
+      const result = await removeDiskEntry(dir, folderName, { recursive: true });
+      if (result === "unsupported") {
+        throw new Error(UNSUPPORTED_DELETE_ERROR);
+      }
+      invalidateCachedDirHandles(clean);
+    } catch (err) {
+      if (isDomErrorName(err, "NotFoundError")) {
+        invalidateCachedDirHandles(clean);
+      } else if (isPermissionDeniedError(err)) {
+        canWrite = false;
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
   }
 
-  const prefix = `${clean}/`;
   for (const cachedPath of runtime.diskFileCache.keys()) {
-    if (cachedPath === clean || cachedPath.startsWith(prefix)) {
+    if (isPathInsideFolder(cachedPath, clean)) {
       runtime.diskFileCache.delete(cachedPath);
     }
   }
+  if (runtime.cachedFiles) {
+    runtime.cachedFiles = runtime.cachedFiles.filter((f) => !isPathInsideFolder(f.path, clean));
+  }
+  if (runtime.cachedFolders) {
+    runtime.cachedFolders = runtime.cachedFolders.filter((f) => !isPathInsideFolder(f, clean));
+  }
+  if (!canWrite) {
+    runtime.cachedSyncSource = "browser-cache";
+  }
 
   const starterDeleted = collectStarterPathsUnder(clean, true);
-  await runSerializedConfigTask(async () => {
+  const updatedConfig = await runSerializedConfigTask(async () => {
     const config = await readManagedConfig();
-    if (!config) return;
-    await writeManagedConfig({
-      ...config,
-      seededDefaults: true,
-      deletedDefaultPaths: Array.from(
-        new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
-      ),
-      pinnedPaths: config.pinnedPaths.filter((p) => p !== clean && !p.startsWith(prefix)),
-      recentFiles: config.recentFiles.filter((r) => r.path !== clean && !r.path.startsWith(prefix)),
-    });
+    if (!config) return null;
+    return writeManagedConfig(
+      {
+        ...config,
+        seededDefaults: true,
+        deletedDefaultPaths: Array.from(
+          new Set([...(config.deletedDefaultPaths ?? []), ...starterDeleted]),
+        ),
+        pinnedPaths: config.pinnedPaths.filter((p) => !isPathInsideFolder(p, clean)),
+        recentFiles: config.recentFiles.filter((r) => !isPathInsideFolder(r.path, clean)),
+      },
+      { skipCacheUpdate: true, knownCanWrite: canWrite },
+    );
   });
 
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (cached) {
-    const nextFiles = cached.files.filter((f) => f.path !== clean && !f.path.startsWith(prefix));
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      ...cached,
+  const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
+    if (!existing) return null;
+    const nextFiles = existing.files.filter((f) => !isPathInsideFolder(f.path, clean));
+    const nextFolders = existing.folders.filter((f) => !isPathInsideFolder(f, clean));
+    const nextDirtyPaths = (existing.dirtyPaths ?? []).filter(
+      (p) => !isPathInsideFolder(p, clean),
+    );
+    const nextDirtyFolders = (existing.dirtyFolders ?? []).filter(
+      (f) => !isPathInsideFolder(f, clean),
+    );
+    const nextDeletedPaths = (existing.deletedPaths ?? []).filter(
+      (p) => !isPathInsideFolder(p, clean),
+    );
+    const nextDeletedFolders = !canWrite
+      ? sortVaultFolders([
+          ...(existing.deletedFolders ?? []).filter((f) => !isPathInsideFolder(f, clean)),
+          clean,
+        ])
+      : (existing.deletedFolders ?? []).filter((f) => !isPathInsideFolder(f, clean));
+    const nextConfigDirty = !canWrite ? true : Boolean(existing.configDirty);
+    return {
+      ...existing,
+      config: updatedConfig ?? existing.config,
       files: nextFiles,
-      folders: cached.folders.filter((f) => f !== clean && !f.startsWith(prefix)),
-      pendingSync: !canWrite || Boolean(cached.pendingSync),
-      deletedFolders: !canWrite
-        ? Array.from(new Set([...(cached.deletedFolders ?? []), clean]))
-        : (cached.deletedFolders ?? []),
+      folders: nextFolders,
+      pendingSync: hasPendingMutations({
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+      }),
+      configDirty: nextConfigDirty,
+      dirtyPaths: nextDirtyPaths,
+      dirtyFolders: nextDirtyFolders,
+      deletedPaths: nextDeletedPaths,
+      deletedFolders: nextDeletedFolders,
       cachedAt: new Date().toISOString(),
-    });
-    if (canWrite) {
-      scheduleManagedMapPersist(nextFiles);
-    }
+    };
+  });
+  if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
+    scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
 }
 
@@ -2493,9 +3275,12 @@ export async function renameOrMoveVaultNote(
   if (!runtime) throw new Error("No active local disk vault connected.");
   const cleanOld = assertSafeVaultPath(oldPath);
   const wasCanvas = isCanvasFilePath(cleanOld);
+  const wasDatabase = isDatabaseFilePath(cleanOld);
   let cleanNext = assertSafeVaultPath(nextPath);
   if (wasCanvas) {
     cleanNext = `${stripVaultExtension(cleanNext)}${CANVAS_FILE_EXTENSION}`;
+  } else if (wasDatabase) {
+    cleanNext = `${stripVaultExtension(cleanNext)}${DB_FILE_EXTENSION}`;
   } else if (!cleanNext.toLowerCase().endsWith(".md")) {
     cleanNext = `${cleanNext}.md`;
   }
@@ -2508,95 +3293,177 @@ export async function renameOrMoveVaultNote(
     );
   }
 
-  const canWrite = await ensureDiskWritePermission();
+  const activeVaultId = runtime.vaultId;
+  const nextFolder = getParentFolder(cleanNext);
+  const nextAncestors = getAncestorFolders(nextFolder);
+  const nextName = cleanNext.split("/").pop() ?? cleanNext;
+
+  let canWrite = await ensureDiskWritePermission({ requestPermission: true, flushPending: true });
   let content: string | undefined;
   let savedMeta: { updatedAt: string; size: number; lastModified: number } | null = null;
 
   if (canWrite && runtime.dirHandle) {
-    const fileData = await readTextFileFromDisk(runtime.dirHandle, cleanOld);
-    if (!fileData) throw new Error("Source note not found.");
-    content = fileData.content;
-    savedMeta = await writeTextFileToDisk(runtime.dirHandle, cleanNext, content);
-    const parent = getParentFolder(cleanOld);
-    const oldName = cleanOld.split("/").pop() ?? cleanOld;
-    const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
-    await dir.removeEntry(oldName);
-  } else {
-    const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-    const source = cached?.files.find((f) => f.path === cleanOld);
+    try {
+      const fileData = await readTextFileFromDisk(runtime.dirHandle, cleanOld);
+      if (!fileData) throw new Error("Source note not found.");
+      content = fileData.content;
+
+      const oldParent = getParentFolder(cleanOld);
+      const oldName = cleanOld.split("/").pop() ?? cleanOld;
+      const oldDir = await ensureDirectoryPath(runtime.dirHandle, oldParent, false);
+      const removable = await canRemoveDiskEntry(oldDir, oldName);
+      if (!removable) {
+        throw new Error(UNSUPPORTED_DELETE_ERROR);
+      }
+
+      savedMeta = await writeTextFileToDisk(runtime.dirHandle, cleanNext, content);
+      const removeResult = await removeDiskEntry(oldDir, oldName);
+      if (removeResult === "unsupported") {
+        throw new Error(UNSUPPORTED_DELETE_ERROR);
+      }
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        canWrite = false;
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  if (content === undefined) {
+    const cached = await readBrowserCacheSnapshot(activeVaultId);
+    const source =
+      cached?.files.find((f) => f.path === cleanOld) ??
+      runtime.cachedFiles?.find((f) => f.path === cleanOld);
     if (!source) throw new Error("Source note not found.");
     content = source.content;
   }
 
   runtime.diskFileCache.delete(cleanOld);
+  if (!canWrite) {
+    runtime.cachedSyncSource = "browser-cache";
+  }
 
   const resolvedContent = content;
+  const updatedAt = savedMeta?.updatedAt ?? new Date().toISOString();
+  const nextTitle = getDisplayTitle(nextName, resolvedContent);
+  const nextIcon = getPageIcon(resolvedContent);
   const starterMoved = collectStarterPathsUnder(cleanOld, false);
-  await runSerializedConfigTask(async () => {
+
+  const updatedConfig = await runSerializedConfigTask(async () => {
     const config = await readManagedConfig();
-    if (!config) return;
-    await writeManagedConfig({
-      ...config,
-      seededDefaults: true,
-      deletedDefaultPaths: Array.from(
-        new Set([...(config.deletedDefaultPaths ?? []), ...starterMoved]),
-      ),
-      pinnedPaths: config.pinnedPaths.map((p) => (p === cleanOld ? cleanNext : p)),
-      recentFiles: config.recentFiles.map((r) =>
-        r.path === cleanOld
-          ? {
-              ...r,
-              path: cleanNext,
-              title: getDisplayTitle(cleanNext.split("/").pop() ?? cleanNext, resolvedContent),
-            }
-          : r,
-      ),
-    });
+    if (!config) return null;
+    return writeManagedConfig(
+      {
+        ...config,
+        seededDefaults: true,
+        deletedDefaultPaths: Array.from(
+          new Set([...(config.deletedDefaultPaths ?? []), ...starterMoved]),
+        ),
+        pinnedPaths: config.pinnedPaths.map((p) => (p === cleanOld ? cleanNext : p)),
+        recentFiles: config.recentFiles.map((r) =>
+          r.path === cleanOld
+            ? {
+                ...r,
+                path: cleanNext,
+                title: nextTitle,
+              }
+            : r,
+        ),
+      },
+      { skipCacheUpdate: true, knownCanWrite: canWrite },
+    );
   });
 
-  const cached = await readBrowserCacheSnapshot(runtime.vaultId);
-  if (cached) {
-    const nextFolder = getParentFolder(cleanNext);
-    const nextName = cleanNext.split("/").pop() ?? cleanNext;
-    const updatedAt = savedMeta?.updatedAt ?? new Date().toISOString();
-    const nextFiles = cached.files.map((f) => {
-      if (f.path !== cleanOld) return f;
-      const updatedRecord: VaultFileRecord = {
-        ...f,
-        path: cleanNext,
-        name: nextName,
-        folder: nextFolder,
-        title: getDisplayTitle(nextName, resolvedContent),
-        icon: getPageIcon(resolvedContent),
-        updatedAt,
-      };
-      if (savedMeta && runtime) {
-        runtime.diskFileCache.set(cleanNext, {
-          lastModified: savedMeta.lastModified,
-          size: savedMeta.size,
-          record: updatedRecord,
-        });
-      }
-      return updatedRecord;
-    });
-    await idbPut<CachedVaultSnapshot>(STORE_VAULT_CACHE, {
-      ...cached,
+  if (runtime.cachedFiles) {
+    runtime.cachedFiles = sortVaultFiles(
+      runtime.cachedFiles.map((f) => {
+        if (f.path !== cleanOld) return f;
+        const updatedRecord: VaultFileRecord = {
+          ...f,
+          path: cleanNext,
+          name: nextName,
+          folder: nextFolder,
+          title: nextTitle,
+          icon: nextIcon,
+          updatedAt,
+          size: savedMeta?.size ?? f.size,
+        };
+        if (savedMeta && runtime) {
+          runtime.diskFileCache.set(cleanNext, {
+            lastModified: savedMeta.lastModified,
+            size: savedMeta.size,
+            record: updatedRecord,
+          });
+        }
+        return updatedRecord;
+      }),
+    );
+  }
+  if (runtime.cachedFolders && nextAncestors.length > 0) {
+    runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...nextAncestors]);
+  }
+
+  const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
+    if (!existing) return null;
+    const nextFiles = sortVaultFiles(
+      existing.files.map((f) => {
+        if (f.path !== cleanOld) return f;
+        return {
+          ...f,
+          path: cleanNext,
+          name: nextName,
+          folder: nextFolder,
+          title: nextTitle,
+          icon: nextIcon,
+          updatedAt,
+          size: savedMeta?.size ?? f.size,
+        };
+      }),
+    );
+    const nextFolders =
+      nextAncestors.length > 0
+        ? sortVaultFolders([...existing.folders, ...nextAncestors])
+        : existing.folders;
+    const nextDirtyPaths = !canWrite
+      ? Array.from(
+          new Set([...(existing.dirtyPaths ?? []).filter((p) => p !== cleanOld), cleanNext]),
+        )
+      : (existing.dirtyPaths ?? []).filter((p) => p !== cleanOld && p !== cleanNext);
+    const nextDeletedPaths = !canWrite
+      ? Array.from(
+          new Set([...(existing.deletedPaths ?? []).filter((p) => p !== cleanNext), cleanOld]),
+        )
+      : (existing.deletedPaths ?? []).filter((p) => p !== cleanOld && p !== cleanNext);
+    const nextDeletedFolders = (existing.deletedFolders ?? []).filter(
+      (f) => !nextAncestors.includes(f),
+    );
+    const nextDirtyFolders = existing.dirtyFolders ?? [];
+    const nextConfigDirty = !canWrite ? true : Boolean(existing.configDirty);
+    return {
+      ...existing,
+      config: updatedConfig ?? existing.config,
       files: nextFiles,
-      folders: nextFolder ? Array.from(new Set([...cached.folders, nextFolder])) : cached.folders,
-      pendingSync: !canWrite || Boolean(cached.pendingSync),
-      dirtyPaths: !canWrite
-        ? Array.from(
-            new Set([...(cached.dirtyPaths ?? []).filter((p) => p !== cleanOld), cleanNext]),
-          )
-        : (cached.dirtyPaths ?? []),
-      deletedPaths: !canWrite
-        ? Array.from(new Set([...(cached.deletedPaths ?? []), cleanOld]))
-        : (cached.deletedPaths ?? []),
+      folders: nextFolders,
+      pendingSync: hasPendingMutations({
+        configDirty: nextConfigDirty,
+        dirtyPaths: nextDirtyPaths,
+        dirtyFolders: nextDirtyFolders,
+        deletedPaths: nextDeletedPaths,
+        deletedFolders: nextDeletedFolders,
+      }),
+      configDirty: nextConfigDirty,
+      dirtyPaths: nextDirtyPaths,
+      dirtyFolders: nextDirtyFolders,
+      deletedPaths: nextDeletedPaths,
+      deletedFolders: nextDeletedFolders,
       cachedAt: updatedAt,
-    });
-    if (canWrite) {
-      scheduleManagedMapPersist(nextFiles);
-    }
+    };
+  });
+  if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
+    scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
 
   return cleanNext;
