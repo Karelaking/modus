@@ -76,7 +76,23 @@ const ModusBookmarkBlockView = dynamic(
     ),
   },
 );
-import { isCanvasFilePath } from "@/lib/modus-canvas";
+
+const ModusExcalidrawBlockView = dynamic(
+  () =>
+    import("@/components/vault/modus-excalidraw-block").then((mod) => mod.ModusExcalidrawBlockView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-44 w-full animate-pulse rounded-xl border border-border bg-surface" />
+    ),
+  },
+);
+
+import {
+  isCanvasFilePath,
+  parseInlineExcalidrawJson,
+  serializeInlineExcalidrawJson,
+} from "@/lib/modus-canvas";
 import {
   createDefaultChartDoc,
   type ModusChartType,
@@ -142,6 +158,7 @@ interface InlineDbHostContextValue {
   onOpenWikiLink?: (target: string) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
+  onOpenOrCreateCanvas?: () => void;
 }
 
 const DEFAULT_INLINE_SETTINGS: VaultEditorSettings = {
@@ -680,6 +697,48 @@ const ShadcnBookmarkBlockRenderer = React.memo(function ShadcnBookmarkBlockRende
   );
 });
 
+const ShadcnExcalidrawBlockRenderer = React.memo(function ShadcnExcalidrawBlockRenderer({
+  block,
+  editor,
+}: {
+  block: { id: string; props: { sceneJson: string } };
+  editor: {
+    updateBlock: (
+      target: { id: string },
+      update: { type: "modusExcalidraw"; props: { sceneJson: string } },
+    ) => void;
+    removeBlocks: (targets: Array<{ id: string }>) => void;
+  };
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const blockId = block.id;
+  const handleChange = React.useCallback(
+    (nextSceneJson: string) => {
+      editor.updateBlock(
+        { id: blockId },
+        {
+          type: "modusExcalidraw",
+          props: { sceneJson: nextSceneJson },
+        },
+      );
+    },
+    [blockId, editor],
+  );
+  const handleRemove = React.useCallback(() => {
+    editor.removeBlocks([{ id: blockId }]);
+  }, [blockId, editor]);
+  return (
+    <ModusExcalidrawBlockView
+      sceneJson={block.props.sceneJson}
+      editable={hostCtx.editable}
+      onChange={handleChange}
+      onOpenLinkedTarget={hostCtx.onOpenWikiLink}
+      onOpenFullCanvas={hostCtx.onOpenOrCreateCanvas}
+      onRemove={handleRemove}
+    />
+  );
+});
+
 const createModusBookmarkBlock = createReactBlockSpec(
   {
     type: "modusBookmark" as const,
@@ -727,6 +786,49 @@ const createModusBookmarkBlock = createReactBlockSpec(
   },
 );
 
+const createModusExcalidrawBlock = createReactBlockSpec(
+  {
+    type: "modusExcalidraw" as const,
+    propSchema: {
+      sceneJson: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <ShadcnExcalidrawBlockRenderer
+        block={props.block}
+        editor={
+          props.editor as unknown as {
+            updateBlock: (
+              target: { id: string },
+              update: { type: "modusExcalidraw"; props: { sceneJson: string } },
+            ) => void;
+            removeBlocks: (targets: Array<{ id: string }>) => void;
+          }
+        }
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName === "PRE") {
+        const code = element.querySelector("code.language-modus-excalidraw");
+        if (code?.textContent) {
+          return { sceneJson: code.textContent.trim() };
+        }
+      }
+      return undefined;
+    },
+    toExternalHTML: (props) => {
+      const json = props.block.props.sceneJson.trim();
+      return (
+        <pre>
+          <code className="language-modus-excalidraw">{json}</code>
+        </pre>
+      );
+    },
+  },
+);
+
 const modusBlockNoteSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
@@ -734,6 +836,7 @@ const modusBlockNoteSchema = BlockNoteSchema.create({
     modusChart: createModusChartBlock(),
     modusCodeBlock: createModusCodeBlock(),
     modusBookmark: createModusBookmarkBlock(),
+    modusExcalidraw: createModusExcalidrawBlock(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
@@ -769,6 +872,10 @@ function buildUpgradedCodeBlock(language: string, raw: string) {
   if (language === "modus-bookmark") {
     const bookmarkJson = serializeBookmarkJson(parseBookmarkJson(raw));
     return { type: "modusBookmark" as const, props: { bookmarkJson } };
+  }
+  if (language === "modus-excalidraw") {
+    const sceneJson = serializeInlineExcalidrawJson(parseInlineExcalidrawJson(raw));
+    return { type: "modusExcalidraw" as const, props: { sceneJson } };
   }
   return {
     type: "modusCodeBlock" as const,
@@ -975,6 +1082,8 @@ const SLASH_SHORT_TAGS: Record<string, string> = {
   "Inline citation": "CIT",
   Embed: "<>",
   Excalidraw: "EX",
+  "Excalidraw block": "EX",
+  "Excalidraw link": "EX",
   PDF: "PDF",
   "GitHub Gist": "GH",
   Tweet: "𝕏",
@@ -1237,11 +1346,13 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       onOpenWikiLink,
       onCreateStandaloneNote,
       onUpdateExternalFile,
+      onOpenOrCreateCanvas,
     }),
     [
       currentFilePath,
       editable,
       onCreateStandaloneNote,
+      onOpenOrCreateCanvas,
       onOpenWikiLink,
       onUpdateExternalFile,
       settings,
@@ -1551,6 +1662,30 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     },
     [editor],
   );
+
+  const insertExcalidrawBlock = React.useCallback(() => {
+    const sceneJson = serializeInlineExcalidrawJson({
+      elements: [],
+      appState: { viewBackgroundColor: "#ffffff" },
+      files: {},
+    });
+    const cursorBlock = editor.getTextCursorPosition().block;
+    const drawBlock = {
+      type: "modusExcalidraw" as const,
+      props: { sceneJson },
+    };
+    if (cursorBlock && extractPlainBlockText(cursorBlock.content).trim() === "") {
+      editor.replaceBlocks([cursorBlock], [drawBlock] as unknown as Parameters<
+        typeof editor.replaceBlocks
+      >[1]);
+    } else if (cursorBlock) {
+      editor.insertBlocks(
+        [drawBlock] as unknown as Parameters<typeof editor.insertBlocks>[0],
+        cursorBlock,
+        "after",
+      );
+    }
+  }, [editor]);
 
   const insertLinkCardBlock = React.useCallback(
     (label: string, urlPlaceholder = "https://") => {
@@ -2029,16 +2164,20 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       ];
 
       const embedItems: DefaultReactSuggestionItem[] = [
-        ...(onOpenOrCreateCanvas
-          ? [
-              {
-                title: "Excalidraw",
-                aliases: ["excalidraw", "canvas", "draw", "sketch", "whiteboard"],
-                group: "Embeds",
-                onItemClick: () => onOpenOrCreateCanvas(),
-              } satisfies DefaultReactSuggestionItem,
-            ]
-          : []),
+        {
+          title: "Excalidraw block",
+          subtext: "Add an inbuilt Excalidraw drawing block in this note",
+          aliases: ["excalidraw", "draw", "sketch", "canvas", "whiteboard", "inbuilt", "block"],
+          group: "Embeds",
+          onItemClick: () => insertExcalidrawBlock(),
+        },
+        {
+          title: "Excalidraw link",
+          subtext: "Embed an external Excalidraw link card",
+          aliases: ["excalidraw", "excalidraw link", "external", "url", "whiteboard"],
+          group: "Embeds",
+          onItemClick: () => insertLinkCardBlock("Excalidraw", "https://excalidraw.com/"),
+        },
         ...embedServices.map((svc) => ({
           title: svc.title,
           aliases: svc.aliases,
@@ -2111,6 +2250,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       insertChartBlock,
       insertCodeBlock,
       insertColumnsScaffold,
+      insertExcalidrawBlock,
       insertInlineDatabaseBlock,
       insertLinkCardBlock,
       insertMarkdownSnippet,

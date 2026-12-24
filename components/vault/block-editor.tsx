@@ -56,7 +56,9 @@ import {
   PagePropertiesPanel,
 } from "@/components/vault/page-customization";
 import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
+import { LinkedPagesPanel } from "@/components/vault/linked-pages-panel";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
+import { getBacklinksForFile, getOutgoingLinksForFile } from "@/lib/modus-graph";
 import { extractDocumentStats, parseMarkdownToDocument } from "@/lib/markdown-blocks";
 import { stripVaultExtension } from "@/lib/modus-canvas";
 import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
@@ -360,6 +362,15 @@ function BlockEditorSession({
       if (timers.contents !== null) window.clearTimeout(timers.contents);
     };
   }, []);
+
+  const outgoingLinks = React.useMemo(
+    () => getOutgoingLinksForFile(allFiles, file),
+    [allFiles, file],
+  );
+  const backlinks = React.useMemo(
+    () => getBacklinksForFile(allFiles, file.path),
+    [allFiles, file.path],
+  );
 
   const handleConfirmMultiLinks = React.useCallback(
     (selectedFiles: VaultFileRecord[]) => {
@@ -700,8 +711,8 @@ function BlockEditorSession({
       {/* Minimal 44px document bar (bottom on mobile so cover/icon controls stay unobstructed) */}
       <div className="order-2 z-30 border-t border-border/80 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85 md:order-0 md:sticky md:top-0 md:border-t-0 md:border-b md:border-transparent">
         <div className="flex h-11 items-center justify-between gap-2 px-2 pb-[env(safe-area-inset-bottom)] sm:px-3 md:pb-0">
-          {/* Left: subtle back, page icon, title, and quiet Local/folder tag */}
-          <div className="hidden min-w-0 items-center gap-1.5 text-[13px] md:flex">
+          {/* Left: back, page icon, title, Move to folder picker, and quiet Local/Locked tags */}
+          <div className="flex min-w-0 items-center gap-1 text-[13px] md:gap-1.5">
             {onCloseFile && (
               <Button
                 type="button"
@@ -710,13 +721,13 @@ function BlockEditorSession({
                 aria-label="Back to Home"
                 title="Close page (Back to Home)"
                 onClick={onCloseFile}
-                className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="size-9 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:size-7"
               >
                 <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
               </Button>
             )}
 
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="hidden min-w-0 items-center gap-1.5 md:flex">
               <span className="inline-flex size-5 shrink-0 items-center justify-center text-foreground/80">
                 {pageStyle.icon ? (
                   <PageIconView
@@ -742,31 +753,142 @@ function BlockEditorSession({
               >
                 {breadcrumbTitle}
               </h1>
-              {!onMoveToFolder && (
-                <span
-                  className="hidden shrink-0 items-center rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground lg:inline-flex"
-                  title={file.folder ? `Folder: ${file.folder}` : "Stored locally on disk"}
-                >
-                  {file.folder ? file.folder : "Local"}
-                </span>
-              )}
-              {isPageLocked && (
-                <span
-                  className="hidden shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
-                  title="Page is locked"
-                >
-                  <PikaIcon icon={LockCloseIcon} className="size-3" aria-hidden="true" />
-                  <span>Locked</span>
-                </span>
-              )}
             </div>
+
+            {onMoveToFolder ? (
+              <DropdownMenu open={moveMenuOpen} onOpenChange={handleMoveMenuOpenChange}>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isPageLocked || movingFolder}
+                      aria-label={`${currentFolderLabel} — Move to folder`}
+                      title={
+                        file.folder
+                          ? `Current folder: ${file.folder} (click to move)`
+                          : "Move to folder (currently in Vault root)"
+                      }
+                      className="h-7 max-w-44 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
+                    />
+                  }
+                >
+                  <PikaIcon icon={FolderIcon} className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden truncate sm:inline">{currentFolderLabel}</span>
+                  <PikaIcon
+                    icon={ChevronDownIcon}
+                    className="hidden size-3 shrink-0 opacity-70 sm:inline"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  sideOffset={6}
+                  className="max-h-72 w-60 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                      Move to folder
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => void handleSelectTargetFolder("")}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <PikaIcon
+                          icon={FolderIcon}
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">Vault root</span>
+                      </span>
+                      {file.folder === "" && (
+                        <PikaIcon
+                          icon={CheckTickCircleIcon}
+                          className="size-3.5 shrink-0 text-brand-purple"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </DropdownMenuItem>
+                    {availableFolders.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator className="my-1" />
+                        {availableFolders.map((folderPath) => {
+                          const segments = folderPath.split("/");
+                          const depth = Math.max(0, segments.length - 1);
+                          const isCurrent = file.folder === folderPath;
+                          return (
+                            <DropdownMenuItem
+                              key={folderPath}
+                              className="h-8 justify-between rounded-md px-2 text-[13px]"
+                              title={folderPath}
+                              onClick={() => void handleSelectTargetFolder(folderPath)}
+                            >
+                              <span
+                                className="flex min-w-0 items-center gap-2"
+                                style={{ paddingLeft: `${Math.min(depth, 4) * 10}px` }}
+                              >
+                                <PikaIcon
+                                  icon={FolderIcon}
+                                  className="size-3.5 shrink-0 text-muted-foreground"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{segments[segments.length - 1]}</span>
+                              </span>
+                              {isCurrent && (
+                                <PikaIcon
+                                  icon={CheckTickCircleIcon}
+                                  className="size-3.5 shrink-0 text-brand-purple"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </>
+                    )}
+                  </DropdownMenuGroup>
+                  {onRenameMovePage && (
+                    <>
+                      <DropdownMenuSeparator className="my-1" />
+                      <DropdownMenuItem
+                        className="h-8 gap-2 rounded-md px-2 text-[13px]"
+                        onClick={() => onRenameMovePage(file)}
+                      >
+                        <PikaIcon
+                          icon={PlusIcon}
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>New folder / rename…</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span
+                className="hidden shrink-0 items-center rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground lg:inline-flex"
+                title={file.folder ? `Folder: ${file.folder}` : "Stored locally on disk"}
+              >
+                {file.folder ? file.folder : "Local"}
+              </span>
+            )}
+
+            {isPageLocked && (
+              <span
+                className="hidden shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
+                title="Page is locked"
+              >
+                <PikaIcon icon={LockCloseIcon} className="size-3" aria-hidden="true" />
+                <span>Locked</span>
+              </span>
+            )}
           </div>
 
           {/* Right: quiet status, Copy Link, Favorite Star, and overflow ··· menu */}
-          <div
-            className="flex min-w-0 flex-1 items-center justify-between gap-1 md:flex-none md:justify-end"
-            aria-label="Page tools"
-          >
+          <div className="flex shrink-0 items-center justify-end gap-1" aria-label="Page tools">
             <span
               className="hidden shrink-0 items-center gap-1.5 px-1.5 text-[12px] text-muted-foreground sm:inline-flex"
               aria-live="polite"
@@ -800,135 +922,7 @@ function BlockEditorSession({
               )}
             </span>
 
-            {/* Mobile-only compact back + view toggles */}
-            {onCloseFile && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Back to Home"
-                onClick={onCloseFile}
-                className="size-9 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
-              >
-                <PikaIcon icon={ArrowLeftIcon} className="size-4" aria-hidden="true" />
-              </Button>
-            )}
-
             <div className="flex items-center gap-0.5">
-              {onMoveToFolder && (
-                <DropdownMenu open={moveMenuOpen} onOpenChange={handleMoveMenuOpenChange}>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isPageLocked || movingFolder}
-                        aria-label={`${currentFolderLabel} — Move to folder`}
-                        title={
-                          file.folder
-                            ? `Current folder: ${file.folder} (click to move)`
-                            : "Move to folder (currently in Vault root)"
-                        }
-                        className="h-7 max-w-44 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
-                      />
-                    }
-                  >
-                    <PikaIcon icon={FolderIcon} className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="hidden truncate sm:inline">{currentFolderLabel}</span>
-                    <PikaIcon
-                      icon={ChevronDownIcon}
-                      className="hidden size-3 shrink-0 opacity-70 sm:inline"
-                      aria-hidden="true"
-                    />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    sideOffset={6}
-                    className="max-h-72 w-60 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg"
-                  >
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                        Move to folder
-                      </DropdownMenuLabel>
-                      <DropdownMenuItem
-                        className="h-8 justify-between rounded-md px-2 text-[13px]"
-                        onClick={() => void handleSelectTargetFolder("")}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <PikaIcon
-                            icon={FolderIcon}
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">Vault root</span>
-                        </span>
-                        {file.folder === "" && (
-                          <PikaIcon
-                            icon={CheckTickCircleIcon}
-                            className="size-3.5 shrink-0 text-brand-purple"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </DropdownMenuItem>
-                      {availableFolders.length > 0 && (
-                        <>
-                          <DropdownMenuSeparator className="my-1" />
-                          {availableFolders.map((folderPath) => {
-                            const segments = folderPath.split("/");
-                            const depth = Math.max(0, segments.length - 1);
-                            const isCurrent = file.folder === folderPath;
-                            return (
-                              <DropdownMenuItem
-                                key={folderPath}
-                                className="h-8 justify-between rounded-md px-2 text-[13px]"
-                                title={folderPath}
-                                onClick={() => void handleSelectTargetFolder(folderPath)}
-                              >
-                                <span
-                                  className="flex min-w-0 items-center gap-2"
-                                  style={{ paddingLeft: `${Math.min(depth, 4) * 10}px` }}
-                                >
-                                  <PikaIcon
-                                    icon={FolderIcon}
-                                    className="size-3.5 shrink-0 text-muted-foreground"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="truncate">{segments[segments.length - 1]}</span>
-                                </span>
-                                {isCurrent && (
-                                  <PikaIcon
-                                    icon={CheckTickCircleIcon}
-                                    className="size-3.5 shrink-0 text-brand-purple"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                              </DropdownMenuItem>
-                            );
-                          })}
-                        </>
-                      )}
-                    </DropdownMenuGroup>
-                    {onRenameMovePage && (
-                      <>
-                        <DropdownMenuSeparator className="my-1" />
-                        <DropdownMenuItem
-                          className="h-8 gap-2 rounded-md px-2 text-[13px]"
-                          onClick={() => onRenameMovePage(file)}
-                        >
-                          <PikaIcon
-                            icon={PlusIcon}
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                          <span>New folder / rename…</span>
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-
               <Button
                 type="button"
                 variant="ghost"
@@ -1969,6 +1963,16 @@ function BlockEditorSession({
                   </div>
                 )}
               </div>
+
+              {viewMode !== "source" && (
+                <LinkedPagesPanel
+                  outgoingLinks={outgoingLinks}
+                  backlinks={backlinks}
+                  locked={isPageLocked}
+                  onOpenPage={onOpenWikiLink}
+                  onOpenLinkDialog={() => setMultiLinkOpen(true)}
+                />
+              )}
             </div>
           </div>
 
@@ -1988,6 +1992,7 @@ function BlockEditorSession({
         onOpenChange={setMultiLinkOpen}
         files={allFiles}
         currentFilePath={file.path}
+        alreadyLinkedPaths={outgoingLinks.map((f) => f.path)}
         actionLabel="Insert Links"
         onConfirmLinks={handleConfirmMultiLinks}
       />

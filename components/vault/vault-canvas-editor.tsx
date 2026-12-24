@@ -238,10 +238,10 @@ function VaultCanvasEditorSession({
 
       {/* Bidirectional Linked Files & Backlinks Strip */}
       {(outgoingLinks.length > 0 || backlinks.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border/70 bg-surface/40 px-4 py-1.5 text-xs sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border/70 bg-surface/40 px-4 py-2 text-xs sm:px-6">
           {outgoingLinks.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground">On canvas:</span>
+              <span className="font-mono text-[11px] text-muted-foreground">On canvas</span>
               {outgoingLinks.map((target) => {
                 const canvas = isCanvasFilePath(target.path);
                 return (
@@ -249,14 +249,14 @@ function VaultCanvasEditorSession({
                     key={target.path}
                     type="button"
                     onClick={() => onOpenWikiLink(target.path)}
-                    className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand-purple/45 hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9"
+                    className="group/chip inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/85 bg-card px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-brand-purple/45 hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple motion-reduce:transition-none [@media(pointer:coarse)]:min-h-9"
                   >
                     <PikaIcon
                       icon={canvas ? LayerThreeIcon : File02Icon}
-                      className="size-3 text-brand-purple"
+                      className="size-3.5 text-brand-purple"
                       aria-hidden="true"
                     />
-                    <span className="max-w-36 truncate">{target.title}</span>
+                    <span className="max-w-40 truncate">{target.title}</span>
                   </button>
                 );
               })}
@@ -265,7 +265,7 @@ function VaultCanvasEditorSession({
 
           {backlinks.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground">Referenced by:</span>
+              <span className="font-mono text-[11px] text-muted-foreground">Referenced by</span>
               {backlinks.map((source) => {
                 const canvas = isCanvasFilePath(source.path);
                 return (
@@ -273,14 +273,14 @@ function VaultCanvasEditorSession({
                     key={source.path}
                     type="button"
                     onClick={() => onOpenWikiLink(source.path)}
-                    className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-brand-purple/45 hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple [@media(pointer:coarse)]:min-h-9"
+                    className="group/chip inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/70 bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-brand-purple/45 hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple motion-reduce:transition-none [@media(pointer:coarse)]:min-h-9"
                   >
                     <PikaIcon
                       icon={canvas ? LayerThreeIcon : File02Icon}
-                      className="size-3"
+                      className="size-3.5"
                       aria-hidden="true"
                     />
-                    <span className="max-w-36 truncate">{source.title}</span>
+                    <span className="max-w-40 truncate">{source.title}</span>
                   </button>
                 );
               })}

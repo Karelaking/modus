@@ -372,6 +372,38 @@ ${payload}
 `;
 }
 
+export function parseInlineExcalidrawJson(raw: string): VaultCanvasScene {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return createEmptyScene();
+  }
+  const wrapped = `\`\`\`excalidraw-json\n${trimmed}\n\`\`\``;
+  return validateCanvasMarkdownPayload(wrapped).scene;
+}
+
+export function serializeInlineExcalidrawJson(scene: VaultCanvasScene): string {
+  const safeElements = Array.isArray(scene.elements) ? scene.elements : [];
+  const safeFiles = isPlainRecord(scene.files) ? scene.files : {};
+  const rawAppState = isPlainRecord(scene.appState) ? scene.appState : {};
+  const compactAppState: Record<string, unknown> = {};
+  if (typeof rawAppState.viewBackgroundColor === "string") {
+    compactAppState.viewBackgroundColor = rawAppState.viewBackgroundColor;
+  }
+  if (typeof rawAppState.gridSize === "number") {
+    compactAppState.gridSize = rawAppState.gridSize;
+  }
+  if (typeof rawAppState.inlineHeight === "number" && Number.isFinite(rawAppState.inlineHeight)) {
+    compactAppState.inlineHeight = Math.round(
+      Math.min(960, Math.max(220, rawAppState.inlineHeight)),
+    );
+  }
+  return JSON.stringify({
+    elements: safeElements,
+    appState: compactAppState,
+    files: safeFiles,
+  });
+}
+
 export function createStarterCanvasMarkdown(
   title: string,
   initialLinkedTargets: string[] = [],

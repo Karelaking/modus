@@ -252,7 +252,14 @@ export const BlockTrackerRail = React.memo(function BlockTrackerRail({
 
     const initialRaf = requestAnimationFrame(scanBlocks);
 
-    const observer = new MutationObserver(scheduleScan);
+    const observer = new MutationObserver((mutations) => {
+      const onlyInsideCanvas = mutations.every((m) => {
+        const target = m.target instanceof Element ? m.target : m.target.parentElement;
+        return Boolean(target?.closest('[data-slot="excalidraw-block"]'));
+      });
+      if (onlyInsideCanvas) return;
+      scheduleScan();
+    });
     observer.observe(root, {
       childList: true,
       subtree: true,

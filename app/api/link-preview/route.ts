@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { formatCoordinates, parseGoogleMapsUrl, parseYouTubeUrl } from "@/lib/modus-bookmark";
 
 const MAX_HTML_BYTES = 128 * 1024;
 const MAX_REDIRECTS = 3;
@@ -27,15 +28,11 @@ function decodeHtmlEntities(raw: string): string {
   return raw
     .replace(/&#(\d+);/g, (_, num) => {
       const code = Number(num);
-      return Number.isFinite(code) && code > 0 && code < 0x110000
-        ? String.fromCodePoint(code)
-        : "";
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : "";
     })
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 && code < 0x110000
-        ? String.fromCodePoint(code)
-        : "";
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : "";
     })
     .replace(/&([a-z]+);/gi, (full, name) => HTML_ENTITY_MAP[name.toLowerCase()] ?? full);
 }
@@ -110,7 +107,10 @@ async function assertPublicHost(parsed: URL): Promise<boolean> {
 }
 
 function extractAttr(tag: string, attrName: string): string {
-  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`, "i");
+  const re = new RegExp(
+    `\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
+    "i",
+  );
   const match = tag.match(re);
   const raw = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
   return decodeHtmlEntities(raw).replace(/\s+/g, " ").trim();
@@ -245,6 +245,75 @@ export async function GET(request: Request) {
   }
 
   try {
+    const yt = parseYouTubeUrl(target.toString());
+    if (yt) {
+      const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${yt.videoId}`)}&format=json`;
+      try {
+        const ytRes = await fetch(oembedUrl, {
+          method: "GET",
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; ThreadboardPreview/1.0)",
+            Accept: "application/json",
+          },
+        });
+        if (ytRes.ok) {
+          const data = (await ytRes.json()) as {
+            title?: unknown;
+            author_name?: unknown;
+            thumbnail_url?: unknown;
+          };
+          const title =
+            typeof data.title === "string" && data.title.trim()
+              ? data.title.trim()
+              : "YouTube video";
+          const author =
+            typeof data.author_name === "string" && data.author_name.trim()
+              ? data.author_name.trim()
+              : "";
+          const thumbnail =
+            typeof data.thumbnail_url === "string"
+              ? resolveSafeHttpUrl(data.thumbnail_url, yt.watchUrl) || yt.thumbnailUrl
+              : yt.thumbnailUrl;
+          return Response.json(
+            {
+              url: target.toString(),
+              title: title.slice(0, 180),
+              description: author.slice(0, 320),
+              siteName: "YouTube",
+              image: thumbnail,
+              favicon: "https://www.youtube.com/favicon.ico",
+            } satisfies PreviewPayload,
+            {
+              status: 200,
+              headers: {
+                "Cache-Control":
+                  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+              },
+            },
+          );
+        }
+      } catch {
+        // Fall through to standard deterministic YouTube metadata
+      }
+      return Response.json(
+        {
+          url: target.toString(),
+          title: "YouTube video",
+          description: "",
+          siteName: "YouTube",
+          image: yt.thumbnailUrl,
+          favicon: "https://www.youtube.com/favicon.ico",
+        } satisfies PreviewPayload,
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "public, max-age=1800, stale-while-revalidate=86400",
+          },
+        },
+      );
+    }
+
     let response: Response | null = null;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!(await assertPublicHost(target))) {
@@ -291,7 +360,40 @@ export async function GET(request: Request) {
     }
 
     const html = await readHeadLimitedHtml(response);
-    const payload = parseMetadataFromHtml(html, target.toString());
+    const finalUrl = target.toString();
+    const payload = parseMetadataFromHtml(html, finalUrl);
+
+    const mapsInfo = parseGoogleMapsUrl(finalUrl);
+    if (mapsInfo) {
+      const cleanOgTitle = payload.title.replace(/\s*[-·]\s*Google Maps\s*$/i, "").trim();
+      const isGenericTitle =
+        !cleanOgTitle ||
+        cleanOgTitle.toLowerCase() === "google maps" ||
+        cleanOgTitle.toLowerCase() === "before you continue";
+      const coords = formatCoordinates(mapsInfo.lat, mapsInfo.lng);
+      return Response.json(
+        {
+          url: finalUrl,
+          title: (!isGenericTitle ? cleanOgTitle : mapsInfo.label || "Google Maps").slice(0, 180),
+          description: (
+            coords ||
+            (payload.description.includes("Find local businesses") ? "" : payload.description)
+          ).slice(0, 320),
+          siteName: "Google Maps",
+          image:
+            payload.image && !/\/images\/branding\/|google\.com\/logos\//i.test(payload.image)
+              ? payload.image
+              : "",
+          favicon: "https://www.google.com/favicon.ico",
+        } satisfies PreviewPayload,
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+          },
+        },
+      );
+    }
 
     return Response.json(payload, {
       status: 200,

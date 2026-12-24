@@ -9,7 +9,7 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com https://esm.sh https://vercel.live https://assets.vercel.com",
   `connect-src 'self' https://esm.sh https://unpkg.com https://vercel.live wss://ws-us3.pusher.com${isDev ? " ws: wss:" : ""}`,
-  "frame-src 'self' https://vercel.live",
+  "frame-src 'self' https://vercel.live https://www.youtube-nocookie.com https://www.youtube.com https://maps.google.com https://www.google.com https://excalidraw.com https://app.excalidraw.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

@@ -18,6 +18,8 @@ export interface ExcalidrawSurfaceProps {
   onSceneChange: (scene: VaultCanvasScene) => void;
   onOpenLinkedTarget: (target: string) => void;
   insertLinksRef?: React.MutableRefObject<((targets: VaultFileRecord[]) => void) | null>;
+  /** Removes the full-page minimum height when embedded inside a resizable note block. */
+  compact?: boolean;
 }
 
 function computeSceneFingerprint(
@@ -48,9 +50,11 @@ export const ExcalidrawSurface = React.memo(function ExcalidrawSurface({
   onSceneChange,
   onOpenLinkedTarget,
   insertLinksRef,
+  compact = false,
 }: ExcalidrawSurfaceProps) {
   const { resolvedTheme } = useTheme();
   const [excalidrawAPI, setExcalidrawAPI] = React.useState<ExcalidrawImperativeAPI | null>(null);
+  const sectionRef = React.useRef<HTMLElement | null>(null);
   const lastFingerprintRef = React.useRef<string>(
     computeSceneFingerprint(
       initialScene.elements as Array<{ version?: number; versionNonce?: number }>,
@@ -143,15 +147,56 @@ export const ExcalidrawSurface = React.memo(function ExcalidrawSurface({
     };
   }, [excalidrawAPI, insertLinksRef, resolvedTheme]);
 
+  // Keep Excalidraw's cached bounding offsets accurate after nested container scrolls or resizes
+  React.useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || !excalidrawAPI) return undefined;
+
+    let rafId = 0;
+    const scheduleRefresh = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        excalidrawAPI.refresh();
+      });
+    };
+
+    const resizeObserver = new ResizeObserver(scheduleRefresh);
+    resizeObserver.observe(el);
+
+    const scrollParent = el.closest(".overflow-y-auto, [data-scroll-container]");
+    if (scrollParent) {
+      scrollParent.addEventListener("scroll", scheduleRefresh, { passive: true });
+    }
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      if (scrollParent) {
+        scrollParent.removeEventListener("scroll", scheduleRefresh);
+      }
+    };
+  }, [excalidrawAPI]);
+
   return (
     <section
+      ref={sectionRef}
       aria-label="Infinite drawing canvas"
-      className="modus-excalidraw h-full min-h-[28rem] w-full"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      className={
+        compact
+          ? "modus-excalidraw h-full min-h-0 w-full"
+          : "modus-excalidraw h-full min-h-[28rem] w-full"
+      }
     >
       <Excalidraw
         excalidrawAPI={setExcalidrawAPI}
         theme={resolvedTheme === "dark" ? "dark" : "light"}
         initialData={initialData}
+        detectScroll
+        handleKeyboardGlobally={false}
+        autoFocus={false}
         onChange={(elements, appState, files) => {
           const nextFingerprint = computeSceneFingerprint(
             elements,

@@ -1047,6 +1047,12 @@ function computeVaultFileStats(
       "$1{}\n$2",
     );
   }
+  if (contentForStats.includes("```modus-excalidraw")) {
+    contentForStats = contentForStats.replace(
+      /(```modus-excalidraw\s*\r?\n)[\s\S]*?(\r?\n```)/gi,
+      "$1{}\n$2",
+    );
+  }
   const parsed = parseMarkdownToDocument(contentForStats);
   const stats = extractDocumentStats(parsed.blocks);
   return {
