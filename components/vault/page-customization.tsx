@@ -152,18 +152,18 @@ export function PageIconPickerPopover({
   const [customIconError, setCustomIconError] = React.useState<string | null>(null);
   const [categoryId, setCategoryId] = React.useState<string>(EMOJI_CATEGORIES[0].id);
   const [recentEmojis, setRecentEmojis] = React.useState<string[]>(() => readRecentEmojis());
-  const [osShortcut, setOsShortcut] = React.useState("Win + .");
+  const osShortcut = React.useSyncExternalStore(
+    () => () => {},
+    () => (/mac|iphone|ipad/i.test(navigator.userAgent) ? "⌃⌘Space" : "Win + ."),
+    () => "Win + .",
+  );
   const iconFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
-    if (typeof navigator === "undefined") return;
-    const isMac = /mac|iphone|ipad/i.test(navigator.userAgent);
-    setOsShortcut(isMac ? "⌃⌘Space" : "Win + .");
-  }, []);
-
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setRecentEmojis(readRecentEmojis());
       setCustomIconError(null);
@@ -171,7 +171,7 @@ export function PageIconPickerPopover({
       setQuery("");
       setActiveTab("emoji");
     }
-  }, [open]);
+  }
 
   const selectIconAndRemember = React.useCallback(
     (value: string) => {
@@ -608,7 +608,10 @@ export function PageCoverPickerPopover({
 
   React.useEffect(() => {
     if (!open) return;
-    void loadBanners();
+    const id = requestAnimationFrame(() => {
+      void loadBanners();
+    });
+    return () => cancelAnimationFrame(id);
   }, [loadBanners, open]);
 
   const groupedBanners = React.useMemo(() => {

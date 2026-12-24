@@ -716,7 +716,8 @@ const createModusBookmarkBlock = createReactBlockSpec(
       return undefined;
     },
     toExternalHTML: (props) => {
-      const json = props.block.props.bookmarkJson || serializeBookmarkJson(createDefaultBookmarkDoc(""));
+      const json =
+        props.block.props.bookmarkJson || serializeBookmarkJson(createDefaultBookmarkDoc(""));
       return (
         <pre>
           <code className="language-modus-bookmark">{json}</code>
@@ -1302,7 +1303,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       hasHydratedRef.current = false;
       loadFailedRef.current = false;
       userInteractedRef.current = false;
-      setParseWarning(false);
+      queueMicrotask(() => setParseWarning(false));
 
       const hasSourceContent = markdownBody.trim().length > 0;
       let parsed: ReturnType<typeof upgradeModusDbCodeBlocks>;
@@ -1314,14 +1315,14 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
           err,
         );
         loadFailedRef.current = true;
-        setParseWarning(true);
+        queueMicrotask(() => setParseWarning(true));
         return;
       }
 
       if (hasSourceContent && parsed.length === 0) {
         console.error("[BlockNoteSurface] Parser returned empty blocks for non-empty note.");
         loadFailedRef.current = true;
-        setParseWarning(true);
+        queueMicrotask(() => setParseWarning(true));
         return;
       }
 
@@ -1337,7 +1338,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       } catch (err) {
         console.error("[BlockNoteSurface] Failed to load blocks into editor.", err);
         loadFailedRef.current = true;
-        setParseWarning(true);
+        queueMicrotask(() => setParseWarning(true));
         suppressNextChangeRef.current = false;
         return;
       }
@@ -1564,10 +1565,9 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         props: { bookmarkJson },
       };
       if (cursorBlock && extractPlainBlockText(cursorBlock.content).trim() === "") {
-        editor.replaceBlocks(
-          [cursorBlock],
-          [bookmarkBlock] as unknown as Parameters<typeof editor.replaceBlocks>[1],
-        );
+        editor.replaceBlocks([cursorBlock], [bookmarkBlock] as unknown as Parameters<
+          typeof editor.replaceBlocks
+        >[1]);
       } else if (cursorBlock) {
         editor.insertBlocks(
           [bookmarkBlock] as unknown as Parameters<typeof editor.insertBlocks>[0],

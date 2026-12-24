@@ -91,7 +91,7 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
   return (
     <div className="modus-scrolly-grid grid gap-10 lg:grid-cols-[minmax(0,0.68fr)_minmax(0,1.32fr)] lg:items-start lg:gap-10">
       {/* Scroll-tracked narrative steps */}
-      <div className="modus-scrolly-steps flex flex-col gap-16 sm:gap-20 lg:gap-0">
+      <div className="modus-scrolly-steps flex flex-col gap-16 sm:gap-10 lg:gap-0">
         {items.map((useCase, index) => {
           const isActive = index === activeIndex;
 
@@ -104,7 +104,7 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
               ref={(node) => {
                 stepRefs.current[index] = node;
               }}
-              className="modus-scrolly-step relative scroll-mt-24 border-b border-border/60 pb-14 last:border-b-0 last:pb-0 lg:flex lg:min-h-[75svh] lg:flex-col lg:justify-center lg:border-b-0 lg:py-12 lg:pl-6 lg:last:pb-12"
+              className="modus-scrolly-step relative scroll-mt-24 border-b border-border/60 pb-14 last:border-b-0 last:pb-0 sm:border-b-0 sm:pb-0 lg:flex lg:min-h-[75svh] lg:flex-col lg:justify-center lg:py-12 lg:pl-6 lg:last:pb-12"
             >
               <span
                 aria-hidden="true"
@@ -116,7 +116,7 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
 
               <p className="type-body mt-3 max-w-md text-muted-foreground">{useCase.description}</p>
 
-              <ul role="list" className="mt-6 flex flex-col gap-3">
+              <ul className="mt-6 flex flex-col gap-3">
                 {useCase.highlights.map((point, pointIdx) => (
                   <li
                     key={point}

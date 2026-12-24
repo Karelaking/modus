@@ -33,7 +33,6 @@ const WebGlLiquidGlass = dynamic(
   () => import("@/components/webgl-liquid-glass").then((mod) => mod.WebGlLiquidGlass),
   { ssr: false },
 );
-import { cn } from "cn";
 
 /**
  * Keep action hit areas stationary; a local WebGL layer animates between the fixed capsule
@@ -237,8 +236,7 @@ export function FloatingNavbar() {
     };
 
     if (lastY > 140) {
-      currentCompact = true;
-      setCompact(true);
+      rafId = window.requestAnimationFrame(update);
     }
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {

@@ -45,20 +45,26 @@ export function ModusInlineCitationView({
   const titleInputRef = React.useRef<HTMLInputElement | null>(null);
   const textInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  React.useEffect(() => {
+  const [prevEditOpen, setPrevEditOpen] = React.useState(editOpen);
+  const [prevValue, setPrevValue] = React.useState(value);
+  if (editOpen !== prevEditOpen || value !== prevValue) {
+    setPrevEditOpen(editOpen);
+    setPrevValue(value);
     if (!editOpen) {
       setDraft(value);
       setUrlError(null);
     }
-  }, [editOpen, value]);
+  }
 
   // Auto-open the popover once when a fresh empty citation is inserted via toolbar or `/` menu
   React.useEffect(() => {
     if (autoOpenedRef.current || !editable) return;
     if (!hasCitationDetails(value)) {
       autoOpenedRef.current = true;
-      setEditOpen(true);
+      const frame = requestAnimationFrame(() => setEditOpen(true));
+      return () => cancelAnimationFrame(frame);
     }
+    return undefined;
   }, [editable, value]);
 
   React.useEffect(() => {
