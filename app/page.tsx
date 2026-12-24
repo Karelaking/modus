@@ -1,3 +1,4 @@
+import * as React from "react";
 import dynamic from "next/dynamic";
 import type { Metadata } from "next";
 
@@ -329,7 +330,13 @@ export default function Home() {
               </p>
             </div>
 
-            <WorkflowShowcase />
+            <React.Suspense
+              fallback={
+                <div className="h-[min(30rem,calc(100svh-12rem))] min-h-[24rem] w-full animate-pulse rounded-2xl border border-border bg-background/60 sm:h-[min(34rem,calc(100svh-13rem))] lg:h-[min(35.5rem,calc(100svh-11.5rem))]" />
+              }
+            >
+              <WorkflowShowcase />
+            </React.Suspense>
           </div>
         </section>
 

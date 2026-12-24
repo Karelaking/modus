@@ -252,7 +252,9 @@ export function FloatingNavbar() {
         data-liquid-glass-nav
         className="relative mx-auto flex w-fit max-w-full items-center justify-center gap-12 sm:gap-10 lg:gap-4"
       >
-        <WebGlLiquidGlass containerRef={navRef} mode="surfaces" />
+        <React.Suspense fallback={null}>
+          <WebGlLiquidGlass containerRef={navRef} mode="surfaces" />
+        </React.Suspense>
 
         {/* 1. Floating Logo Capsule */}
         <div className="pointer-events-auto relative z-20 shrink-0">

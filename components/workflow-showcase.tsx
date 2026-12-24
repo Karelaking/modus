@@ -62,17 +62,21 @@ import type {
 } from "@/lib/modus-vault";
 import { cn } from "@/lib/utils";
 
+function EditorBodySkeleton() {
+  return (
+    <div className="flex flex-1 flex-col gap-3 px-3 py-4 sm:px-4">
+      <div className="h-4 w-full max-w-xl animate-pulse rounded bg-surface" />
+      <div className="h-4 w-4/5 max-w-lg animate-pulse rounded bg-surface" />
+      <div className="mt-2 h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
+    </div>
+  );
+}
+
 const BlockNoteSurface = dynamic(
   () => import("@/components/vault/blocknote-surface").then((mod) => mod.BlockNoteSurface),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex flex-1 flex-col gap-3 px-3 py-4 sm:px-4">
-        <div className="h-4 w-full max-w-xl animate-pulse rounded bg-surface" />
-        <div className="h-4 w-4/5 max-w-lg animate-pulse rounded bg-surface" />
-        <div className="mt-2 h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
-      </div>
-    ),
+    loading: () => <EditorBodySkeleton />,
   },
 );
 
@@ -1601,18 +1605,20 @@ export function WorkflowShowcase(): React.ReactNode {
                           )}
                         />
                       </div>
-                      <BlockNoteSurface
-                        markdownBody={activeBody}
-                        externalRevision={revision}
-                        fontStyle={effectiveFont}
-                        fontSize={effectiveFontSize}
-                        vaultFiles={sandboxFiles}
-                        currentFilePath={activeNote.fileName}
-                        settings={SANDBOX_SETTINGS}
-                        editable={!isLocked}
-                        onOpenWikiLink={handleOpenWikiLink}
-                        onChangeBody={handleBodyChange}
-                      />
+                      <React.Suspense fallback={<EditorBodySkeleton />}>
+                        <BlockNoteSurface
+                          markdownBody={activeBody}
+                          externalRevision={revision}
+                          fontStyle={effectiveFont}
+                          fontSize={effectiveFontSize}
+                          vaultFiles={sandboxFiles}
+                          currentFilePath={activeNote.fileName}
+                          settings={SANDBOX_SETTINGS}
+                          editable={!isLocked}
+                          onOpenWikiLink={handleOpenWikiLink}
+                          onChangeBody={handleBodyChange}
+                        />
+                      </React.Suspense>
                     </div>
                   </div>
                 </div>
