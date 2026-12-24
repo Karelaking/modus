@@ -83,10 +83,21 @@ export const ModusBookmarkBlockView = React.memo(function ModusBookmarkBlockView
   const onChangeRef = React.useRef(onChange);
   const lastJsonRef = React.useRef(bookmarkJson);
   const fetchedForUrlRef = React.useRef<string>("");
+  const fetchAbortRef = React.useRef<AbortController | null>(null);
+  const resizeCleanupRef = React.useRef<(() => void) | null>(null);
 
   React.useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  React.useEffect(() => {
+    return () => {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
 
   const [prevBookmarkJson, setPrevBookmarkJson] = React.useState(bookmarkJson);
   if (bookmarkJson !== prevBookmarkJson) {
@@ -128,10 +139,13 @@ export const ModusBookmarkBlockView = React.memo(function ModusBookmarkBlockView
     async (url: string, force = false) => {
       const safeUrl = sanitizeHttpUrl(url);
       if (!safeUrl) return;
+      fetchAbortRef.current?.abort();
       const controller = new AbortController();
+      fetchAbortRef.current = controller;
       setLoading(true);
       try {
         const next = await fetchBookmarkPreview(safeUrl, { force, signal: controller.signal });
+        if (controller.signal.aborted) return;
         const nextJson = serializeBookmarkJson(next);
         lastJsonRef.current = nextJson;
         fetchedForUrlRef.current = safeUrl;
@@ -144,9 +158,14 @@ export const ModusBookmarkBlockView = React.memo(function ModusBookmarkBlockView
           onChangeRef.current(nextJson);
         }
       } finally {
-        React.startTransition(() => {
-          setLoading(false);
-        });
+        if (fetchAbortRef.current === controller) {
+          fetchAbortRef.current = null;
+        }
+        if (!controller.signal.aborted) {
+          React.startTransition(() => {
+            setLoading(false);
+          });
+        }
       }
     },
     [editable],
@@ -265,21 +284,29 @@ export const ModusBookmarkBlockView = React.memo(function ModusBookmarkBlockView
           }
         });
       };
-      const onUp = () => {
+      const cleanup = () => {
         if (rafId) {
           window.cancelAnimationFrame(rafId);
           rafId = 0;
         }
+        target.removeEventListener("pointermove", onMove);
+        target.removeEventListener("pointerup", onUp);
+        target.removeEventListener("pointercancel", onUp);
+        if (resizeCleanupRef.current === cleanup) {
+          resizeCleanupRef.current = null;
+        }
+      };
+      const onUp = () => {
+        cleanup();
         if (excalidrawFrameWrapRef.current) {
           excalidrawFrameWrapRef.current.style.height = `${latest}px`;
         }
         setResizingEmbed(false);
         setEmbedHeight(latest);
-        target.removeEventListener("pointermove", onMove);
-        target.removeEventListener("pointerup", onUp);
-        target.removeEventListener("pointercancel", onUp);
         persistEmbedHeight(latest);
       };
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = cleanup;
       target.addEventListener("pointermove", onMove);
       target.addEventListener("pointerup", onUp);
       target.addEventListener("pointercancel", onUp);

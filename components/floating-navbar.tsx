@@ -291,11 +291,9 @@ export function FloatingNavbar() {
                         <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
                       </span>
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-foreground">
-                          Interactive Workflow
-                        </span>
+                        <span className="text-sm font-medium text-foreground">Live editor</span>
                         <span className="text-xs text-muted-foreground">
-                          Live .md, blocks &amp; canvas sync
+                          Try blocks, banners, emojis &amp; .md
                         </span>
                       </div>
                     </NavigationMenuLink>
@@ -308,9 +306,9 @@ export function FloatingNavbar() {
                         />
                       </span>
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-foreground">Architecture</span>
+                        <span className="text-sm font-medium text-foreground">Features</span>
                         <span className="text-xs text-muted-foreground">
-                          Portable files &amp; modular blocks
+                          Databases, charts, canvas &amp; sync
                         </span>
                       </div>
                     </NavigationMenuLink>
@@ -319,9 +317,9 @@ export function FloatingNavbar() {
                         <PikaIcon icon={PaintBrushIcon} className="size-4" aria-hidden="true" />
                       </span>
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-foreground">Audience Hubs</span>
+                        <span className="text-sm font-medium text-foreground">Use cases</span>
                         <span className="text-xs text-muted-foreground">
-                          Students, writers &amp; planners
+                          Study, writing, families &amp; routines
                         </span>
                       </div>
                     </NavigationMenuLink>
@@ -336,7 +334,7 @@ export function FloatingNavbar() {
                     compact ? "px-3.75" : "px-3.5"
                   }`}
                 >
-                  <NavLabel compact={compact} icon={BulbOnIcon} label="Capabilities" />
+                  <NavLabel compact={compact} icon={BulbOnIcon} label="Features" />
                 </NavigationMenuLink>
               </NavigationMenuItem>
 
@@ -421,13 +419,13 @@ export function FloatingNavbar() {
                     href="#how-it-works"
                     className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
-                    Interactive workflow
+                    Live editor
                   </a>
                   <a
                     href="#capabilities"
                     className="rounded-xl px-3 py-3 text-sm font-medium text-foreground hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/70 focus-visible:outline-none"
                   >
-                    Capabilities
+                    Features
                   </a>
                   <a
                     href="#use-cases"

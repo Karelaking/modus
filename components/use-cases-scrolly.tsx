@@ -163,19 +163,21 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
                 data-state={state}
                 aria-hidden={!isActive}
                 className={cn(
-                  "modus-scrolly-layer col-start-1 row-start-1 overflow-hidden rounded-xl shadow-md ring-1 ring-border/70",
+                  "modus-scrolly-layer col-start-1 row-start-1",
                   !isActive && "pointer-events-none",
                 )}
               >
-                <ThemedScreenshot
-                  light={useCase.image.light}
-                  dark={useCase.image.dark}
-                  alt={useCase.image.alt}
-                  width={1600}
-                  height={1120}
-                  sizes="(max-width: 1280px) 62vw, 820px"
-                  className="block h-full w-full object-cover object-top transition-[scale] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.015] motion-reduce:transition-none"
-                />
+                <div className="h-full w-full overflow-hidden rounded-xl shadow-md ring-1 ring-border/70 transition-[scale] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.015] motion-reduce:transition-none">
+                  <ThemedScreenshot
+                    light={useCase.image.light}
+                    dark={useCase.image.dark}
+                    alt={useCase.image.alt}
+                    width={1600}
+                    height={1120}
+                    sizes="(max-width: 1280px) 62vw, 820px"
+                    className="block h-full w-full object-cover object-top"
+                  />
+                </div>
               </div>
             );
           })}

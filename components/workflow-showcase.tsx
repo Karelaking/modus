@@ -1,1305 +1,1680 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { PikaIcon } from "@pikaicons/react";
 import {
   ArrowRightIcon,
   CheckTickCircleIcon,
+  CodeIcon,
   CopyIcon,
+  DatabaseIcon,
   DeleteDustbin01Icon,
+  EyeOnIcon,
   File02Icon,
-  GridDashboard02Icon,
-  LinkChainHorizontalIcon,
-  MultipleCrossCancelIcon,
+  GlobeIcon,
+  GraphBarLineIcon,
+  LockCloseIcon,
+  LockOpenIcon,
   PaintBrushIcon,
+  PhotoImagePlusIcon,
   PlusIcon,
   RefreshIcon,
-  ThreeDotsMenuVerticalIcon,
+  ThreeDotsMenuHorizontalIcon,
 } from "@pikaicons/core-free";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  PageCoverPickerPopover,
+  PageIconPickerPopover,
+  PageIconView,
+} from "@/components/vault/page-customization";
+import { serializeBookmarkJson } from "@/lib/modus-bookmark";
+import { createDefaultChartDoc, serializeChartJson } from "@/lib/modus-chart";
+import { buildCitationHref } from "@/lib/modus-citation";
+import { createStarterDatabaseDoc, serializeDatabaseJson } from "@/lib/modus-db";
+import {
+  combineMarkdownFrontmatter,
+  getCoverDisplay,
+  parsePageStyle,
+  splitMarkdownFrontmatter,
+  updatePageStyle,
+  type PageStylePatch,
+} from "@/lib/modus-page-style";
+import type {
+  VaultEditorSettings,
+  VaultFileRecord,
+  VaultFontStyle,
+} from "@/lib/modus-vault";
+import { cn } from "@/lib/utils";
 
-type WorkflowStage = "markdown" | "blocks" | "canvas";
-type TaskFilter = "all" | "open" | "done";
+const BlockNoteSurface = dynamic(
+  () => import("@/components/vault/blocknote-surface").then((mod) => mod.BlockNoteSurface),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-1 flex-col gap-3 px-3 py-4 sm:px-4">
+        <div className="h-4 w-full max-w-xl animate-pulse rounded bg-surface" />
+        <div className="h-4 w-4/5 max-w-lg animate-pulse rounded bg-surface" />
+        <div className="mt-2 h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
+      </div>
+    ),
+  },
+);
 
-type DemoTask = {
+type SandboxViewMode = "blocks" | "split" | "source";
+
+type SampleNote = {
   id: string;
-  title: string;
-  done: boolean;
+  label: string;
+  fileName: string;
+  iconKey: "study" | "database" | "chart" | "bookmark" | "blank";
+  raw: string;
 };
 
-type DemoNote = {
+type StoryChapter = {
   id: string;
-  title: string;
-  body: string;
-  tags: string[];
-  tasks: DemoTask[];
-  /** Ids of linked notes. Links are always stored in both directions. */
-  links: string[];
-  /** Canvas card centre, as a percentage of the canvas box. */
-  x: number;
-  y: number;
+  headline: string;
+  description: string;
+  highlights: readonly string[];
 };
 
-const MAX_NOTES = 6;
-const MAX_TASKS_PER_NOTE = 6;
-
-const INITIAL_NOTES: DemoNote[] = [
+const STORY_CHAPTERS: readonly StoryChapter[] = [
   {
-    id: "semester-plan",
-    title: "Cognitive Systems — Study & Script Hub",
-    body: "Weekly plan connecting study notes, script beats and revision tasks in one place.",
-    tags: ["study", "screenplay", "canvas"],
-    tasks: [
-      { id: "exam", title: "Exam Revision Notes", done: true },
-      { id: "family", title: "Family Weekly Meal & Budget", done: false },
-      { id: "script", title: "Act II — Turning Point Beat", done: false },
+    id: "study-note",
+    headline: "Write like Notion. Store plain Markdown.",
+    description:
+      "Cover banners, native emoji icons, inline citations, checklists, and [[WikiLinks]] all serialize cleanly into one readable .md file.",
+    highlights: [
+      "Hover the cover to swap or reposition",
+      "Click the emoji for the full native picker",
+      "Toggle .md anytime to watch YAML sync live",
     ],
-    links: ["memory-systems", "scene-flow"],
-    x: 22,
-    y: 28,
   },
   {
-    id: "memory-systems",
-    title: "Memory Systems",
-    body: "How recall works: encoding, storage and retrieval practice before the exam.",
-    tags: ["study"],
-    tasks: [
-      { id: "flashcards", title: "Flashcards: spaced repetition deck", done: true },
-      { id: "summary", title: "Summarise chapter 4 in own words", done: false },
+    id: "project-db",
+    headline: "Inline databases without leaving the note.",
+    description:
+      "Drop a live Sprint Board inside any Markdown page. Edit cells, add properties, and switch views right here.",
+    highlights: [
+      "Real modus-db block with editable rows",
+      "Stored as portable fenced Markdown",
+      "Switch to Split to inspect the raw JSON",
     ],
-    links: ["semester-plan"],
-    x: 54,
-    y: 66,
   },
   {
-    id: "scene-flow",
-    title: "Scene Flow — Act II",
-    body: "Turning-point beat board for the second act, pinned next to the study plan.",
-    tags: ["screenplay"],
-    tasks: [
-      { id: "beat-board", title: "Outline Act II beat board", done: true },
-      { id: "characters", title: "Pin character profiles next to scene 04", done: false },
+    id: "metrics-code",
+    headline: "Live charts and syntax-highlighted code.",
+    description:
+      "Turn numbers into matte, theme-aware charts and drop Shiki-highlighted code snippets alongside your prose.",
+    highlights: [
+      "Interactive bar, line, area, pie, and radar charts",
+      "Language-aware code blocks with zero layout shift",
+      "Every change stays in your local file",
     ],
-    links: ["semester-plan"],
-    x: 82,
-    y: 28,
+  },
+  {
+    id: "bookmarks",
+    headline: "Rich bookmarks that load offline.",
+    description:
+      "Link previews save their title, summary, and metadata directly in Markdown so pages reopen instantly with no network lag.",
+    highlights: [
+      "Click-to-load embeds for YouTube, Maps & Excalidraw",
+      "Clean Markdown tables right beside your references",
+      "Jump across sample notes via [[WikiLinks]]",
+    ],
   },
 ];
 
-const NEW_NOTE_SLOTS: Array<{ x: number; y: number }> = [
-  { x: 50, y: 32 },
-  { x: 26, y: 74 },
-  { x: 74, y: 70 },
-  { x: 36, y: 44 },
-  { x: 64, y: 48 },
-  { x: 50, y: 78 },
-];
+const PRESET_BANNER_URLS = [
+  "/banners/banner-01.jpg",
+  "/banners/banner-09.jpg",
+  "/banners/banner-03.jpg",
+  "/banners/banner-04.jpg",
+] as const;
 
-function slugify(raw: string): string {
-  const slug = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug || "untitled";
+const MAX_SANDBOX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+const SANDBOX_SETTINGS: VaultEditorSettings = {
+  theme: "system",
+  fontStyle: "sans",
+  fontSize: "md",
+  editorWidth: "readable",
+  showWordCount: true,
+  showOutline: false,
+  autoSaveMs: 1200,
+};
+
+const SAMPLE_ICONS = {
+  study: File02Icon,
+  database: DatabaseIcon,
+  chart: GraphBarLineIcon,
+  bookmark: GlobeIcon,
+  blank: PlusIcon,
+} as const;
+
+const FONT_CLASS_MAP: Record<VaultFontStyle, string> = {
+  sans: "font-heading",
+  serif: "font-serif",
+  mono: "font-mono",
+};
+
+function splitTitleAndBody(content: string): { title: string; body: string } {
+  const match = content.match(/^[ \t]*#[ \t]+([^\r\n]*)(?:\r?\n\r?\n|\r?\n|$)/);
+  if (!match) return { title: "", body: content };
+  return { title: match[1] ?? "", body: content.slice(match[0].length) };
 }
 
-function cloneNotes(notes: DemoNote[]): DemoNote[] {
-  return notes.map((note) => ({
-    ...note,
-    tags: [...note.tags],
-    tasks: note.tasks.map((task) => ({ ...task })),
-    links: [...note.links],
-  }));
+function buildContent(title: string, body: string): string {
+  const cleanTitle = title.trim();
+  if (!cleanTitle) return body;
+  if (!body.trim()) return `# ${cleanTitle}\n`;
+  return `# ${cleanTitle}\n\n${body}`;
 }
 
-function buildMarkdown(note: DemoNote, linkedTitles: string[]): string {
-  const lines: string[] = [
-    "---",
-    `tags: [${note.tags.join(", ")}]`,
-    "---",
-    "",
-    `# ${note.title.trim() || "Untitled note"}`,
-    "",
-  ];
-  if (note.body.trim()) lines.push(note.body.trim(), "");
-  if (linkedTitles.length > 0) {
-    lines.push("## Links", ...linkedTitles.map((title) => `- [[${title}]]`), "");
-  }
-  if (note.tasks.length > 0) {
-    lines.push(
-      "## Tasks",
-      ...note.tasks.map(
-        (task) => `- [${task.done ? "x" : " "}] ${task.title.trim() || "Untitled task"}`,
-      ),
-      "",
-    );
-  }
-  return lines.join("\n");
+function composeSampleMarkdown(style: PageStylePatch, title: string, body: string): string {
+  return updatePageStyle(buildContent(title, body), style);
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+function countWords(text: string): number {
+  const cleaned = text.replace(/```[\s\S]*?```/g, " ").trim();
+  if (!cleaned) return 0;
+  return cleaned.split(/\s+/).length;
 }
 
-const selectClassName =
-  "h-8 shrink-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground dark:bg-input/30";
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the selected image."));
+    };
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(file);
+  });
+}
 
-const textareaClassName =
-  "w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30";
-
-export function WorkflowShowcase(): React.ReactNode {
-  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, "");
-  const canvasRef = React.useRef<HTMLDivElement | null>(null);
-  const idCounterRef = React.useRef(100);
-  const announceCounterRef = React.useRef(0);
-  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const focusTitleRef = React.useRef(false);
-  const dragRef = React.useRef<{
-    id: string;
-    title: string;
-    offsetX: number;
-    offsetY: number;
-    cleanup: () => void;
-  } | null>(null);
-
-  const [activeStage, setActiveStage] = React.useState<WorkflowStage>("markdown");
-  const [notes, setNotes] = React.useState<DemoNote[]>(() => cloneNotes(INITIAL_NOTES));
-  const [activeNoteId, setActiveNoteId] = React.useState<string>(INITIAL_NOTES[0].id);
-  const [selectedId, setSelectedId] = React.useState<string>(INITIAL_NOTES[0].id);
-  const [tagDraft, setTagDraft] = React.useState("");
-  const [filter, setFilter] = React.useState<TaskFilter>("all");
-  const [newTaskTitle, setNewTaskTitle] = React.useState("");
-  const [isPending, startTransition] = React.useTransition();
-  const [writeLinkTargetId, setWriteLinkTargetId] = React.useState("");
-  const [canvasLinkTargetId, setCanvasLinkTargetId] = React.useState("");
-  const [editingNodeId, setEditingNodeId] = React.useState<string | null>(null);
-  const [nodeDraft, setNodeDraft] = React.useState("");
-  const [draggingId, setDraggingId] = React.useState<string | null>(null);
-  const [copied, setCopied] = React.useState(false);
-  const [lastAction, setLastAction] = React.useState(
-    "Create a note above, link it to another one, then find it on Canvas.",
-  );
-  const [announcement, setAnnouncement] = React.useState<{ key: number; message: string }>({
-    key: 0,
-    message: "",
+function buildInitialSamples(): SampleNote[] {
+  const spacedRepCite = buildCitationHref({
+    label: "1",
+    title: "Spaced Repetition",
+    note: "Reviewing material at expanding intervals strengthens long-term memory recall.",
+    url: "https://en.wikipedia.org/wiki/Spaced_repetition",
   });
 
+  const dbJson = serializeDatabaseJson(createStarterDatabaseDoc("Sprint Board", "table"));
+  const chartJson = serializeChartJson({
+    ...createDefaultChartDoc("bar"),
+    title: "Weekly Deep Work",
+    description: "Hours by focus area",
+    height: "sm",
+  });
+  const bookmarkJson = serializeBookmarkJson({
+    url: "https://nextjs.org/docs",
+    title: "Next.js Documentation",
+    description:
+      "Learn about Next.js features, the App Router, Server Components, and building fast full-stack web apps.",
+    siteName: "nextjs.org",
+    image: "",
+    favicon: "",
+    fetchedAt: "2026-12-24T00:00:00.000Z",
+  });
+
+  return [
+    {
+      id: "study-note",
+      label: "Study Note",
+      fileName: "study-note.md",
+      iconKey: "study",
+      raw: composeSampleMarkdown(
+        {
+          icon: "📚",
+          cover: "/banners/banner-01.jpg",
+          coverPosition: 48,
+        },
+        "Memory Systems — Revision Note",
+        [
+          `Active recall paired with [spaced repetition](${spacedRepCite}) beats passive re-reading every time.`,
+          "",
+          "> Keep notes atomic so every concept links cleanly inside the knowledge graph.",
+          "",
+          "## Core Checklist",
+          "",
+          "- [x] Summarize encoding, storage, and retrieval cues",
+          "- [ ] Draft 5 flashcards for [[Metrics & Code]]",
+          "- [ ] Move sprint tasks into [[Project DB]]",
+          "",
+          "Type `/` on a new line to insert headings, tables, charts, code, or bookmarks.",
+        ].join("\n"),
+      ),
+    },
+    {
+      id: "project-db",
+      label: "Project DB",
+      fileName: "project-db.md",
+      iconKey: "database",
+      raw: composeSampleMarkdown(
+        {
+          icon: "🗂️",
+          cover: "/banners/banner-09.jpg",
+          coverPosition: 50,
+        },
+        "Q1 Launch Workspace",
+        [
+          "Inline `.db.md` databases live right inside plain Markdown notes—edit cells, add properties, or switch views.",
+          "",
+          "```modus-db",
+          dbJson,
+          "```",
+        ].join("\n"),
+      ),
+    },
+    {
+      id: "metrics-code",
+      label: "Metrics & Code",
+      fileName: "metrics-and-code.md",
+      iconKey: "chart",
+      raw: composeSampleMarkdown(
+        {
+          icon: "📊",
+          cover: "/banners/banner-03.jpg",
+          coverPosition: 50,
+        },
+        "Weekly Metrics & Snippet",
+        [
+          "Interactive charts and syntax-highlighted code blocks stay 100% portable as fenced Markdown.",
+          "",
+          "```modus-chart",
+          chartJson,
+          "```",
+          "",
+          "```typescript",
+          "export function countWords(markdown: string): number {",
+          '  const clean = markdown.replace(/```[\\s\\S]*?```/g, " ");',
+          "  return clean.trim().split(/\\s+/).filter(Boolean).length;",
+          "}",
+          "```",
+        ].join("\n"),
+      ),
+    },
+    {
+      id: "bookmarks",
+      label: "Bookmarks",
+      fileName: "reading-list.md",
+      iconKey: "bookmark",
+      raw: composeSampleMarkdown(
+        {
+          icon: "🔖",
+          cover: "/banners/banner-04.jpg",
+          coverPosition: 50,
+        },
+        "Reading List & References",
+        [
+          "Web bookmarks store their preview metadata directly inside Markdown so notes reopen instantaneously offline.",
+          "",
+          "```modus-bookmark",
+          bookmarkJson,
+          "```",
+          "",
+          "## Key Takeaways",
+          "",
+          "| Topic | Status | Next Action |",
+          "| --- | --- | --- |",
+          "| App Router | Read | Try dynamic routes |",
+          "| Local Markdown | Active | Open [[Study Note]] |",
+        ].join("\n"),
+      ),
+    },
+    {
+      id: "blank",
+      label: "Blank",
+      fileName: "new-page.md",
+      iconKey: "blank",
+      raw: "",
+    },
+  ];
+}
+
+export function WorkflowShowcase(): React.ReactNode {
+  const [samples, setSamples] = React.useState<SampleNote[]>(buildInitialSamples);
+  const [activeId, setActiveId] = React.useState<string>("study-note");
+  const [displayId, setDisplayId] = React.useState<string>("study-note");
+  const [isSwapping, setIsSwapping] = React.useState(false);
+  const [viewMode, setViewMode] = React.useState<SandboxViewMode>("blocks");
+  const [revision, setRevision] = React.useState(0);
+  const [copied, setCopied] = React.useState(false);
+  const [scrollSyncPaused, setScrollSyncPaused] = React.useState(false);
+
+  // Real page customization state (icon, cover, drag-reposition, upload, options menu)
+  const [iconPickerOpen, setIconPickerOpen] = React.useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = React.useState(false);
+  const [styleMenuOpen, setStyleMenuOpen] = React.useState(false);
+  const [repositionMode, setRepositionMode] = React.useState(false);
+  const [dragPosition, setDragPosition] = React.useState<number | null>(null);
+  const [iconUploading, setIconUploading] = React.useState(false);
+  const [iconUploadError, setIconUploadError] = React.useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = React.useState(false);
+  const [coverUploadError, setCoverUploadError] = React.useState<string | null>(null);
+
+  const stepRefs = React.useRef<(HTMLElement | null)[]>([]);
+  const scrollSyncPausedRef = React.useRef(false);
+  const displayIdRef = React.useRef(displayId);
+  const activeIdRef = React.useRef(activeId);
+  const mountedRef = React.useRef(true);
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swapTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeInRafRef = React.useRef<number | null>(null);
+  const editorColumnRef = React.useRef<HTMLDivElement | null>(null);
+  const noteScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const dragStateRef = React.useRef<{ startY: number; startPos: number; height: number } | null>(
+    null,
+  );
+  const dragPositionRef = React.useRef<number | null>(null);
+
   React.useEffect(() => {
+    scrollSyncPausedRef.current = scrollSyncPaused;
+  }, [scrollSyncPaused]);
+
+  React.useEffect(() => {
+    displayIdRef.current = displayId;
+  }, [displayId]);
+
+  React.useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
+  // Preload preset banner photographs so scrolling cross-fades with zero decode flash
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const preloads = PRESET_BANNER_URLS.map((src) => {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = src;
+      return img;
+    });
     return () => {
-      dragRef.current?.cleanup();
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      preloads.length = 0;
     };
   }, []);
 
-  function announce(message: string) {
-    announceCounterRef.current += 1;
-    setAnnouncement({ key: announceCounterRef.current, message });
-    setLastAction(message);
-  }
-
-  const activeNote = notes.find((note) => note.id === activeNoteId) ?? notes[0]!;
-  const selectedNote = notes.find((note) => note.id === selectedId) ?? activeNote;
-  const otherNotes = notes.filter((note) => note.id !== activeNote.id);
-  const writeTarget =
-    otherNotes.find((note) => note.id === writeLinkTargetId) ?? otherNotes[0] ?? null;
-  const canvasOtherNotes = notes.filter((note) => note.id !== selectedNote.id);
-  const canvasTarget =
-    canvasOtherNotes.find((note) => note.id === canvasLinkTargetId) ?? canvasOtherNotes[0] ?? null;
-
-  const linkedNotes = activeNote.links
-    .map((id) => notes.find((note) => note.id === id))
-    .filter((note): note is DemoNote => Boolean(note));
-
-  const markdown = buildMarkdown(
-    activeNote,
-    linkedNotes.map((note) => note.title),
-  );
-
-  const edges: Array<[DemoNote, DemoNote]> = (() => {
-    const seen = new Set<string>();
-    const pairs: Array<[DemoNote, DemoNote]> = [];
-    for (const note of notes) {
-      for (const targetId of note.links) {
-        const target = notes.find((item) => item.id === targetId);
-        if (!target || target.id === note.id) continue;
-        const key = [note.id, target.id].sort().join("|");
-        if (seen.has(key)) continue;
-        seen.add(key);
-        pairs.push([note, target]);
-      }
-    }
-    return pairs;
-  })();
-
-  const doneCount = activeNote.tasks.filter((task) => task.done).length;
-  const progress =
-    activeNote.tasks.length === 0 ? 0 : Math.round((doneCount / activeNote.tasks.length) * 100);
-  const visibleTasks = activeNote.tasks.filter((task) => {
-    if (filter === "open") return !task.done;
-    if (filter === "done") return task.done;
-    return true;
-  });
-  const atNoteLimit = notes.length >= MAX_NOTES;
-  const atTaskLimit = activeNote.tasks.length >= MAX_TASKS_PER_NOTE;
-  const slug = slugify(activeNote.title);
-  const fileLabel =
-    activeStage === "markdown"
-      ? `vault/${slug}.md`
-      : activeStage === "blocks"
-        ? `view://${slug}?view=blocks`
-        : "canvas://vault-graph.canvas";
-
-  // After creating a note, land in Write with its title selected so typing names it.
   React.useEffect(() => {
-    if (!focusTitleRef.current || activeStage !== "markdown") return;
-    focusTitleRef.current = false;
-    const el = document.getElementById(`${uid}-note-title`) as HTMLInputElement | null;
-    el?.focus();
-    el?.select();
-  }, [activeStage, activeNoteId, uid]);
-
-  function updateNote(noteId: string, patch: Partial<DemoNote>) {
-    setNotes((prev) => prev.map((note) => (note.id === noteId ? { ...note, ...patch } : note)));
-  }
-
-  function selectNote(noteId: string) {
-    setActiveNoteId(noteId);
-    setSelectedId(noteId);
-    setTagDraft("");
-    setNewTaskTitle("");
-    setFilter("all");
-  }
-
-  function createNote(): DemoNote | null {
-    if (notes.length >= MAX_NOTES) return null;
-    idCounterRef.current += 1;
-    const slot = NEW_NOTE_SLOTS[notes.length % NEW_NOTE_SLOTS.length];
-    const note: DemoNote = {
-      id: `note-${idCounterRef.current}`,
-      title: "Untitled note",
-      body: "",
-      tags: [],
-      tasks: [],
-      links: [],
-      x: slot.x,
-      y: slot.y,
-    };
-    setNotes((prev) => [...prev, note]);
-    selectNote(note.id);
-    setActiveStage("markdown");
-    focusTitleRef.current = true;
-    announce("New note created — give it a title, write in the body, then link it to a note.");
-    return note;
-  }
-
-  function openNote(noteId: string) {
-    const note = notes.find((item) => item.id === noteId);
-    if (!note) return;
-    selectNote(noteId);
-    setActiveStage("markdown");
-    announce(`Opened “${note.title}” in Write.`);
-  }
-
-  function deleteActiveNote() {
-    if (notes.length <= 1) return;
-    const deleted = activeNote;
-    const remaining = notes.filter((note) => note.id !== deleted.id);
-    setNotes(
-      remaining.map((note) => ({
-        ...note,
-        links: note.links.filter((id) => id !== deleted.id),
-      })),
-    );
-    selectNote(remaining[0]!.id);
-    setEditingNodeId((prev) => (prev === deleted.id ? null : prev));
-    announce(`Deleted “${deleted.title}”. Its links were removed from every note.`);
-  }
-
-  function toggleLink(fromId: string, toId: string) {
-    if (fromId === toId) return;
-    const from = notes.find((note) => note.id === fromId);
-    const to = notes.find((note) => note.id === toId);
-    if (!from || !to) return;
-    const alreadyLinked = from.links.includes(toId);
-    setNotes((prev) =>
-      prev.map((note) => {
-        if (note.id === fromId) {
-          return {
-            ...note,
-            links: alreadyLinked ? note.links.filter((id) => id !== toId) : [...note.links, toId],
-          };
-        }
-        if (note.id === toId) {
-          return {
-            ...note,
-            links: alreadyLinked
-              ? note.links.filter((id) => id !== fromId)
-              : [...note.links, fromId],
-          };
-        }
-        return note;
-      }),
-    );
-    announce(
-      alreadyLinked
-        ? `Unlinked “${from.title}” and “${to.title}”.`
-        : `Linked “${from.title}” and “${to.title}” — see the line on Canvas.`,
-    );
-  }
-
-  function toggleTask(task: DemoTask) {
-    setNotes((prev) =>
-      prev.map((note) =>
-        note.id !== activeNote.id
-          ? note
-          : {
-              ...note,
-              tasks: note.tasks.map((item) =>
-                item.id === task.id ? { ...item, done: !item.done } : item,
-              ),
-            },
-      ),
-    );
-    announce(
-      task.done
-        ? `“${task.title}” reopened in “${activeNote.title}”.`
-        : `“${task.title}” marked done in “${activeNote.title}”.`,
-    );
-  }
-
-  function addTask(rawTitle: string): boolean {
-    const trimmed = rawTitle.trim();
-    if (!trimmed || activeNote.tasks.length >= MAX_TASKS_PER_NOTE) return false;
-    idCounterRef.current += 1;
-    const task: DemoTask = { id: `task-${idCounterRef.current}`, title: trimmed, done: false };
-    setNotes((prev) =>
-      prev.map((note) =>
-        note.id === activeNote.id ? { ...note, tasks: [...note.tasks, task] } : note,
-      ),
-    );
-    announce(`Task “${trimmed}” added to “${activeNote.title}”.`);
-    return true;
-  }
-
-  function deleteTask(task: DemoTask) {
-    setNotes((prev) =>
-      prev.map((note) =>
-        note.id !== activeNote.id
-          ? note
-          : { ...note, tasks: note.tasks.filter((item) => item.id !== task.id) },
-      ),
-    );
-    announce(`Task “${task.title}” removed from “${activeNote.title}”.`);
-  }
-
-  function resetDemo() {
-    setNotes(cloneNotes(INITIAL_NOTES));
-    selectNote(INITIAL_NOTES[0].id);
-    setEditingNodeId(null);
-    setCopied(false);
-    announce("Demo reset to the three sample notes.");
-  }
-
-  async function copyMarkdown() {
-    try {
-      await navigator.clipboard.writeText(markdown);
-      setCopied(true);
-      announce(`Copied ${slug}.md — this is exactly what the file would contain.`);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
-      announce("Copy didn't work here — the .md preview is selectable text.");
-    }
-  }
+      if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
+      if (fadeInRafRef.current !== null) cancelAnimationFrame(fadeInRafRef.current);
+      dragStateRef.current = null;
+      dragPositionRef.current = null;
+    };
+  }, []);
 
-  function addTag() {
-    const normalized = tagDraft.trim().toLowerCase().replace(/\s+/g, "-").replace(/^#/, "");
-    if (!normalized || activeNote.tags.includes(normalized)) {
-      setTagDraft("");
+  // Coalesced two-phase transition: instant rail highlight, soft fade-out -> in-place swap -> fade-in
+  const transitionToSample = React.useCallback((nextId: string) => {
+    if (nextId === displayIdRef.current && nextId === activeIdRef.current) return;
+    displayIdRef.current = nextId;
+    setDisplayId(nextId);
+
+    setRepositionMode(false);
+    setDragPosition(null);
+    dragStateRef.current = null;
+    dragPositionRef.current = null;
+    setIconPickerOpen(false);
+    setCoverPickerOpen(false);
+
+    if (swapTimerRef.current) {
+      clearTimeout(swapTimerRef.current);
+      swapTimerRef.current = null;
+    }
+    if (fadeInRafRef.current !== null) {
+      cancelAnimationFrame(fadeInRafRef.current);
+      fadeInRafRef.current = null;
+    }
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced || nextId === activeIdRef.current) {
+      activeIdRef.current = nextId;
+      setActiveId(nextId);
+      setIsSwapping(false);
+      setRevision((n) => n + 1);
+      if (noteScrollRef.current) noteScrollRef.current.scrollTop = 0;
       return;
     }
-    updateNote(activeNote.id, { tags: [...activeNote.tags, normalized] });
-    setTagDraft("");
-  }
 
-  /** Clamp a card centre (percent) so the whole card stays inside the canvas. */
-  function clampNotePosition(noteId: string, x: number, y: number) {
-    const canvas = canvasRef.current;
-    const node = canvas?.querySelector<HTMLElement>(`[data-node-id="${noteId}"]`);
-    if (!canvas || !node) return { x: clamp(x, 8, 92), y: clamp(y, 10, 90) };
-    const rect = canvas.getBoundingClientRect();
-    const halfW = (node.offsetWidth / rect.width) * 50;
-    const halfH = (node.offsetHeight / rect.height) * 50;
-    return {
-      x: clamp(x, halfW + 1, 100 - halfW - 1),
-      y: clamp(y, halfH + 1, 100 - halfH - 1),
+    setIsSwapping(true);
+    swapTimerRef.current = setTimeout(() => {
+      swapTimerRef.current = null;
+      if (!mountedRef.current) return;
+      activeIdRef.current = nextId;
+      setActiveId(nextId);
+      setRevision((n) => n + 1);
+      if (noteScrollRef.current) noteScrollRef.current.scrollTop = 0;
+      fadeInRafRef.current = requestAnimationFrame(() => {
+        fadeInRafRef.current = requestAnimationFrame(() => {
+          fadeInRafRef.current = null;
+          if (mountedRef.current) setIsSwapping(false);
+        });
+      });
+    }, 140);
+  }, []);
+
+  // Scroll-driven chapter tracking on desktop (matches UseCasesScrolly pattern)
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") return;
+    const mq = window.matchMedia("(min-width: 64rem)");
+    if (!mq.matches) return;
+
+    const elements = stepRefs.current.filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const visibleSet = new Set<number>();
+
+    const pickClosestToCenter = () => {
+      if (scrollSyncPausedRef.current) return;
+      const viewportCenter = window.innerHeight * 0.5;
+      let bestIndex = -1;
+      let bestDistance = Number.POSITIVE_INFINITY;
+
+      for (const idx of visibleSet) {
+        const el = stepRefs.current[idx];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const center = rect.top + rect.height * 0.5;
+        const distance = Math.abs(center - viewportCenter);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = idx;
+        }
+      }
+
+      if (bestIndex !== -1) {
+        const nextId = STORY_CHAPTERS[bestIndex]?.id;
+        if (nextId && nextId !== displayIdRef.current) {
+          transitionToSample(nextId);
+        }
+      }
     };
-  }
 
-  function moveNote(noteId: string, x: number, y: number) {
-    updateNote(noteId, clampNotePosition(noteId, x, y));
-  }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const raw = (entry.target as HTMLElement).dataset.stepIndex;
+          const idx = raw ? Number.parseInt(raw, 10) : Number.NaN;
+          if (Number.isNaN(idx)) continue;
+          if (entry.isIntersecting) visibleSet.add(idx);
+          else visibleSet.delete(idx);
+        }
+        pickClosestToCenter();
+      },
+      {
+        rootMargin: "-38% 0px -38% 0px",
+        threshold: 0,
+      },
+    );
 
-  function startDrag(event: React.PointerEvent<HTMLButtonElement>, note: DemoNote) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const offsetX = ((event.clientX - rect.left) / rect.width) * 100 - note.x;
-    const offsetY = ((event.clientY - rect.top) / rect.height) * 100 - note.y;
+    for (const el of elements) {
+      observer.observe(el);
+    }
 
-    const onMove = (moveEvent: PointerEvent) => {
-      const drag = dragRef.current;
-      const box = canvasRef.current;
-      if (!drag || !box) return;
-      const boxRect = box.getBoundingClientRect();
-      moveNote(
-        drag.id,
-        ((moveEvent.clientX - boxRect.left) / boxRect.width) * 100 - drag.offsetX,
-        ((moveEvent.clientY - boxRect.top) / boxRect.height) * 100 - drag.offsetY,
+    return () => observer.disconnect();
+  }, [transitionToSample]);
+
+  const activeNote = samples.find((s) => s.id === activeId) ?? samples[0]!;
+  const { frontmatter, body: contentWithoutFrontmatter } = React.useMemo(
+    () => splitMarkdownFrontmatter(activeNote.raw),
+    [activeNote.raw],
+  );
+  const { title: activeTitle, body: activeBody } = React.useMemo(
+    () => splitTitleAndBody(contentWithoutFrontmatter),
+    [contentWithoutFrontmatter],
+  );
+  const pageStyle = React.useMemo(() => parsePageStyle(activeNote.raw), [activeNote.raw]);
+  const coverDisplay = React.useMemo(() => getCoverDisplay(pageStyle.cover), [pageStyle.cover]);
+  const wordCount = React.useMemo(
+    () => countWords(`${activeTitle} ${activeBody}`),
+    [activeBody, activeTitle],
+  );
+
+  const effectiveFont: VaultFontStyle = pageStyle.pageFont ?? "sans";
+  const effectiveFontSize = pageStyle.smallText ? "sm" : "md";
+  const effectiveWidth = pageStyle.pageWidth ?? "readable";
+  const effectiveCoverPosition = dragPosition ?? pageStyle.coverPosition;
+  const isLocked = pageStyle.locked;
+  const breadcrumbTitle = activeTitle.trim() || "New page";
+  const containerWidthClass = effectiveWidth === "wide" ? "max-w-full" : "max-w-[720px]";
+
+  // Lightweight in-memory VaultFileRecord list so [[WikiLink]] autocomplete stays live
+  const sandboxFiles = React.useMemo<VaultFileRecord[]>(
+    () =>
+      samples.map((s) => {
+        const parsed = parsePageStyle(s.raw);
+        const { body } = splitMarkdownFrontmatter(s.raw);
+        const split = splitTitleAndBody(body);
+        return {
+          path: s.fileName,
+          name: s.fileName,
+          title: split.title || s.label,
+          icon: parsed.icon,
+          folder: "",
+          content: s.raw,
+          updatedAt: "2026-12-24T00:00:00.000Z",
+          size: s.raw.length,
+          wordCount: countWords(split.body),
+          blockCount: Math.max(1, split.body.split("\n").length),
+          pinned: false,
+        };
+      }),
+    [samples],
+  );
+
+  const applyPageStylePatch = React.useCallback(
+    (patch: PageStylePatch) => {
+      setScrollSyncPaused(true);
+      setSamples((prev) =>
+        prev.map((item) =>
+          item.id === activeId ? { ...item, raw: updatePageStyle(item.raw, patch) } : item,
+        ),
       );
-    };
-    const onEnd = () => {
-      const drag = dragRef.current;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onEnd);
-      window.removeEventListener("pointercancel", onEnd);
-      dragRef.current = null;
-      setDraggingId(null);
-      if (drag) announce(`“${drag.title}” moved on the canvas.`);
-    };
+    },
+    [activeId],
+  );
 
-    dragRef.current?.cleanup();
-    dragRef.current = { id: note.id, title: note.title, offsetX, offsetY, cleanup: onEnd };
-    setSelectedId(note.id);
-    setDraggingId(note.id);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onEnd);
-    window.addEventListener("pointercancel", onEnd);
-  }
+  const handleSelectSample = React.useCallback(
+    (id: string, options?: { fromChapter?: boolean }) => {
+      transitionToSample(id);
+      if (options?.fromChapter) {
+        setScrollSyncPaused(false);
+      } else if (id === "blank") {
+        setScrollSyncPaused(true);
+      }
+    },
+    [transitionToSample],
+  );
 
-  function moveNoteByKey(event: React.KeyboardEvent<HTMLButtonElement>, note: DemoNote) {
-    const step = event.shiftKey ? 6 : 2;
-    const deltas: Record<string, { dx: number; dy: number; label: string }> = {
-      ArrowLeft: { dx: -step, dy: 0, label: "moved left" },
-      ArrowRight: { dx: step, dy: 0, label: "moved right" },
-      ArrowUp: { dx: 0, dy: -step, label: "moved up" },
-      ArrowDown: { dx: 0, dy: step, label: "moved down" },
-    };
-    const delta = deltas[event.key];
-    if (!delta) return;
+  const handleChapterClick = React.useCallback(
+    (id: string, index: number) => {
+      handleSelectSample(id, { fromChapter: true });
+      const node = stepRefs.current[index];
+      if (node && typeof window !== "undefined") {
+        const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        node.scrollIntoView({
+          behavior: prefersReduced ? "auto" : "smooth",
+          block: "center",
+        });
+      }
+    },
+    [handleSelectSample],
+  );
+
+  const handleTitleChange = React.useCallback(
+    (nextTitle: string) => {
+      setScrollSyncPaused(true);
+      setSamples((prev) =>
+        prev.map((item) => {
+          if (item.id !== activeId) return item;
+          const parts = splitMarkdownFrontmatter(item.raw);
+          const current = splitTitleAndBody(parts.body);
+          return {
+            ...item,
+            raw: combineMarkdownFrontmatter(parts.frontmatter, buildContent(nextTitle, current.body)),
+          };
+        }),
+      );
+    },
+    [activeId],
+  );
+
+  const handleBodyChange = React.useCallback(
+    (nextBody: string) => {
+      setScrollSyncPaused(true);
+      setSamples((prev) =>
+        prev.map((item) => {
+          if (item.id !== activeId) return item;
+          const parts = splitMarkdownFrontmatter(item.raw);
+          const current = splitTitleAndBody(parts.body);
+          return {
+            ...item,
+            raw: combineMarkdownFrontmatter(parts.frontmatter, buildContent(current.title, nextBody)),
+          };
+        }),
+      );
+    },
+    [activeId],
+  );
+
+  const handleRawMarkdownChange = React.useCallback(
+    (nextRaw: string) => {
+      setScrollSyncPaused(true);
+      setSamples((prev) =>
+        prev.map((item) => (item.id === activeId ? { ...item, raw: nextRaw } : item)),
+      );
+      setRevision((n) => n + 1);
+    },
+    [activeId],
+  );
+
+  const handleResetActive = React.useCallback(() => {
+    const fresh = buildInitialSamples().find((s) => s.id === activeId);
+    if (!fresh) return;
+    setSamples((prev) => prev.map((item) => (item.id === activeId ? fresh : item)));
+    setRepositionMode(false);
+    setDragPosition(null);
+    setScrollSyncPaused(false);
+    setRevision((n) => n + 1);
+  }, [activeId]);
+
+  const handleOpenWikiLink = React.useCallback(
+    (target: string) => {
+      const needle = target.trim().toLowerCase();
+      const match = samples.find((s) => {
+        const { body } = splitMarkdownFrontmatter(s.raw);
+        const split = splitTitleAndBody(body);
+        return (
+          s.label.toLowerCase() === needle ||
+          split.title.toLowerCase() === needle ||
+          s.fileName.toLowerCase() === needle
+        );
+      });
+      if (match) {
+        handleSelectSample(match.id);
+      }
+    },
+    [handleSelectSample, samples],
+  );
+
+  const handleCopyMarkdown = React.useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(activeNote.raw);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard may be blocked in restricted contexts; raw .md view stays selectable
+    }
+  }, [activeNote.raw]);
+
+  const handleUploadIcon = React.useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setIconUploadError("Choose an image file (PNG, JPG, WebP, GIF, or AVIF).");
+        return;
+      }
+      if (file.size > MAX_SANDBOX_UPLOAD_BYTES) {
+        setIconUploadError("Image must be 4 MB or smaller for the in-memory demo.");
+        return;
+      }
+      setIconUploading(true);
+      setIconUploadError(null);
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        if (!mountedRef.current) return;
+        applyPageStylePatch({ icon: dataUrl });
+        setIconPickerOpen(false);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setIconUploadError(err instanceof Error ? err.message : "Could not load icon image.");
+      } finally {
+        if (mountedRef.current) setIconUploading(false);
+      }
+    },
+    [applyPageStylePatch],
+  );
+
+  const handleUploadCover = React.useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setCoverUploadError("Choose an image file (PNG, JPG, WebP, GIF, or AVIF).");
+        return;
+      }
+      if (file.size > MAX_SANDBOX_UPLOAD_BYTES) {
+        setCoverUploadError("Image must be 4 MB or smaller for the in-memory demo.");
+        return;
+      }
+      setCoverUploading(true);
+      setCoverUploadError(null);
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        if (!mountedRef.current) return;
+        applyPageStylePatch({ cover: dataUrl, coverPosition: 50 });
+        setRepositionMode(false);
+        setCoverPickerOpen(false);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setCoverUploadError(err instanceof Error ? err.message : "Could not load cover image.");
+      } finally {
+        if (mountedRef.current) setCoverUploading(false);
+      }
+    },
+    [applyPageStylePatch],
+  );
+
+  const handleCoverPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!repositionMode || !coverDisplay || coverDisplay.kind !== "image") return;
+    if ((event.target as HTMLElement).closest("button, input, label")) return;
     event.preventDefault();
-    moveNote(note.id, note.x + delta.dx, note.y + delta.dy);
-    announce(`“${note.title}” ${delta.label}.`);
-  }
-
-  const startEditingNode = (note: DemoNote) => {
-    setSelectedId(note.id);
-    setEditingNodeId(note.id);
-    setNodeDraft(note.title);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStateRef.current = {
+      startY: event.clientY,
+      startPos: pageStyle.coverPosition,
+      height: Math.max(event.currentTarget.getBoundingClientRect().height, 1),
+    };
   };
 
-  const commitEditingNode = (note: DemoNote) => {
-    const trimmed = nodeDraft.trim();
-    if (trimmed && trimmed !== note.title) updateNote(note.id, { title: trimmed });
-    setEditingNodeId(null);
+  const handleCoverPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const deltaPct = ((event.clientY - drag.startY) / drag.height) * -100;
+    const next = Math.min(100, Math.max(0, Math.round(drag.startPos + deltaPct)));
+    dragPositionRef.current = next;
+    setDragPosition(next);
   };
+
+  const handleCoverPointerUp = () => {
+    if (!dragStateRef.current) return;
+    dragStateRef.current = null;
+    if (dragPositionRef.current !== null) {
+      applyPageStylePatch({ coverPosition: dragPositionRef.current });
+    }
+    dragPositionRef.current = null;
+    setDragPosition(null);
+  };
+
+  const iconPickerTrigger = (
+    <button
+      type="button"
+      title={pageStyle.icon ? "Change icon" : "Add icon"}
+      className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
+    >
+      <span aria-hidden="true" className="inline-flex size-4 items-center justify-center leading-none">
+        {pageStyle.icon ? (
+          <PageIconView
+            icon={pageStyle.icon}
+            className="text-sm"
+            imageClassName="size-4 object-contain"
+          />
+        ) : (
+          <span className="text-sm leading-none">😀</span>
+        )}
+      </span>
+      <span>{pageStyle.icon ? "Change icon" : "Add icon"}</span>
+    </button>
+  );
+
+  const coverPickerTrigger = (
+    <button
+      type="button"
+      title={pageStyle.cover ? "Change cover" : "Add cover"}
+      className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
+    >
+      <PikaIcon icon={PhotoImagePlusIcon} className="size-3.5" aria-hidden="true" />
+      <span>{pageStyle.cover ? "Change cover" : "Add cover"}</span>
+    </button>
+  );
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5">
-      {/* Visually hidden status announcements for screen-reader users. */}
-      <output className="sr-only" aria-live="polite">
-        <span key={announcement.key}>{announcement.message}</span>
-      </output>
-
-      <header className="grid gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(17rem,0.9fr)] md:items-end md:gap-8">
-        <h2 className="type-heading max-w-[20ch] text-balance text-foreground sm:text-4xl">
-          Try it yourself — right here.
-        </h2>
-        <p className="type-body-sm max-w-[54ch] text-pretty text-muted-foreground md:justify-self-end">
-          A working mini-vault, not a tour. Create your own notes, write in them, tick tasks, link
-          notes together and drag them around the canvas. Everything lives only in this tab — no
-          account, no vault to set up.
-        </p>
-      </header>
-
-      <Tabs
-        className="flex flex-col gap-3"
-        value={activeStage}
-        onValueChange={(value) => setActiveStage(value as WorkflowStage)}
-      >
-        {/* Toolbar height never depends on the active tab. */}
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList
-            aria-label="Choose a demo view"
-            className="grid h-10 w-full grid-cols-3 gap-1 bg-surface p-1 ring-1 ring-border sm:w-auto"
-          >
-            <TabsTrigger
-              value="markdown"
-              className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm"
-            >
-              <PikaIcon icon={File02Icon} aria-hidden="true" />
-              <span>
-                <span className="sm:hidden">Write</span>
-                <span className="hidden sm:inline">Write .md</span>
-              </span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="blocks"
-              className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm"
-            >
-              <PikaIcon icon={GridDashboard02Icon} aria-hidden="true" />
-              <span>Blocks</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="canvas"
-              className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm"
-            >
-              <PikaIcon icon={PaintBrushIcon} aria-hidden="true" />
-              <span>Canvas</span>
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Fixed-width chip: the active file changes, the layout doesn't. */}
-          <span className="inline-flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 font-mono text-xs text-muted-foreground sm:w-64">
-            <PikaIcon icon={LinkChainHorizontalIcon} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{fileLabel}</span>
-          </span>
-        </div>
-
-        {/* Note switcher + creator. Fixed height in every view. */}
-        <div className="flex h-10 items-center gap-2">
-          <span className="shrink-0 font-mono text-[11px] tracking-wide text-muted-foreground uppercase">
-            Notes
-          </span>
-          <div
-            role="group"
-            aria-label="Demo notes — choose the active note"
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
-          >
-            {notes.map((note) => {
-              const isActive = note.id === activeNote.id;
-              return (
-                <button
-                  key={note.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => selectNote(note.id)}
-                  className={`inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition-colors ${
-                    isActive
-                      ? "border-brand-purple/40 bg-brand-purple-soft font-medium text-brand-purple"
-                      : "border-border bg-card text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <PikaIcon icon={File02Icon} className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{note.title.trim() || "Untitled note"}</span>
-                </button>
-              );
-            })}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={atNoteLimit}
-            onClick={createNote}
-            className="shrink-0"
-          >
-            <PikaIcon icon={PlusIcon} data-icon="inline-start" aria-hidden="true" />
-            New note
-          </Button>
-        </div>
-
-        {/*
-          Fixed-height stage: every panel is stacked in this same box, so
-          switching tabs or notes can never change the height of the section.
-          Overflow scrolls inside a panel, never the page.
-        */}
-        <div className="relative h-[36rem] sm:h-[29rem] lg:h-[27rem]">
-          {/* Write ---------------------------------------------------------- */}
-          <TabsContent value="markdown" className="absolute inset-0 mt-0">
-            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3 sm:px-4">
-                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                  {slug}
-                  <span className="text-brand-purple">.md</span> — edit me
-                </span>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={notes.length <= 1}
-                    aria-label={`Delete note “${activeNote.title}”`}
-                    onClick={deleteActiveNote}
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <PikaIcon
-                      data-icon="inline-start"
-                      icon={DeleteDustbin01Icon}
-                      aria-hidden="true"
-                    />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={copyMarkdown}
-                    className="w-[6.5rem] shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <PikaIcon
-                      icon={copied ? CheckTickCircleIcon : CopyIcon}
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />
-                    {copied ? "Copied" : "Copy .md"}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-2 md:overflow-hidden">
-                {/* Editor */}
-                <div className="flex flex-col gap-4 p-4 md:min-h-0 md:overflow-y-auto">
-                  <div className="rounded-lg border border-border bg-surface/60 p-3 font-mono text-xs">
-                    <p className="text-muted-foreground">---</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="text-foreground">tags:</span>
-                      {activeNote.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex h-6 items-center gap-1 rounded-md bg-brand-purple-soft py-0.5 pr-1.5 pl-2 text-brand-purple"
-                        >
-                          {tag}
-                          <button
-                            type="button"
-                            aria-label={`Remove tag ${tag}`}
-                            onClick={() => {
-                              updateNote(activeNote.id, {
-                                tags: activeNote.tags.filter((item) => item !== tag),
-                              });
-                              announce(`Tag “${tag}” removed from “${activeNote.title}”.`);
-                            }}
-                            className="flex size-4 items-center justify-center rounded-full hover:bg-brand-purple/15"
-                          >
-                            <PikaIcon
-                              icon={MultipleCrossCancelIcon}
-                              className="size-3"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </span>
-                      ))}
-                      <Input
-                        value={tagDraft}
-                        onChange={(event) => setTagDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                            addTag();
-                          }
-                        }}
-                        aria-label="Add a tag, then press Enter"
-                        placeholder="add tag"
-                        className="h-6 w-28 border-transparent bg-transparent px-1.5 font-mono text-xs shadow-none hover:border-input focus-visible:border-ring"
-                      />
-                    </div>
-                    <p className="mt-1.5 text-muted-foreground">---</p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span aria-hidden="true" className="font-mono text-lg text-brand-purple">
-                      #
-                    </span>
-                    <label htmlFor={`${uid}-note-title`} className="sr-only">
-                      Note title
-                    </label>
-                    <Input
-                      id={`${uid}-note-title`}
-                      value={activeNote.title}
-                      onChange={(event) => updateNote(activeNote.id, { title: event.target.value })}
-                      placeholder="Untitled note"
-                      className="h-9 border-transparent bg-transparent px-1 text-base font-semibold shadow-none hover:border-input focus-visible:border-ring"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor={`${uid}-note-body`} className="sr-only">
-                      Note body
-                    </label>
-                    <textarea
-                      id={`${uid}-note-body`}
-                      value={activeNote.body}
-                      onChange={(event) => updateNote(activeNote.id, { body: event.target.value })}
-                      placeholder="Start writing this note…"
-                      rows={3}
-                      className={textareaClassName}
-                    />
-                  </div>
-
-                  <div>
-                    <h3 className="font-mono text-sm font-medium text-foreground">## Links</h3>
-                    {linkedNotes.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {linkedNotes.map((linked) => (
-                          <span
-                            key={linked.id}
-                            className="inline-flex h-7 items-center rounded-md border border-brand-purple/30 bg-brand-purple-soft pr-1 pl-2 text-xs text-brand-purple"
-                          >
-                            <button
-                              type="button"
-                              aria-label={`Open linked note “${linked.title}”`}
-                              onClick={() => openNote(linked.id)}
-                              className="max-w-40 truncate font-mono hover:underline"
-                            >
-                              [[{linked.title.trim() || "Untitled note"}]]
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Unlink “${linked.title}” from “${activeNote.title}”`}
-                              onClick={() => toggleLink(activeNote.id, linked.id)}
-                              className="ml-1 flex size-5 items-center justify-center rounded-full hover:bg-brand-purple/15"
-                            >
-                              <PikaIcon
-                                icon={MultipleCrossCancelIcon}
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        No links yet.{" "}
-                        {otherNotes.length > 0
-                          ? "Link another note below — the link works both ways."
-                          : "Create another note above, then link it here."}
-                      </p>
-                    )}
-                    {otherNotes.length > 0 ? (
-                      <div className="mt-2.5 flex items-center gap-2">
-                        <label htmlFor={`${uid}-write-link-target`} className="sr-only">
-                          Choose a note to link to “{activeNote.title}”
-                        </label>
-                        <select
-                          id={`${uid}-write-link-target`}
-                          value={writeTarget?.id ?? ""}
-                          onChange={(event) => setWriteLinkTargetId(event.target.value)}
-                          className={`${selectClassName} min-w-0 flex-1`}
-                        >
-                          {otherNotes.map((note) => (
-                            <option key={note.id} value={note.id}>
-                              {note.title.trim() || "Untitled note"}
-                              {activeNote.links.includes(note.id) ? " — linked" : ""}
-                            </option>
-                          ))}
-                        </select>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={!writeTarget || activeNote.links.includes(writeTarget.id)}
-                          onClick={() => writeTarget && toggleLink(activeNote.id, writeTarget.id)}
-                          className="shrink-0"
-                        >
-                          <PikaIcon
-                            icon={LinkChainHorizontalIcon}
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />
-                          Link
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div>
-                    <h3 className="sr-only">Tasks in this note</h3>
-                    {activeNote.tasks.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">
-                        No tasks in this note yet. Add one in Blocks — it appears here as a
-                        checklist.
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-1">
-                        {activeNote.tasks.map((task, index) => (
-                          <li key={task.id} className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={task.done}
-                              onChange={() => toggleTask(task)}
-                              aria-label={`Mark “${task.title}” ${task.done ? "not done" : "done"}`}
-                              className="size-4 shrink-0"
-                            />
-                            <label htmlFor={`${uid}-task-${task.id}`} className="sr-only">
-                              Task {index + 1} title
-                            </label>
-                            <Input
-                              id={`${uid}-task-${task.id}`}
-                              value={task.title}
-                              onChange={(event) =>
-                                setNotes((prev) =>
-                                  prev.map((note) =>
-                                    note.id !== activeNote.id
-                                      ? note
-                                      : {
-                                          ...note,
-                                          tasks: note.tasks.map((item) =>
-                                            item.id === task.id
-                                              ? { ...item, title: event.target.value }
-                                              : item,
-                                          ),
-                                        },
-                                  ),
-                                )
-                              }
-                              className={`h-8 border-transparent bg-transparent px-1.5 shadow-none hover:border-input focus-visible:border-ring ${
-                                task.done ? "text-muted-foreground line-through" : ""
-                              }`}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-
-                {/* Live .md output */}
-                <div className="flex min-h-0 flex-col border-t border-border/70 md:border-t-0 md:border-l">
-                  <p className="flex h-9 shrink-0 items-center px-4 font-mono text-[11px] tracking-wide text-muted-foreground uppercase">
-                    Your file, updated as you type
-                  </p>
-                  <pre
-                    aria-label="Generated Markdown file preview"
-                    className="min-h-0 flex-1 overflow-auto bg-surface/60 px-4 pt-1 pb-4 font-mono text-xs leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]"
-                  >
-                    <code>{markdown}</code>
-                  </pre>
-                </div>
-              </div>
-            </div>
-          </TabsContent>
-
-          {/* Blocks --------------------------------------------------------- */}
-          <TabsContent value="blocks" className="absolute inset-0 mt-0">
-            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3 sm:px-4">
-                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                  {slug}
-                  <span className="text-brand-purple">.md</span> — as blocks
-                </span>
-                <div
-                  className="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface p-0.5 ring-1 ring-border"
-                  role="group"
-                  aria-label="Filter tasks"
-                >
-                  {(["all", "open", "done"] as const).map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={filter === value}
-                      onClick={() => setFilter(value)}
-                      className={`h-6 rounded-md px-2.5 text-xs font-medium capitalize transition-colors ${
-                        filter === value
-                          ? "bg-card text-foreground shadow-sm ring-1 ring-border"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+    <div className="min-w-0">
+      {/* Scroll-Driven Two-Column Showcase (matches UseCasesScrolly on desktop) */}
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(19rem,0.68fr)_minmax(0,1.32fr)] lg:items-start lg:gap-12 xl:gap-16">
+        {/* Left: Scroll-Tracked Narrative Chapters (Desktop) */}
+        <div className="hidden lg:flex lg:flex-col">
+          {STORY_CHAPTERS.map((chapter, index) => {
+            const isActive = chapter.id === displayId;
+            return (
+              <article
+                key={chapter.id}
+                data-step-index={index}
+                data-active={isActive}
+                ref={(node) => {
+                  stepRefs.current[index] = node;
+                }}
+                onClick={() => handleChapterClick(chapter.id, index)}
+                className="modus-scrolly-step relative flex min-h-[60svh] cursor-pointer flex-col justify-center py-12 pr-4 pl-6 transition-colors"
+              >
+                <span
+                  aria-hidden="true"
+                  className="modus-scrolly-rail pointer-events-none block"
+                />
+                <h3 className="font-heading text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground">
+                  {chapter.headline}
+                </h3>
+                <p className="type-body mt-4 max-w-md leading-relaxed text-muted-foreground">
+                  {chapter.description}
+                </p>
+                <ul className="mt-6 flex flex-col gap-3">
+                  {chapter.highlights.map((point, pointIdx) => (
+                    <li
+                      key={point}
+                      style={{ "--bullet-i": pointIdx } as React.CSSProperties}
+                      className="modus-scrolly-bullet flex items-start gap-3 text-sm text-foreground"
                     >
-                      {value}
-                    </button>
+                      <PikaIcon
+                        icon={CheckTickCircleIcon}
+                        className="mt-1 size-4 shrink-0 text-brand-purple"
+                        aria-hidden="true"
+                      />
+                      <span className="leading-relaxed text-pretty">{point}</span>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </article>
+            );
+          })}
+        </div>
 
-              <div className="shrink-0 px-3 pt-3 sm:px-4">
-                <div className="flex items-baseline justify-between gap-3 text-xs">
-                  <p className="font-medium text-foreground">
-                    {activeNote.tasks.length === 0
-                      ? `No tasks in “${activeNote.title.trim() || "this note"}” yet`
-                      : `${doneCount} of ${activeNote.tasks.length} done in this note`}
-                    {atTaskLimit ? (
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · demo holds {MAX_TASKS_PER_NOTE} per note
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="font-mono text-muted-foreground">{progress}%</p>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label="Demo tasks completed in the active note"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                  className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+        {/* Right: Sticky Scroll-Driven Real Note Editor Stage */}
+        <div className="modus-editor-stage flex min-w-0 flex-col gap-3 lg:sticky lg:top-[max(4.5rem,calc(50svh-18.5rem))]">
+          {/* Preset Switcher Tabs + Scroll Sync Indicator */}
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div
+              role="tablist"
+              aria-label="Choose an editor example"
+              className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden"
+            >
+              {samples.map((sample, sampleIdx) => {
+                const Icon = SAMPLE_ICONS[sample.iconKey];
+                const sampleIcon = sandboxFiles[sampleIdx]?.icon ?? null;
+                const isActive = sample.id === displayId;
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleSelectSample(sample.id)}
+                    className={cn(
+                      "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                      isActive
+                        ? "border-foreground/20 bg-background text-foreground shadow-xs"
+                        : "border-border bg-background/45 text-muted-foreground hover:bg-background/80 hover:text-foreground",
+                    )}
+                  >
+                    {sampleIcon ? (
+                      <PageIconView
+                        icon={sampleIcon}
+                        className="text-[13px] leading-none"
+                        imageClassName="size-3.5 rounded object-cover"
+                      />
+                    ) : (
+                      <PikaIcon icon={Icon} className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                    )}
+                    <span>{sample.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {scrollSyncPaused && (
+              <button
+                type="button"
+                onClick={() => setScrollSyncPaused(false)}
+                className="hidden h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand-purple lg:inline-flex"
+                title="Re-enable switching examples while scrolling"
+              >
+                <PikaIcon icon={RefreshIcon} className="size-3" aria-hidden="true" />
+                <span>Resume scroll</span>
+              </button>
+            )}
+          </div>
+
+          {/* Compact active-example caption on mobile/tablet where side rail is hidden */}
+          {(() => {
+            const activeChapter = STORY_CHAPTERS.find((c) => c.id === displayId);
+            if (!activeChapter) return null;
+            return (
+              <div className="min-w-0 px-0.5 lg:hidden">
+                <p className="font-heading text-base leading-snug font-semibold tracking-tight text-foreground">
+                  {activeChapter.headline}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  {activeChapter.description}
+                </p>
+              </div>
+            );
+          })()}
+
+          {/* Real In-Memory Note Editor Window (Viewport-Clamped Height) */}
+          <div className="flex h-[min(30rem,calc(100svh-12rem))] min-h-[24rem] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-sm sm:h-[min(34rem,calc(100svh-13rem))] lg:h-[min(35.5rem,calc(100svh-11.5rem))]">
+            {/* Minimal 44px Document Top Bar (mirrors BlockEditor) */}
+            <div className="flex h-11 shrink-0 items-center justify-between gap-1.5 border-b border-border/80 bg-background/95 px-2.5 sm:gap-2 sm:px-4">
+              {/* Left: live icon + note title breadcrumb */}
+              <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                <span className="inline-flex size-5 shrink-0 items-center justify-center text-foreground/80">
+                  {pageStyle.icon ? (
+                    <PageIconView
+                      icon={pageStyle.icon}
+                      className="text-[15px] leading-none"
+                      imageClassName="size-4 rounded object-contain"
+                    />
+                  ) : (
+                    <PikaIcon
+                      icon={File02Icon}
+                      className="size-3.5 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                <span
+                  className={cn(
+                    "hidden min-w-0 truncate font-medium sm:inline",
+                    activeTitle.trim() ? "text-foreground" : "text-muted-foreground",
+                  )}
                 >
-                  <div
-                    className="h-full rounded-full bg-brand-purple transition-[width] duration-300 motion-reduce:transition-none"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1 sm:px-3">
-                {visibleTasks.length === 0 ? (
-                  <p className="px-2 py-10 text-center text-sm text-muted-foreground">
-                    {activeNote.tasks.length === 0
-                      ? "This note has no tasks. Add your first one below — or write a checklist in Write."
-                      : filter === "done"
-                        ? "Nothing done yet in this note — tick a task in Write or here."
-                        : "Nothing open in this note — everything's done. Nice."}
-                  </p>
-                ) : (
-                  <ul>
-                    {visibleTasks.map((task, index) => (
-                      <li
-                        key={task.id}
-                        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-border/60 py-2 last:border-b-0 sm:grid-cols-[auto_minmax(0,1fr)_6.5rem_auto]"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={task.done}
-                          onChange={() => toggleTask(task)}
-                          aria-label={`Mark “${task.title}” ${task.done ? "not done" : "done"}`}
-                          className="size-4 shrink-0"
-                        />
-                        <label htmlFor={`${uid}-block-${task.id}`} className="sr-only">
-                          Task {index + 1} title
-                        </label>
-                        <Input
-                          id={`${uid}-block-${task.id}`}
-                          value={task.title}
-                          onChange={(event) =>
-                            setNotes((prev) =>
-                              prev.map((note) =>
-                                note.id !== activeNote.id
-                                  ? note
-                                  : {
-                                      ...note,
-                                      tasks: note.tasks.map((item) =>
-                                        item.id === task.id
-                                          ? { ...item, title: event.target.value }
-                                          : item,
-                                      ),
-                                    },
-                              ),
-                            )
-                          }
-                          className={`h-8 border-transparent bg-transparent px-1.5 shadow-none hover:border-input focus-visible:border-ring ${
-                            task.done ? "text-muted-foreground line-through" : ""
-                          }`}
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`hidden w-26 text-right font-mono text-[11px] sm:block ${
-                            task.done ? "text-brand-purple" : "text-muted-foreground"
-                          }`}
-                        >
-                          {task.done ? "Done" : "In progress"}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete “${task.title}”`}
-                          onClick={() => deleteTask(task)}
-                          className="text-muted-foreground hover:text-destructive"
-                        >
-                          <PikaIcon
-                            data-icon="inline-start"
-                            icon={DeleteDustbin01Icon}
-                            aria-hidden="true"
-                          />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
+                  {breadcrumbTitle}
+                </span>
+                {isLocked && (
+                  <span className="hidden shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                    <PikaIcon icon={LockCloseIcon} className="size-2.5" aria-hidden="true" />
+                    Locked
+                  </span>
                 )}
               </div>
 
-              <form
-                className="flex shrink-0 items-center gap-2 border-t border-border/70 p-3"
-                aria-busy={isPending}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  startTransition(() => {
-                    if (addTask(newTaskTitle)) setNewTaskTitle("");
-                  });
-                }}
-              >
-                <label htmlFor={`${uid}-new-task`} className="sr-only">
-                  New task title for “{activeNote.title}”
-                </label>
-                <Input
-                  id={`${uid}-new-task`}
-                  minLength={1}
-                  value={newTaskTitle}
-                  onChange={(event) => setNewTaskTitle(event.target.value)}
-                  placeholder="Add a task to this note — try “Revise chapter 4”"
-                  className="h-9 flex-1"
-                />
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={isPending || !newTaskTitle.trim() || atTaskLimit}
-                  className="shrink-0"
+              {/* Right: View Switcher + Reset + Page Options Menu + Open vault */}
+              <div className="flex shrink-0 items-center gap-1">
+                <div
+                  role="group"
+                  aria-label="Editor view mode"
+                  className="flex items-center rounded-md border border-border/80 bg-surface/50 p-0.5 text-[11px]"
                 >
-                  <PikaIcon icon={PlusIcon} data-icon="inline-start" aria-hidden="true" />
-                  {isPending ? "Adding…" : "Add"}
-                </Button>
-              </form>
-            </div>
-          </TabsContent>
+                  {(
+                    [
+                      { id: "blocks", label: "Editor", icon: EyeOnIcon },
+                      { id: "split", label: "Split", icon: File02Icon },
+                      { id: "source", label: ".md", icon: CodeIcon },
+                    ] as const
+                  ).map((mode) => {
+                    const active = viewMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setViewMode(mode.id)}
+                        className={cn(
+                          "inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                          active
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground",
+                          mode.id === "split" && "hidden sm:inline-flex",
+                        )}
+                      >
+                        <PikaIcon icon={mode.icon} className="size-3" aria-hidden="true" />
+                        <span>{mode.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-          {/* Canvas --------------------------------------------------------- */}
-          <TabsContent value="canvas" className="absolute inset-0 mt-0">
-            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/70 px-3 sm:px-4">
-                <p className="min-w-0 truncate text-xs text-muted-foreground">
-                  Drag a note
-                  <span className="hidden sm:inline">
-                    , or focus its dots and use the arrow keys
-                  </span>
-                  <span className="sm:hidden"> — drag a note</span>
-                  <span className="hidden md:inline">
-                    . Lines are your links. Double-click a title to rename.
-                  </span>
-                </p>
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={atNoteLimit}
-                  onClick={createNote}
-                  className="shrink-0"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={handleResetActive}
+                  aria-label="Reset current example"
+                  title="Reset example"
+                  className="size-7 text-muted-foreground hover:text-foreground"
                 >
-                  <PikaIcon icon={PlusIcon} data-icon="inline-start" aria-hidden="true" />
-                  Add note
+                  <PikaIcon icon={RefreshIcon} className="size-3.5" aria-hidden="true" />
+                </Button>
+
+                <DropdownMenu open={styleMenuOpen} onOpenChange={setStyleMenuOpen}>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Page options and appearance"
+                        title="Page options"
+                        className="size-7 text-muted-foreground hover:text-foreground"
+                      />
+                    }
+                  >
+                    <PikaIcon
+                      icon={ThreeDotsMenuHorizontalIcon}
+                      className="size-4"
+                      aria-hidden="true"
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    className="w-60 rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+                  >
+                    <DropdownMenuItem
+                      className="h-8 rounded-md px-2 text-[13px]"
+                      onClick={() => void handleCopyMarkdown()}
+                    >
+                      <PikaIcon
+                        icon={copied ? CheckTickCircleIcon : CopyIcon}
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{copied ? "Copied .md" : "Copy Markdown"}</span>
+                    </DropdownMenuItem>
+
+                    <DropdownMenuSeparator className="my-1.5" />
+
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="h-8 rounded-md px-2 text-[13px]">
+                        <span className="flex items-center gap-2.5">
+                          <span aria-hidden="true" className="w-4 text-center font-serif text-[13px]">
+                            Aa
+                          </span>
+                          <span>Appearance &amp; layout</span>
+                        </span>
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent
+                        sideOffset={6}
+                        className="w-56 rounded-xl border border-border bg-popover p-2 shadow-lg"
+                      >
+                        <div className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">
+                          Font style
+                        </div>
+                        <div className="grid grid-cols-3 gap-1 pb-2">
+                          {(
+                            [
+                              { id: "sans", label: "Sans", className: "font-sans" },
+                              { id: "serif", label: "Serif", className: "font-serif" },
+                              { id: "mono", label: "Mono", className: "font-mono" },
+                            ] as const
+                          ).map((fontOpt) => {
+                            const active = effectiveFont === fontOpt.id;
+                            return (
+                              <button
+                                key={fontOpt.id}
+                                type="button"
+                                onClick={() => applyPageStylePatch({ pageFont: fontOpt.id })}
+                                className={cn(
+                                  "flex cursor-pointer flex-col items-center justify-center rounded-lg py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple",
+                                  active
+                                    ? "bg-brand-purple-soft text-brand-purple"
+                                    : "text-foreground/85 hover:bg-accent",
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "text-lg leading-tight font-medium",
+                                    fontOpt.className,
+                                  )}
+                                >
+                                  Ag
+                                </span>
+                                <span className="mt-0.5 text-[10.5px]">{fontOpt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <DropdownMenuSeparator className="my-1" />
+
+                        <DropdownMenuCheckboxItem
+                          closeOnClick={false}
+                          checked={pageStyle.smallText}
+                          onCheckedChange={(checked) =>
+                            applyPageStylePatch({ smallText: Boolean(checked) })
+                          }
+                          className="h-8 rounded-md px-1.5 pr-8 text-[13px]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-4 text-center text-[11px] text-muted-foreground"
+                          >
+                            A↓
+                          </span>
+                          <span>Small text</span>
+                        </DropdownMenuCheckboxItem>
+
+                        <DropdownMenuCheckboxItem
+                          closeOnClick={false}
+                          checked={effectiveWidth === "wide"}
+                          onCheckedChange={(checked) =>
+                            applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
+                          }
+                          className="h-8 rounded-md px-1.5 pr-8 text-[13px]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-4 text-center text-[12px] text-muted-foreground"
+                          >
+                            ↔
+                          </span>
+                          <span>Full width</span>
+                        </DropdownMenuCheckboxItem>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground">
+                        Page header
+                      </DropdownMenuLabel>
+                    </DropdownMenuGroup>
+                    <DropdownMenuItem
+                      className="h-8 rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        if (viewMode === "source") setViewMode("blocks");
+                        setIconPickerOpen(true);
+                      }}
+                    >
+                      <PikaIcon
+                        icon={PaintBrushIcon}
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{pageStyle.icon ? "Change icon" : "Add icon"}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="h-8 rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        if (viewMode === "source") setViewMode("blocks");
+                        setCoverPickerOpen(true);
+                      }}
+                    >
+                      <PikaIcon
+                        icon={PhotoImagePlusIcon}
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>{pageStyle.cover ? "Change cover" : "Add cover"}</span>
+                    </DropdownMenuItem>
+                    {coverDisplay?.kind === "image" && (
+                      <DropdownMenuItem
+                        className="h-8 rounded-md px-2 text-[13px]"
+                        onClick={() => {
+                          setStyleMenuOpen(false);
+                          if (viewMode === "source") setViewMode("blocks");
+                          setRepositionMode(true);
+                        }}
+                      >
+                        <PikaIcon
+                          icon={PhotoImagePlusIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Reposition cover</span>
+                      </DropdownMenuItem>
+                    )}
+                    {pageStyle.cover && (
+                      <DropdownMenuItem
+                        className="h-8 rounded-md px-2 text-[13px] text-destructive focus:text-destructive"
+                        onClick={() => {
+                          applyPageStylePatch({ cover: null });
+                          setRepositionMode(false);
+                        }}
+                      >
+                        <PikaIcon icon={DeleteDustbin01Icon} className="size-4" aria-hidden="true" />
+                        <span>Remove cover</span>
+                      </DropdownMenuItem>
+                    )}
+                    {pageStyle.icon && (
+                      <DropdownMenuItem
+                        className="h-8 rounded-md px-2 text-[13px] text-destructive focus:text-destructive"
+                        onClick={() => applyPageStylePatch({ icon: null })}
+                      >
+                        <PikaIcon icon={DeleteDustbin01Icon} className="size-4" aria-hidden="true" />
+                        <span>Remove icon</span>
+                      </DropdownMenuItem>
+                    )}
+
+                    <DropdownMenuSeparator className="my-1.5" />
+
+                    <DropdownMenuCheckboxItem
+                      closeOnClick={false}
+                      checked={isLocked}
+                      onCheckedChange={(checked) =>
+                        applyPageStylePatch({ locked: Boolean(checked) })
+                      }
+                      className="h-8 rounded-md px-2 pr-8 text-[13px]"
+                    >
+                      <PikaIcon
+                        icon={isLocked ? LockCloseIcon : LockOpenIcon}
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <span>Lock page</span>
+                    </DropdownMenuCheckboxItem>
+
+                    <DropdownMenuSeparator className="my-1.5" />
+
+                    <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                      <p className="font-medium">In-memory sandbox</p>
+                      <p className="tabular-nums">
+                        {wordCount} words · {frontmatter ? "YAML synced" : "No frontmatter"}
+                      </p>
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="hidden h-7 gap-1 px-2.5 text-xs sm:inline-flex"
+                  render={<Link href="/home" />}
+                >
+                  <span>Open vault</span>
+                  <PikaIcon icon={ArrowRightIcon} className="size-3" aria-hidden="true" />
                 </Button>
               </div>
+            </div>
 
-              <div
-                ref={canvasRef}
-                className="relative min-h-0 flex-1 overflow-hidden bg-surface/50"
-                style={{
-                  backgroundImage: "radial-gradient(var(--rail) 1px, transparent 1px)",
-                  backgroundSize: "22px 22px",
-                }}
-              >
-                {edges.length > 0 ? (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    className="absolute inset-0 h-full w-full"
-                  >
-                    {edges.map(([from, to]) => {
-                      const selected = from.id === selectedId || to.id === selectedId;
-                      return (
-                        <line
-                          key={`${from.id}|${to.id}`}
-                          x1={from.x}
-                          y1={from.y}
-                          x2={to.x}
-                          y2={to.y}
-                          strokeWidth={selected ? 2 : 1.5}
-                          strokeDasharray="5 4"
-                          vectorEffect="non-scaling-stroke"
-                          className={selected ? "stroke-brand-purple" : "stroke-brand-purple/35"}
-                        />
-                      );
-                    })}
-                  </svg>
-                ) : null}
-
-                {notes.map((note) => {
-                  const done = note.tasks.filter((task) => task.done).length;
-                  return (
+            {/* Scrollable Real Note Canvas + Optional Split/Source .md */}
+            <div
+              className={cn(
+                "min-h-0 flex-1 overflow-hidden",
+                viewMode === "split" ? "grid md:grid-cols-2" : "flex flex-col",
+              )}
+            >
+              {viewMode !== "source" && (
+                <div
+                  ref={noteScrollRef}
+                  className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+                >
+                  {/* Full-bleed edge-to-edge cover banner with preloaded cross-fade */}
+                  {coverDisplay && (
                     <div
-                      key={note.id}
-                      data-node-root={note.id}
-                      data-node-id={note.id}
-                      onPointerDown={() => setSelectedId(note.id)}
-                      className={`absolute w-36 max-w-[46%] -translate-x-1/2 -translate-y-1/2 sm:w-44 ${
-                        draggingId === note.id ? "z-20" : "z-10"
-                      }`}
-                      style={{ left: `${note.x}%`, top: `${note.y}%` }}
+                      className={cn(
+                        "group/cover relative h-24 w-full shrink-0 overflow-hidden bg-surface sm:h-32 md:h-36",
+                        repositionMode &&
+                          coverDisplay.kind === "image" &&
+                          "cursor-ns-resize touch-pan-x",
+                      )}
+                      style={
+                        coverDisplay.kind === "image" ? undefined : { background: coverDisplay.css }
+                      }
+                      onPointerDown={handleCoverPointerDown}
+                      onPointerMove={handleCoverPointerMove}
+                      onPointerUp={handleCoverPointerUp}
+                      onPointerCancel={handleCoverPointerUp}
                     >
-                      <div
-                        className={`rounded-lg border bg-card p-2.5 transition-shadow ${
-                          note.id === selectedId
-                            ? "border-brand-purple/60 ring-2 ring-brand-purple/40"
-                            : "border-border"
-                        } ${draggingId === note.id ? "shadow-lg" : "shadow-sm"}`}
-                      >
-                        <div className="flex items-start justify-between gap-1">
-                          <p className="min-w-0 truncate font-mono text-[10px] leading-4 text-muted-foreground">
-                            {note.tags[0] ? `#${note.tags[0]}` : "no tags"}
-                            {note.id === activeNote.id ? " · open" : ""}
-                          </p>
+                      {coverDisplay.kind === "image" &&
+                        ((PRESET_BANNER_URLS as readonly string[]).includes(coverDisplay.source) ? (
+                          PRESET_BANNER_URLS.map((src) => {
+                            const visible = src === coverDisplay.source;
+                            return (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                key={src}
+                                src={src}
+                                alt=""
+                                aria-hidden={!visible}
+                                draggable={false}
+                                decoding="async"
+                                data-repositioning={repositionMode}
+                                className={cn(
+                                  "modus-editor-cover-parallax pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                                  visible ? "opacity-100" : "opacity-0",
+                                )}
+                                style={
+                                  visible
+                                    ? { objectPosition: `center ${effectiveCoverPosition}%` }
+                                    : undefined
+                                }
+                              />
+                            );
+                          })
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={coverDisplay.source}
+                            alt=""
+                            draggable={false}
+                            decoding="async"
+                            data-repositioning={repositionMode}
+                            className="modus-editor-cover-parallax pointer-events-none size-full object-cover"
+                            style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
+                          />
+                        ))}
+                      {repositionMode && coverDisplay.kind === "image" && (
+                        <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center px-3">
+                          <span className="rounded-md bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+                            Drag image to reposition
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="absolute inset-x-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1.5 sm:inset-x-4 sm:top-3">
+                        {repositionMode && coverDisplay.kind === "image" && (
+                          <div className="flex items-center gap-2 rounded-md border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
+                            <label htmlFor="sandbox-cover-position" className="sr-only">
+                              Cover vertical position
+                            </label>
+                            <input
+                              id="sandbox-cover-position"
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={effectiveCoverPosition}
+                              aria-valuetext={`${effectiveCoverPosition}%`}
+                              onChange={(e) => {
+                                const next = Number(e.target.value);
+                                dragPositionRef.current = next;
+                                setDragPosition(next);
+                                applyPageStylePatch({ coverPosition: next });
+                              }}
+                              className="min-h-5 w-20 cursor-pointer bg-transparent accent-white sm:w-24"
+                            />
+                            <span className="font-mono">{effectiveCoverPosition}%</span>
+                            <button
+                              type="button"
+                              onClick={() => setRepositionMode(false)}
+                              className="cursor-pointer rounded px-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-white"
+                            >
+                              Done
+                            </button>
+                          </div>
+                        )}
+                        <div
+                          className={cn(
+                            "flex items-center divide-x divide-white/15 overflow-hidden rounded-md border border-white/15 bg-black/65 text-[11.5px] font-medium text-white backdrop-blur-sm transition-opacity",
+                            repositionMode || coverPickerOpen
+                              ? "opacity-100"
+                              : "opacity-0 focus-within:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100",
+                          )}
+                        >
+                          <PageCoverPickerPopover
+                            cover={pageStyle.cover}
+                            coverDisplay={coverDisplay}
+                            coverPosition={pageStyle.coverPosition}
+                            onSelect={(cover) => {
+                              applyPageStylePatch({ cover });
+                              setRepositionMode(false);
+                            }}
+                            onRemove={() => {
+                              applyPageStylePatch({ cover: null });
+                              setRepositionMode(false);
+                            }}
+                            onChangePosition={(position) =>
+                              applyPageStylePatch({ coverPosition: position })
+                            }
+                            onUpload={handleUploadCover}
+                            uploading={coverUploading}
+                            uploadError={coverUploadError}
+                            open={coverPickerOpen}
+                            onOpenChange={setCoverPickerOpen}
+                            align="end"
+                            trigger={
+                              <button
+                                type="button"
+                                className="inline-flex min-h-7 cursor-pointer items-center px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                              >
+                                Change
+                              </button>
+                            }
+                          />
+                          {coverDisplay.kind === "image" && (
+                            <button
+                              type="button"
+                              onClick={() => setRepositionMode((v) => !v)}
+                              title={repositionMode ? "Finish repositioning" : "Reposition cover"}
+                              className="inline-flex min-h-7 cursor-pointer items-center px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                            >
+                              {repositionMode ? "Done" : "Reposition"}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            aria-label={`Move “${note.title}”. Drag it, or use the arrow keys to move.`}
-                            onPointerDown={(event) => startDrag(event, note)}
-                            onKeyDown={(event) => moveNoteByKey(event, note)}
-                            className={`-mt-1 -mr-1 flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground select-none hover:bg-surface hover:text-foreground active:cursor-grabbing [touch-action:none] [-webkit-user-select:none] ${
-                              draggingId === note.id
-                                ? "cursor-grabbing bg-surface text-foreground"
-                                : ""
-                            }`}
+                            onClick={() => {
+                              applyPageStylePatch({ cover: null });
+                              setRepositionMode(false);
+                            }}
+                            aria-label="Remove cover"
+                            title="Remove cover"
+                            className="inline-flex min-h-7 cursor-pointer items-center px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
                           >
                             <PikaIcon
-                              icon={ThreeDotsMenuVerticalIcon}
-                              className="size-4"
+                              icon={DeleteDustbin01Icon}
+                              className="size-3.5"
                               aria-hidden="true"
                             />
                           </button>
                         </div>
-
-                        {editingNodeId === note.id ? (
-                          <>
-                            <label htmlFor={`${uid}-node-${note.id}`} className="sr-only">
-                              Rename “{note.title}”
-                            </label>
-                            <Input
-                              id={`${uid}-node-${note.id}`}
-                              autoFocus
-                              value={nodeDraft}
-                              onChange={(event) => setNodeDraft(event.target.value)}
-                              onBlur={() => commitEditingNode(note)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.preventDefault();
-                                  if (event.nativeEvent.isComposing || event.keyCode === 229)
-                                    return;
-                                  commitEditingNode(note);
-                                } else if (event.key === "Escape") {
-                                  setNodeDraft(note.title);
-                                  setEditingNodeId(null);
-                                }
-                              }}
-                              className="mt-1 h-8 px-1.5 text-sm"
-                            />
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(note.id)}
-                            onDoubleClick={() => startEditingNode(note)}
-                            aria-label={`${note.title} — select to link or edit below, double-click to rename`}
-                            className="mt-0.5 line-clamp-2 w-full cursor-pointer text-left text-sm font-medium text-foreground"
-                          >
-                            {note.title.trim() || "Untitled note"}
-                          </button>
-                        )}
-
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <span className="truncate font-mono text-[11px] text-muted-foreground">
-                            {note.tasks.length > 0
-                              ? `${done}/${note.tasks.length} tasks`
-                              : "No tasks"}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Open “${note.title}” in Write`}
-                            onClick={() => openNote(note.id)}
-                            className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[11px] font-medium text-brand-purple hover:bg-brand-purple-soft"
-                          >
-                            Open
-                            <PikaIcon icon={ArrowRightIcon} className="size-3" aria-hidden="true" />
-                          </button>
-                        </div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
 
-              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/70 px-3 py-2 sm:px-4">
-                <label htmlFor={`${uid}-canvas-title`} className="sr-only">
-                  Selected note title
-                </label>
-                <Input
-                  id={`${uid}-canvas-title`}
-                  value={selectedNote.title}
-                  onChange={(event) => updateNote(selectedNote.id, { title: event.target.value })}
-                  className="h-8 min-w-0 flex-1 basis-40 border-transparent bg-transparent px-1.5 shadow-none hover:border-input focus-visible:border-ring"
-                />
-                <label htmlFor={`${uid}-canvas-link-target`} className="sr-only">
-                  Choose a note to link to “{selectedNote.title}”
-                </label>
-                <select
-                  id={`${uid}-canvas-link-target`}
-                  value={canvasTarget?.id ?? ""}
-                  onChange={(event) => setCanvasLinkTargetId(event.target.value)}
-                  disabled={!canvasTarget}
-                  className={`${selectClassName} w-36`}
+                  <div
+                    className={cn(
+                      "group/page-top relative z-1 mx-auto flex w-full flex-1 flex-col px-2 pb-10 transition-[opacity,transform] motion-reduce:transition-none sm:px-5",
+                      isSwapping
+                        ? "translate-y-1.5 opacity-0 duration-150 ease-out"
+                        : "translate-y-0 opacity-100 duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      containerWidthClass,
+                      coverDisplay ? "pt-0" : "pt-6 sm:pt-8",
+                    )}
+                  >
+                    {/* Overlapping Icon + Hover Add Icon / Add Cover Row */}
+                    <div className="relative flex items-end justify-between gap-2 px-3 sm:px-4">
+                      <div
+                        className={cn("min-w-0", coverDisplay && pageStyle.icon ? "-mt-7" : "pt-2.5")}
+                      >
+                        {pageStyle.icon ? (
+                          <PageIconPickerPopover
+                            icon={pageStyle.icon}
+                            onSelect={(icon) => applyPageStylePatch({ icon })}
+                            onRemove={() => applyPageStylePatch({ icon: null })}
+                            onUpload={handleUploadIcon}
+                            uploading={iconUploading}
+                            uploadError={iconUploadError}
+                            open={iconPickerOpen}
+                            onOpenChange={(next) => {
+                              setIconPickerOpen(next);
+                              if (next) setIconUploadError(null);
+                            }}
+                            align="start"
+                            trigger={
+                              <button
+                                type="button"
+                                aria-label="Change page icon"
+                                title="Change icon"
+                                className="relative inline-flex size-14 cursor-pointer items-center justify-center rounded-2xl border border-transparent bg-transparent text-[3rem] leading-none transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-brand-purple"
+                              >
+                                <PageIconView
+                                  icon={pageStyle.icon}
+                                  className="text-[3rem] leading-none"
+                                  imageClassName="size-14 rounded-2xl border border-border/70 bg-background object-cover"
+                                />
+                              </button>
+                            }
+                          />
+                        ) : (
+                          <div className="flex items-center gap-1 opacity-75 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                            <PageIconPickerPopover
+                              icon={pageStyle.icon}
+                              onSelect={(icon) => applyPageStylePatch({ icon })}
+                              onRemove={() => applyPageStylePatch({ icon: null })}
+                              onUpload={handleUploadIcon}
+                              uploading={iconUploading}
+                              uploadError={iconUploadError}
+                              open={iconPickerOpen}
+                              onOpenChange={(next) => {
+                                setIconPickerOpen(next);
+                                if (next) setIconUploadError(null);
+                              }}
+                              trigger={iconPickerTrigger}
+                              align="start"
+                            />
+                            {!coverDisplay && (
+                              <PageCoverPickerPopover
+                                cover={pageStyle.cover}
+                                coverDisplay={coverDisplay}
+                                coverPosition={pageStyle.coverPosition}
+                                onSelect={(cover) => {
+                                  applyPageStylePatch({ cover });
+                                  setRepositionMode(false);
+                                }}
+                                onRemove={() => {
+                                  applyPageStylePatch({ cover: null });
+                                  setRepositionMode(false);
+                                }}
+                                onChangePosition={(position) =>
+                                  applyPageStylePatch({ coverPosition: position })
+                                }
+                                onUpload={handleUploadCover}
+                                uploading={coverUploading}
+                                uploadError={coverUploadError}
+                                open={coverPickerOpen}
+                                onOpenChange={setCoverPickerOpen}
+                                trigger={coverPickerTrigger}
+                                align="start"
+                              />
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {pageStyle.icon && !coverDisplay && (
+                        <div className="mb-1 flex shrink-0 items-center gap-1 opacity-70 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                          <PageCoverPickerPopover
+                            cover={pageStyle.cover}
+                            coverDisplay={coverDisplay}
+                            coverPosition={pageStyle.coverPosition}
+                            onSelect={(cover) => {
+                              applyPageStylePatch({ cover });
+                              setRepositionMode(false);
+                            }}
+                            onRemove={() => {
+                              applyPageStylePatch({ cover: null });
+                              setRepositionMode(false);
+                            }}
+                            onChangePosition={(position) =>
+                              applyPageStylePatch({ coverPosition: position })
+                            }
+                            onUpload={handleUploadCover}
+                            uploading={coverUploading}
+                            uploadError={coverUploadError}
+                            open={coverPickerOpen}
+                            onOpenChange={setCoverPickerOpen}
+                            trigger={coverPickerTrigger}
+                            align="end"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Title + Real BlockNote Surface */}
+                    <div ref={editorColumnRef} className="flex flex-1 flex-col">
+                      <div className="px-3 pt-2 pb-1 sm:px-4">
+                        <textarea
+                          rows={1}
+                          value={activeTitle}
+                          readOnly={isLocked}
+                          spellCheck
+                          autoCorrect="on"
+                          autoCapitalize="sentences"
+                          onChange={(e) => handleTitleChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              const editable = editorColumnRef.current?.querySelector(
+                                '.bn-editor [contenteditable="true"]',
+                              );
+                              if (editable instanceof HTMLElement) {
+                                editable.focus();
+                              }
+                            }
+                          }}
+                          placeholder="New page"
+                          aria-label="Example page title"
+                          className={cn(
+                            "h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent text-[clamp(1.4rem,4.5vw,2.2rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground/38",
+                            FONT_CLASS_MAP[effectiveFont],
+                          )}
+                        />
+                      </div>
+                      <BlockNoteSurface
+                        markdownBody={activeBody}
+                        externalRevision={revision}
+                        fontStyle={effectiveFont}
+                        fontSize={effectiveFontSize}
+                        vaultFiles={sandboxFiles}
+                        currentFilePath={activeNote.fileName}
+                        settings={SANDBOX_SETTINGS}
+                        editable={!isLocked}
+                        onOpenWikiLink={handleOpenWikiLink}
+                        onChangeBody={handleBodyChange}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {viewMode !== "blocks" && (
+                <div
+                  className={cn(
+                    "flex min-h-0 min-w-0 flex-1 flex-col bg-surface/40",
+                    viewMode === "split" && "border-t border-border/80 md:border-t-0 md:border-l",
+                  )}
                 >
-                  {canvasOtherNotes.map((note) => (
-                    <option key={note.id} value={note.id}>
-                      {note.title.trim() || "Untitled note"}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!canvasTarget}
-                  onClick={() => canvasTarget && toggleLink(selectedNote.id, canvasTarget.id)}
-                  className="shrink-0"
-                >
-                  <PikaIcon
-                    icon={LinkChainHorizontalIcon}
-                    data-icon="inline-start"
-                    aria-hidden="true"
+                  <div className="flex h-8 shrink-0 items-center justify-between border-b border-border/60 px-3 text-[11px] text-muted-foreground">
+                    <span className="font-medium text-foreground/80">
+                      {activeNote.fileName} · YAML + Markdown
+                    </span>
+                    <span>Synced live</span>
+                  </div>
+                  <textarea
+                    value={activeNote.raw}
+                    onChange={(e) => handleRawMarkdownChange(e.target.value)}
+                    spellCheck={false}
+                    aria-label="Live Markdown source"
+                    className="min-h-0 flex-1 resize-none border-0 bg-transparent p-4 font-mono text-[12.5px] leading-relaxed text-foreground outline-none"
                   />
-                  {canvasTarget && selectedNote.links.includes(canvasTarget.id) ? "Unlink" : "Link"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => openNote(selectedNote.id)}
-                  className="shrink-0"
-                >
-                  Open in Write
-                  <PikaIcon icon={ArrowRightIcon} data-icon="inline-end" aria-hidden="true" />
-                </Button>
-              </div>
+                </div>
+              )}
             </div>
-          </TabsContent>
-        </div>
 
-        {/* Fixed-height sync status + reset: text changes, height doesn't. */}
-        <div className="flex h-10 items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3">
-          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <PikaIcon
-              icon={CheckTickCircleIcon}
-              className="size-4 shrink-0 text-brand-purple"
-              aria-hidden="true"
-            />
-            <span className="truncate">
-              <span className="font-medium text-foreground">Synced across all three views.</span>{" "}
-              {lastAction}
-            </span>
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={resetDemo}
-            className="shrink-0 text-muted-foreground hover:text-foreground"
-          >
-            <PikaIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
-            Reset demo
-          </Button>
+            {/* Quiet Footer Status */}
+            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-surface/35 px-2.5 text-[11px] text-muted-foreground sm:px-4">
+              <span className="hidden truncate sm:inline">
+                Hover the cover · Click the emoji · Type{" "}
+                <kbd className="rounded bg-background px-1 font-mono ring-1 ring-border">/</kbd>{" "}
+                for blocks
+              </span>
+              <span className="truncate sm:hidden">
+                Tap cover or emoji ·{" "}
+                <kbd className="rounded bg-background px-1 font-mono ring-1 ring-border">/</kbd>{" "}
+                blocks
+              </span>
+              <span className="shrink-0 font-mono tabular-nums">
+                {wordCount} {wordCount === 1 ? "word" : "words"}
+                <span className="hidden sm:inline"> · In-memory</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Mobile CTA */}
+          <div className="flex justify-end sm:hidden">
+            <Button
+              variant="default"
+              size="sm"
+              className="h-9 w-full gap-1.5 text-xs"
+              render={<Link href="/home" />}
+            >
+              <span>Open your vault</span>
+              <PikaIcon icon={ArrowRightIcon} className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
-      </Tabs>
+      </div>
     </div>
   );
 }

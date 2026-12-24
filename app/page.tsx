@@ -1,7 +1,5 @@
 import dynamic from "next/dynamic";
 import type { Metadata } from "next";
-import { PikaIcon } from "@pikaicons/react";
-import { File02Icon, GridDashboard02Icon, PaintBrushIcon } from "@pikaicons/core-free";
 
 import { FloatingNavbar } from "@/components/floating-navbar";
 import { SiteFooter } from "@/components/site-footer";
@@ -11,7 +9,6 @@ import {
   HeroCtaWithPlanes,
   HeroWordDoodle,
   HeroWorkspaceIllustration,
-  StepVisualIllustration,
 } from "@/components/notion-visuals";
 import {
   Accordion,
@@ -37,30 +34,6 @@ export const metadata: Metadata = {
 };
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://modus-notes.vercel.app";
-
-const WORKFLOW_STEPS = [
-  {
-    step: "01",
-    title: "Capture in plain Markdown",
-    description:
-      "Start typing with standard .md syntax, [[backlinks]], and checklists—stored locally without proprietary lock-in.",
-    icon: File02Icon,
-  },
-  {
-    step: "02",
-    title: "Organize into Notion-like blocks",
-    description:
-      "Turn headings, tasks, and frontmatter properties into clean tables, trackers, and modular page layouts.",
-    icon: GridDashboard02Icon,
-  },
-  {
-    step: "03",
-    title: "Map ideas on an open canvas",
-    description:
-      "Sketch diagrams, story arcs, and study mind-maps right next to your written blocks with live two-way links.",
-    icon: PaintBrushIcon,
-  },
-] as const;
 
 const AUDIENCE_USE_CASES: readonly UseCaseItem[] = [
   {
@@ -145,51 +118,69 @@ const PROJECT_FEATURES: readonly FeatureItem[] = [
     icon: "markdown",
   },
   {
-    title: "Modular Block Editor",
+    title: "Dual Block & Source Editor",
     description:
-      "Compose headings, toggles, callouts, checklists, and flexible page layouts with a calm Notion-style editor powered by BlockNote.",
+      "Compose with Notion-style blocks, then switch seamlessly to side-by-side Split or Raw .md source without losing structure.",
     icon: "blocks",
   },
   {
     title: "Structured Databases (.db.md)",
     description:
-      "Organize tables, boards, calendars, and formulas inside plain-text .db.md files right alongside your written notes.",
+      "Manage Table, Kanban Board, Calendar, Timeline, Gallery, and List views with row templates inside plain-text .db.md files.",
     icon: "database",
+  },
+  {
+    title: "Relations, Rollups & Formulas",
+    description:
+      "Connect separate databases with two-way relations, computed rollups, live formulas, nested filters, and automations.",
+    icon: "relations",
   },
   {
     title: "Infinite Canvas (.excalidraw.md)",
     description:
-      "Sketch diagrams, flowcharts, and visual storyboards in open Excalidraw files linked directly back to your notes.",
+      "Sketch diagrams, flowcharts, and visual storyboards in open Excalidraw files with bidirectional links back to your notes.",
     icon: "canvas",
   },
   {
     title: "Interactive Charts",
     description:
-      "Embed bar, line, area, pie, donut, and radar chart blocks directly inside any Markdown note with an inline editor.",
+      "Embed bar, horizontal bar, line, area, pie, donut, and radar chart blocks inside any note with live inline editing.",
     icon: "chart",
-  },
-  {
-    title: "Inline Citations",
-    description:
-      "Attach manual context, definitions, or source links to any word or phrase with hover and tap preview cards.",
-    icon: "citation",
   },
   {
     title: "Vault Knowledge Graph",
     description:
-      "Explore bidirectional [[WikiLinks]] across notes, databases, and canvases inside the live /map graph view.",
+      "Explore bidirectional [[WikiLinks]] across notes, databases, and canvases inside the live /map interactive graph view.",
     icon: "graph",
   },
   {
-    title: "Web Bookmarks & Local Media",
+    title: "Inline Citations & Bookmarks",
     description:
-      "Drop rich link preview cards and optimized local images straight into your notes without external asset bloat.",
-    icon: "bookmark",
+      "Attach source hover/tap citations to any phrase and drop fast link preview cards cached offline right inside your Markdown.",
+    icon: "citation",
   },
   {
-    title: "Local-First Ownership",
+    title: "Syntax-Highlighted Code Blocks",
     description:
-      "No cloud lock-in or required account—your chosen folder is the source of truth, ready to sync via Git, iCloud, or Drive.",
+      "Write code inside fenced Markdown with lazy Shiki highlighting, language switching, line numbers, wrap toggle, and copy.",
+    icon: "code",
+  },
+  {
+    title: "CSV Import, Merge & Export",
+    description:
+      "Import or merge CSV spreadsheets into databases and export tables cleanly to CSV, Markdown, or standalone HTML anytime.",
+    icon: "export",
+  },
+  {
+    title: "Multi-Vault & Offline Sync",
+    description:
+      "Connect and switch between local folders with IndexedDB persistence and browser-cache protection when disk access pauses.",
+    icon: "sync",
+  },
+  {
+    title: "Zero-Cloud Ownership",
+    description:
+      "No account, telemetry, or proprietary database—your chosen folder stays the source of truth for Git, iCloud, or Drive.",
     icon: "folder",
   },
 ];
@@ -322,59 +313,30 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 3. Interactive Workflow Showcase (code-split client boundary, off-screen deferred paint) */}
+        {/* 3. Interactive Live Editor Showcase (scroll-driven client boundary) */}
         <section
           id="how-it-works"
-          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
+          className="site-section scroll-mt-16 border-b border-border bg-surface"
         >
           <div className="site-container">
+            <div className="mx-auto mb-16 flex max-w-5xl flex-col items-center gap-4 text-center sm:mb-20 md:mb-24">
+              <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
+                Try the <CtaUnderlineWord variant="loop">real</CtaUnderlineWord> editor right here.
+              </h2>
+              <p className="type-body-sm max-w-lg text-pretty text-muted-foreground sm:type-body">
+                Edit blocks, swap banners and emojis, tweak databases, and inspect live
+                Markdown—no vault setup required.
+              </p>
+            </div>
+
             <WorkflowShowcase />
           </div>
         </section>
 
-        {/* 4. Structured 3-Step Product Flow */}
-        <section className="site-section-compact bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_460px]">
-          <div className="site-container">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-              <div className="flex flex-col gap-1.5">
-                <span className="type-eyebrow text-brand-purple">How it works</span>
-                <h2 className="type-heading text-foreground">
-                  From quick thought to connected system.
-                </h2>
-              </div>
-              <p className="type-body-sm max-w-md text-muted-foreground">
-                No mode switching or file exports—every step reads and writes to the same portable
-                workspace.
-              </p>
-            </div>
-
-            <div className="split-grid overflow-hidden rounded-xl border border-border bg-card md:grid-cols-3">
-              {WORKFLOW_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="group/step flex flex-col gap-3.5 p-5 transition-colors hover:bg-surface/60 sm:p-6"
-                >
-                  <StepVisualIllustration step={item.step} />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex size-9 items-center justify-center rounded-lg bg-brand-purple-soft text-brand-purple">
-                      <PikaIcon icon={item.icon} aria-hidden="true" />
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      Step {item.step}
-                    </span>
-                  </div>
-                  <h3 className="type-subheading text-foreground">{item.title}</h3>
-                  <p className="type-body-sm text-muted-foreground">{item.description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Features Grid */}
+        {/* 4. Features Grid */}
         <section
           id="capabilities"
-          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_640px]"
+          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
         >
           <div className="site-container">
             <div className="mx-auto mb-12 flex max-w-5xl flex-col items-center gap-4 text-center md:mb-14">

@@ -3,15 +3,18 @@
 import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
 import {
+  CodeIcon,
   DatabaseIcon,
+  DownloadBarDownIcon,
   File02Icon,
   FolderIcon,
-  GlobeIcon,
   GraphBarLineIcon,
   GridDashboard02Icon,
   InformationCircleIcon,
+  LayerThreeIcon,
   LinkChainHorizontalIcon,
   PaintBrushIcon,
+  RefreshIcon,
 } from "@pikaicons/core-free";
 
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,11 +24,14 @@ export type FeatureIconKey =
   | "markdown"
   | "blocks"
   | "database"
+  | "relations"
   | "canvas"
   | "chart"
-  | "citation"
   | "graph"
-  | "bookmark"
+  | "citation"
+  | "code"
+  | "export"
+  | "sync"
   | "folder";
 
 export type FeatureItem = {
@@ -38,11 +44,14 @@ const FEATURE_ICONS: Record<FeatureIconKey, typeof File02Icon> = {
   markdown: File02Icon,
   blocks: GridDashboard02Icon,
   database: DatabaseIcon,
+  relations: LayerThreeIcon,
   canvas: PaintBrushIcon,
   chart: GraphBarLineIcon,
-  citation: InformationCircleIcon,
   graph: LinkChainHorizontalIcon,
-  bookmark: GlobeIcon,
+  citation: InformationCircleIcon,
+  code: CodeIcon,
+  export: DownloadBarDownIcon,
+  sync: RefreshIcon,
   folder: FolderIcon,
 };
 
