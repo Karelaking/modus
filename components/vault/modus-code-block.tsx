@@ -301,9 +301,7 @@ export const ModusCodeBlockView = React.memo(function ModusCodeBlockView({
               size="xs"
               disabled={wrap}
               aria-pressed={showGutter}
-              title={
-                wrap ? "Line numbers disabled while wrap is on" : "Toggle line numbers"
-              }
+              title={wrap ? "Line numbers disabled while wrap is on" : "Toggle line numbers"}
               onClick={() => setLineNumbers((v) => !v)}
               className={cn(
                 "h-6 px-1.5 font-mono text-[11px]",

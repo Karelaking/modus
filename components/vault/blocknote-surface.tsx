@@ -30,9 +30,12 @@ import "@blocknote/shadcn/style.css";
 
 import { ModusInlineCitationView } from "@/components/vault/modus-inline-citation";
 import {
-  buildCitationHref,
-  parseCitationHref,
-} from "@/lib/modus-citation";
+  createDefaultBookmarkDoc,
+  parseBookmarkJson,
+  sanitizeHttpUrl,
+  serializeBookmarkJson,
+} from "@/lib/modus-bookmark";
+import { buildCitationHref, parseCitationHref } from "@/lib/modus-citation";
 
 const DatabaseWorkspace = dynamic(
   () => import("@/components/vault/database-workspace").then((mod) => mod.DatabaseWorkspace),
@@ -56,6 +59,16 @@ const ModusChartBlockView = dynamic(
 
 const ModusCodeBlockView = dynamic(
   () => import("@/components/vault/modus-code-block").then((mod) => mod.ModusCodeBlockView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
+    ),
+  },
+);
+
+const ModusBookmarkBlockView = dynamic(
+  () => import("@/components/vault/modus-bookmark-block").then((mod) => mod.ModusBookmarkBlockView),
   {
     ssr: false,
     loading: () => (
@@ -404,8 +417,7 @@ const createModusChartBlock = createReactBlockSpec(
       return undefined;
     },
     toExternalHTML: (props) => {
-      const json =
-        props.block.props.chartJson || serializeChartJson(createDefaultChartDoc("bar"));
+      const json = props.block.props.chartJson || serializeChartJson(createDefaultChartDoc("bar"));
       return (
         <pre>
           <code className="language-modus-chart">{json}</code>
@@ -444,7 +456,8 @@ const createModusCodeBlock = createReactBlockSpec(
       if (!codeEl) return undefined;
       if (
         codeEl.classList.contains("language-modus-db") ||
-        codeEl.classList.contains("language-modus-chart")
+        codeEl.classList.contains("language-modus-chart") ||
+        codeEl.classList.contains("language-modus-bookmark")
       ) {
         return undefined;
       }
@@ -456,7 +469,8 @@ const createModusCodeBlock = createReactBlockSpec(
     },
     toExternalHTML: (props) => {
       const lang = (props.block.props.language || "text").trim().toLowerCase();
-      const className = lang && lang !== "text" && lang !== "plaintext" ? `language-${lang}` : undefined;
+      const className =
+        lang && lang !== "text" && lang !== "plaintext" ? `language-${lang}` : undefined;
       return (
         <pre>
           <code className={className}>{props.block.props.code}</code>
@@ -553,9 +567,7 @@ const createModusCitationInlineContent = createReactInlineContentSpec(
       <ModusCitationRenderer
         inlineContent={props.inlineContent}
         updateInlineContent={props.updateInlineContent}
-        editor={
-          props.editor as unknown as Parameters<typeof ModusCitationRenderer>[0]["editor"]
-        }
+        editor={props.editor as unknown as Parameters<typeof ModusCitationRenderer>[0]["editor"]}
         node={props.node}
         getPos={props.getPos}
       />
@@ -628,12 +640,99 @@ function ModusFormattingToolbar() {
   );
 }
 
+const ShadcnBookmarkBlockRenderer = React.memo(function ShadcnBookmarkBlockRenderer({
+  block,
+  editor,
+}: {
+  block: { id: string; props: { bookmarkJson: string } };
+  editor: {
+    updateBlock: (
+      target: { id: string },
+      update: { type: "modusBookmark"; props: { bookmarkJson: string } },
+    ) => void;
+    removeBlocks: (targets: Array<{ id: string }>) => void;
+  };
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const blockId = block.id;
+  const handleChange = React.useCallback(
+    (nextBookmarkJson: string) => {
+      editor.updateBlock(
+        { id: blockId },
+        {
+          type: "modusBookmark",
+          props: { bookmarkJson: nextBookmarkJson },
+        },
+      );
+    },
+    [blockId, editor],
+  );
+  const handleRemove = React.useCallback(() => {
+    editor.removeBlocks([{ id: blockId }]);
+  }, [blockId, editor]);
+  return (
+    <ModusBookmarkBlockView
+      bookmarkJson={block.props.bookmarkJson}
+      editable={hostCtx.editable}
+      onChange={handleChange}
+      onRemove={handleRemove}
+    />
+  );
+});
+
+const createModusBookmarkBlock = createReactBlockSpec(
+  {
+    type: "modusBookmark" as const,
+    propSchema: {
+      bookmarkJson: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => (
+      <ShadcnBookmarkBlockRenderer
+        block={props.block}
+        editor={
+          props.editor as unknown as {
+            updateBlock: (
+              target: { id: string },
+              update: { type: "modusBookmark"; props: { bookmarkJson: string } },
+            ) => void;
+            removeBlocks: (targets: Array<{ id: string }>) => void;
+          }
+        }
+      />
+    ),
+    parse: (element) => {
+      if (element.tagName === "PRE") {
+        const code = element.querySelector("code.language-modus-bookmark");
+        if (code?.textContent) {
+          return { bookmarkJson: code.textContent.trim() };
+        }
+      }
+      if (element.hasAttribute("data-modus-bookmark")) {
+        return { bookmarkJson: element.getAttribute("data-modus-bookmark") ?? "" };
+      }
+      return undefined;
+    },
+    toExternalHTML: (props) => {
+      const json = props.block.props.bookmarkJson || serializeBookmarkJson(createDefaultBookmarkDoc(""));
+      return (
+        <pre>
+          <code className="language-modus-bookmark">{json}</code>
+        </pre>
+      );
+    },
+  },
+);
+
 const modusBlockNoteSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
     modusDatabase: createModusDatabaseBlock(),
     modusChart: createModusChartBlock(),
     modusCodeBlock: createModusCodeBlock(),
+    modusBookmark: createModusBookmarkBlock(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
@@ -665,6 +764,10 @@ function buildUpgradedCodeBlock(language: string, raw: string) {
   if (language === "modus-chart") {
     const chartJson = serializeChartJson(parseChartJson(raw));
     return { type: "modusChart" as const, props: { chartJson } };
+  }
+  if (language === "modus-bookmark") {
+    const bookmarkJson = serializeBookmarkJson(parseBookmarkJson(raw));
+    return { type: "modusBookmark" as const, props: { bookmarkJson } };
   }
   return {
     type: "modusCodeBlock" as const,
@@ -758,7 +861,8 @@ function upgradeModusDbCodeBlocks<
       const language = typeof b.props?.language === "string" ? b.props.language : "text";
       return buildUpgradedCodeBlock(language, raw) as unknown as T;
     }
-    const nextContent = b.content !== undefined ? upgradeInlineCitationContent(b.content) : b.content;
+    const nextContent =
+      b.content !== undefined ? upgradeInlineCitationContent(b.content) : b.content;
     const nextChildren =
       Array.isArray(b.children) && b.children.length > 0
         ? upgradeModusDbCodeBlocks(b.children)
@@ -1144,64 +1248,48 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     ],
   );
 
-  // Enforce lazy & async image decoding and keep editor/checklist controls accessibly labeled.
-  // Coalesced with requestAnimationFrame so fast typing in large notes never runs repeated DOM scans.
+  // ProseMirror cancels `mousedown` on editor DOM to manage text selection. That also
+  // suppresses native checkbox activation (no `click`/`change` event), so to-do check
+  // buttons never toggle on a real pointer click. Stop the event in the capture phase
+  // before it reaches ProseMirror's bubble listener, while keeping default browser
+  // checkbox behavior and BlockNote's own `change` handler intact.
+  // Media attributes are synced once on mount (never via a MutationObserver),
+  // since writing attributes into ProseMirror's DOM can trigger continuous redraws.
   React.useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
-    let rafId: number | null = null;
-    const syncDomAccessibility = () => {
-      rafId = null;
+
+    const onChecklistMouseDownCapture = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement &&
+        target.type === "checkbox" &&
+        target.closest('[data-content-type="checkListItem"]')
+      ) {
+        event.stopPropagation();
+      }
+    };
+
+    const syncMediaAttributes = () => {
       for (const img of root.querySelectorAll("img")) {
         if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
         if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
-      }
-      for (const editableEl of root.querySelectorAll(".tiptap")) {
-        if (editableEl.getAttribute("aria-label") !== "Page content editor") {
-          editableEl.setAttribute("aria-label", "Page content editor");
-        }
-        if (editableEl.getAttribute("spellcheck") !== "true") {
-          editableEl.setAttribute("spellcheck", "true");
-        }
-        if (editableEl.getAttribute("autocorrect") !== "on") {
-          editableEl.setAttribute("autocorrect", "on");
-        }
-        if (editableEl.getAttribute("autocapitalize") !== "sentences") {
-          editableEl.setAttribute("autocapitalize", "sentences");
-        }
       }
       for (const codeEl of root.querySelectorAll(".tiptap code, .tiptap pre")) {
         if (codeEl.getAttribute("spellcheck") !== "false") {
           codeEl.setAttribute("spellcheck", "false");
         }
       }
-      for (const item of root.querySelectorAll(
-        '.bn-block-content[data-content-type="checkListItem"]',
-      )) {
-        const checkbox = item.querySelector<HTMLInputElement>('div > input[type="checkbox"]');
-        if (!checkbox) continue;
-        const text = item
-          .querySelector(".bn-inline-content")
-          ?.textContent?.replace(/\s+/g, " ")
-          .trim();
-        const label = text ? `Toggle task: ${text.slice(0, 80)}` : "Toggle checklist item";
-        if (checkbox.getAttribute("aria-label") !== label) {
-          checkbox.setAttribute("aria-label", label);
-        }
-      }
     };
-    const scheduleSync = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(syncDomAccessibility);
-    };
-    syncDomAccessibility();
-    const observer = new MutationObserver(scheduleSync);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+
+    root.addEventListener("mousedown", onChecklistMouseDownCapture, true);
+    const rafId = requestAnimationFrame(syncMediaAttributes);
+
     return () => {
-      observer.disconnect();
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      root.removeEventListener("mousedown", onChecklistMouseDownCapture, true);
+      cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [editor]);
 
   // Sync Markdown into BlockNote cleanly on mount or external Raw `.md` updates without firing onChange.
   // Strict Mode runs effect -> cleanup -> effect, so hydration unlocking must always reschedule if not yet unlocked.
@@ -1221,7 +1309,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       try {
         parsed = upgradeModusDbCodeBlocks(editor.tryParseMarkdownToBlocks(markdownBody));
       } catch (err) {
-        console.error("[BlockNoteSurface] Failed to parse Markdown; refusing to overwrite note.", err);
+        console.error(
+          "[BlockNoteSurface] Failed to parse Markdown; refusing to overwrite note.",
+          err,
+        );
         loadFailedRef.current = true;
         setParseWarning(true);
         return;
@@ -1394,10 +1485,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         parsed.length > 0 ? parsed : [{ type: "paragraph" as const, content: snippet }];
       const cursorBlock = editor.getTextCursorPosition().block;
       const anchor = cursorBlock ?? editor.document[editor.document.length - 1];
-      if (
-        cursorBlock &&
-        extractPlainBlockText(cursorBlock.content).trim() === ""
-      ) {
+      if (cursorBlock && extractPlainBlockText(cursorBlock.content).trim() === "") {
         editor.replaceBlocks(
           [cursorBlock],
           blocks as unknown as Parameters<typeof editor.replaceBlocks>[1],
@@ -1448,14 +1536,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         type: "modusCodeBlock" as const,
         props: { language: language || "text", code: body },
       };
-      if (
-        cursorBlock &&
-        extractPlainBlockText(cursorBlock.content).trim() === ""
-      ) {
-        editor.replaceBlocks(
-          [cursorBlock],
-          [codeBlock] as unknown as Parameters<typeof editor.replaceBlocks>[1],
-        );
+      if (cursorBlock && extractPlainBlockText(cursorBlock.content).trim() === "") {
+        editor.replaceBlocks([cursorBlock], [codeBlock] as unknown as Parameters<
+          typeof editor.replaceBlocks
+        >[1]);
       } else if (cursorBlock) {
         editor.insertBlocks(
           [codeBlock] as unknown as Parameters<typeof editor.insertBlocks>[0],
@@ -1470,15 +1554,29 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const insertLinkCardBlock = React.useCallback(
     (label: string, urlPlaceholder = "https://") => {
       const rawUrl =
-        typeof window !== "undefined"
-          ? window.prompt(`Paste ${label} URL`, urlPlaceholder)
-          : null;
-      const trimmed = rawUrl?.trim();
-      if (!trimmed) return;
-      const safeUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-      insertMarkdownSnippet(`> **${label}** — [${safeUrl}](${safeUrl})\n`);
+        typeof window !== "undefined" ? window.prompt(`Paste ${label} URL`, urlPlaceholder) : null;
+      const safeUrl = sanitizeHttpUrl(rawUrl);
+      if (!safeUrl) return;
+      const bookmarkJson = serializeBookmarkJson(createDefaultBookmarkDoc(safeUrl, label));
+      const cursorBlock = editor.getTextCursorPosition().block;
+      const bookmarkBlock = {
+        type: "modusBookmark" as const,
+        props: { bookmarkJson },
+      };
+      if (cursorBlock && extractPlainBlockText(cursorBlock.content).trim() === "") {
+        editor.replaceBlocks(
+          [cursorBlock],
+          [bookmarkBlock] as unknown as Parameters<typeof editor.replaceBlocks>[1],
+        );
+      } else if (cursorBlock) {
+        editor.insertBlocks(
+          [bookmarkBlock] as unknown as Parameters<typeof editor.insertBlocks>[0],
+          cursorBlock,
+          "after",
+        );
+      }
     },
-    [insertMarkdownSnippet],
+    [editor],
   );
 
   const insertTableOfContents = React.useCallback(() => {
@@ -1548,7 +1646,17 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
             badge: basicShortcutByTitle[item.title] ?? item.badge,
           };
         }
-        if (["Heading 1", "Heading 2", "Heading 3", "Heading 4", "Quote", "Table", "Divider"].includes(item.title)) {
+        if (
+          [
+            "Heading 1",
+            "Heading 2",
+            "Heading 3",
+            "Heading 4",
+            "Quote",
+            "Table",
+            "Divider",
+          ].includes(item.title)
+        ) {
           return {
             ...item,
             group: "Basic blocks",
@@ -1761,14 +1869,12 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
                     ? currentFilePath.slice(0, currentFilePath.lastIndexOf("/"))
                     : "";
                   const dbBody = `# ${cleanTitle}\n\n\`\`\`modus-db\n${serializeDatabaseJson(createBlankDatabaseDoc(cleanTitle, "table"))}\n\`\`\`\n`;
-                  void onCreateStandaloneNote(cleanTitle, dbBody, folder).then(
-                    (createdPath) => {
-                      if (!createdPath) return;
-                      editor.insertInlineContent([
-                        { type: "text", text: `[[${cleanTitle}]] `, styles: {} },
-                      ]);
-                    },
-                  );
+                  void onCreateStandaloneNote(cleanTitle, dbBody, folder).then((createdPath) => {
+                    if (!createdPath) return;
+                    editor.insertInlineContent([
+                      { type: "text", text: `[[${cleanTitle}]] `, styles: {} },
+                    ]);
+                  });
                 },
               } satisfies DefaultReactSuggestionItem,
             ]
@@ -1858,7 +1964,16 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         },
         {
           title: "Inline citation",
-          aliases: ["citation", "cite", "reference", "footnote", "tooltip", "info", "note", "source"],
+          aliases: [
+            "citation",
+            "cite",
+            "reference",
+            "footnote",
+            "tooltip",
+            "info",
+            "note",
+            "source",
+          ],
           group: "Inline",
           onItemClick: () => {
             editor.insertInlineContent([
@@ -1881,15 +1996,35 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       const embedServices: Array<{ title: string; placeholder: string; aliases: string[] }> = [
         { title: "Embed", placeholder: "https://", aliases: ["embed", "iframe", "url"] },
         { title: "PDF", placeholder: "https://example.com/document.pdf", aliases: ["pdf", "doc"] },
-        { title: "GitHub Gist", placeholder: "https://gist.github.com/", aliases: ["github", "gist"] },
+        {
+          title: "GitHub Gist",
+          placeholder: "https://gist.github.com/",
+          aliases: ["github", "gist"],
+        },
         { title: "Tweet", placeholder: "https://x.com/", aliases: ["tweet", "twitter", "x"] },
-        { title: "Google Maps", placeholder: "https://maps.google.com/", aliases: ["maps", "location"] },
-        { title: "Figma", placeholder: "https://www.figma.com/file/", aliases: ["figma", "design"] },
+        {
+          title: "Google Maps",
+          placeholder: "https://maps.google.com/",
+          aliases: ["maps", "location"],
+        },
+        {
+          title: "Figma",
+          placeholder: "https://www.figma.com/file/",
+          aliases: ["figma", "design"],
+        },
         { title: "CodePen", placeholder: "https://codepen.io/", aliases: ["codepen", "pen"] },
         { title: "Loom", placeholder: "https://www.loom.com/share/", aliases: ["loom", "video"] },
-        { title: "YouTube", placeholder: "https://www.youtube.com/watch?v=", aliases: ["youtube", "video"] },
+        {
+          title: "YouTube",
+          placeholder: "https://www.youtube.com/watch?v=",
+          aliases: ["youtube", "video"],
+        },
         { title: "Replit", placeholder: "https://replit.com/", aliases: ["replit", "code"] },
-        { title: "Miro", placeholder: "https://miro.com/app/board/", aliases: ["miro", "whiteboard"] },
+        {
+          title: "Miro",
+          placeholder: "https://miro.com/app/board/",
+          aliases: ["miro", "whiteboard"],
+        },
         { title: "Linear", placeholder: "https://linear.app/", aliases: ["linear", "issue"] },
       ];
 
@@ -2045,12 +2180,9 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
                 const language =
                   typeof live.props?.language === "string" ? live.props.language : "text";
                 const raw = extractPlainBlockText(live.content);
-                bnEditor.replaceBlocks(
-                  [{ id: live.id }],
-                  [buildUpgradedCodeBlock(language, raw)] as unknown as Parameters<
-                    typeof bnEditor.replaceBlocks
-                  >[1],
-                );
+                bnEditor.replaceBlocks([{ id: live.id }], [
+                  buildUpgradedCodeBlock(language, raw),
+                ] as unknown as Parameters<typeof bnEditor.replaceBlocks>[1]);
               }
             } catch (err) {
               console.error("[BlockNoteSurface] Deferred codeBlock upgrade failed.", err);

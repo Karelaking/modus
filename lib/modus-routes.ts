@@ -62,7 +62,7 @@ export function deriveStablePageId(vaultId: string, filePath: string): string {
     let h = seeds[lane] >>> 0;
     const prime = primes[lane];
     for (let i = 0; i < input.length; i++) {
-      h ^= input.charCodeAt(i) + ((lane + 1) * 31);
+      h ^= input.charCodeAt(i) + (lane + 1) * 31;
       h = Math.imul(h, prime) >>> 0;
     }
     h ^= input.length >>> 0;
@@ -77,10 +77,7 @@ export function deriveStablePageId(vaultId: string, filePath: string): string {
 /**
  * Resolves the canonical 32-hex route ID for a vault file.
  */
-export function getVaultPageId(
-  file: { path: string; content?: string },
-  vaultId?: string,
-): string {
+export function getVaultPageId(file: { path: string; content?: string }, vaultId?: string): string {
   const fromFrontmatter = extractFrontmatterPageId(file.content);
   if (fromFrontmatter) return fromFrontmatter;
   const stem = stripVaultExtension(file.path.split("/").pop() ?? file.path);

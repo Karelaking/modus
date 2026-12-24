@@ -151,6 +151,35 @@ interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
   routeWorkspaceSlug?: string;
   routePageSlug?: string;
+  /** Opens the "Move to folder" picker when the route includes `?showMoveTo=true`. */
+  showMoveTo?: boolean;
+  /** Remembers the chosen parent folder for future new pages (`?saveParent=true`). */
+  saveParent?: boolean;
+}
+
+const SAVED_PARENT_FOLDER_KEY = "modus:save-parent-folder";
+
+function readSavedParentFolder(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const stored = window.sessionStorage.getItem(SAVED_PARENT_FOLDER_KEY);
+    return stored ? normalizeVaultPath(stored) : "";
+  } catch {
+    return "";
+  }
+}
+
+function writeSavedParentFolder(folder: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (folder) {
+      window.sessionStorage.setItem(SAVED_PARENT_FOLDER_KEY, normalizeVaultPath(folder));
+    } else {
+      window.sessionStorage.removeItem(SAVED_PARENT_FOLDER_KEY);
+    }
+  } catch {
+    // Non-blocking preference persistence
+  }
 }
 
 function buildEmojiFaviconDataUrl(emoji: string): string {
@@ -410,6 +439,8 @@ export function VaultWorkspace({
   routeMode,
   routeWorkspaceSlug,
   routePageSlug,
+  showMoveTo = false,
+  saveParent = false,
 }: VaultWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -669,7 +700,9 @@ export function VaultWorkspace({
 
     const getIconLinks = (): HTMLLinkElement[] => {
       const existing = Array.from(
-        document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'),
+        document.head.querySelectorAll<HTMLLinkElement>(
+          'link[rel="icon"], link[rel="shortcut icon"]',
+        ),
       );
       if (existing.length > 0) return existing;
       const created = document.createElement("link");
@@ -813,8 +846,29 @@ export function VaultWorkspace({
   );
 
   const openFileInWorkspace = React.useCallback(
-    (notePath: string, titleOverride?: string) => {
-      const url = resolvePageUrl(notePath, titleOverride);
+    (
+      notePath: string,
+      titleOverride?: string,
+      query?: { showMoveTo?: boolean; saveParent?: boolean },
+    ) => {
+      let url = resolvePageUrl(notePath, titleOverride);
+      if (query?.showMoveTo || query?.saveParent) {
+        const vaultName = vaultState.vaultName || routeWorkspaceSlug || "workspace";
+        const file =
+          filesRef.current.find((f) => f.path === notePath) ??
+          getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
+        const pageId = getVaultPageId(file ?? { path: notePath }, vaultState.config?.vaultId);
+        const title = titleOverride !== undefined ? titleOverride : (file?.title ?? "");
+        url = buildVaultPagePath({
+          vaultName,
+          title,
+          pageId,
+          query: {
+            showMoveTo: query.showMoveTo ? "true" : undefined,
+            saveParent: query.saveParent ? "true" : undefined,
+          },
+        });
+      }
       const hasHomeBase =
         typeof window !== "undefined" &&
         window.sessionStorage.getItem("modus:home-history") === "1";
@@ -825,7 +879,15 @@ export function VaultWorkspace({
         router.push(url);
       }
     },
-    [hasActiveRouteNote, resolvePageUrl, routeMode, router],
+    [
+      hasActiveRouteNote,
+      resolvePageUrl,
+      routeMode,
+      routeWorkspaceSlug,
+      router,
+      vaultState.config?.vaultId,
+      vaultState.vaultName,
+    ],
   );
 
   // Sync the active URL slug and browser tab title seamlessly when the user edits the page title
@@ -834,7 +896,13 @@ export function VaultWorkspace({
       const targetPath = sourcePath ?? displayedEditorPathRef.current;
       if (!targetPath || typeof window === "undefined") return;
       setLiveTitleOverride({ path: targetPath, title: nextTitle });
-      const nextUrl = resolvePageUrl(targetPath, nextTitle);
+      let nextUrl = resolvePageUrl(targetPath, nextTitle);
+      const existingParams = new URLSearchParams(window.location.search);
+      const preserved = new URLSearchParams();
+      if (existingParams.get("showMoveTo") === "true") preserved.set("showMoveTo", "true");
+      if (existingParams.get("saveParent") === "true") preserved.set("saveParent", "true");
+      const suffix = preserved.toString();
+      if (suffix) nextUrl = `${nextUrl}?${suffix}`;
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (currentUrl !== nextUrl && window.location.pathname.startsWith("/p/")) {
         window.history.replaceState(window.history.state, "", nextUrl);
@@ -969,15 +1037,19 @@ export function VaultWorkspace({
     async (kind: "note" | "canvas" | "database", folder = "") => {
       try {
         await flushPendingSave();
-        const createdPath = await createVaultNote(folder, "", undefined, { kind });
+        const targetFolder = folder || (saveParent ? readSavedParentFolder() : "");
+        const createdPath = await createVaultNote(targetFolder, "", undefined, { kind });
         await syncLocalSnapshot();
         setWorkspaceError(null);
-        openFileInWorkspace(createdPath, kind === "note" ? "" : undefined);
+        openFileInWorkspace(createdPath, kind === "note" ? "" : undefined, {
+          showMoveTo: true,
+          saveParent: true,
+        });
       } catch (err) {
         setWorkspaceError(err instanceof Error ? err.message : "Could not create file.");
       }
     },
-    [flushPendingSave, openFileInWorkspace, syncLocalSnapshot],
+    [flushPendingSave, openFileInWorkspace, saveParent, syncLocalSnapshot],
   );
 
   const handleOpenOrCreateCanvas = async (sourceFile: VaultFileRecord) => {
@@ -1058,10 +1130,13 @@ export function VaultWorkspace({
         const oldPath = targetFile.path;
         const targetPath = cleanFolder ? `${cleanFolder}/${targetFile.name}` : targetFile.name;
         const nextPath = await renameOrMoveVaultNote(oldPath, targetPath);
+        if (saveParent) {
+          writeSavedParentFolder(cleanFolder);
+        }
         await syncLocalSnapshot();
         setWorkspaceError(null);
         if (activeNotePath === oldPath) {
-          openFileInWorkspace(nextPath);
+          openFileInWorkspace(nextPath, undefined, saveParent ? { saveParent: true } : undefined);
         }
       } catch (err) {
         setWorkspaceError(
@@ -1069,7 +1144,7 @@ export function VaultWorkspace({
         );
       }
     },
-    [activeNotePath, flushPendingSave, openFileInWorkspace, syncLocalSnapshot],
+    [activeNotePath, flushPendingSave, openFileInWorkspace, saveParent, syncLocalSnapshot],
   );
 
   const executeDeleteNote = React.useCallback(
@@ -1603,7 +1678,9 @@ export function VaultWorkspace({
                             />
                           }
                         />
-                        <span className={cn("truncate", !file.title.trim() && "text-muted-foreground")}>
+                        <span
+                          className={cn("truncate", !file.title.trim() && "text-muted-foreground")}
+                        >
                           {getVisiblePageTitle(file.title)}
                         </span>
                       </SidebarMenuButton>
@@ -2089,6 +2166,7 @@ export function VaultWorkspace({
               onDuplicatePage={(target) => void handleDuplicatePage(target)}
               onRenameMovePage={handleOpenRenameModal}
               onMoveToFolder={handleMoveNoteToFolder}
+              autoOpenMoveTo={showMoveTo}
               onDeletePage={requestDeleteNote}
               onCreateStandaloneNote={async (title, body, folder) => {
                 try {
@@ -2225,7 +2303,14 @@ export function VaultWorkspace({
                         />
                       }
                     />
-                    <span className={cn("min-w-0 flex-1 truncate font-medium", !file.title.trim() && "text-muted-foreground")}>{getVisiblePageTitle(file.title)}</span>
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate font-medium",
+                        !file.title.trim() && "text-muted-foreground",
+                      )}
+                    >
+                      {getVisiblePageTitle(file.title)}
+                    </span>
                     {canvas && (
                       <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] text-brand-purple">
                         Canvas
@@ -2361,7 +2446,10 @@ export function VaultWorkspace({
       >
         <AlertDialogContent initialFocus={deleteNoteCancelRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete &ldquo;{deleteTarget ? getVisiblePageTitle(deleteTarget.title) : "New page"}&rdquo;?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Delete &ldquo;{deleteTarget ? getVisiblePageTitle(deleteTarget.title) : "New page"}
+              &rdquo;?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               This permanently removes this page from your local drive (bypassing OS Trash/Recycle
               Bin). This action cannot be undone.

@@ -686,7 +686,7 @@ export function DbCellValue({
             <span
               key={pid}
               style={{ backgroundColor: vars.bg, color: vars.fg }}
-              className="inline-flex max-w-full items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium"
+              className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
             >
               <span
                 style={{ backgroundColor: vars.fg, color: "var(--background)" }}

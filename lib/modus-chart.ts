@@ -1,11 +1,4 @@
-export type ModusChartType =
-  | "bar"
-  | "horizontalBar"
-  | "line"
-  | "area"
-  | "pie"
-  | "donut"
-  | "radar";
+export type ModusChartType = "bar" | "horizontalBar" | "line" | "area" | "pie" | "donut" | "radar";
 
 export type ModusChartPalette = "brand" | "notion" | "vivid" | "cool" | "warm" | "mono";
 
@@ -234,7 +227,10 @@ function toFiniteNumber(value: unknown): number {
   return 0;
 }
 
-export function normalizeChartDoc(raw: unknown, fallbackType: ModusChartType = "bar"): ModusChartDoc {
+export function normalizeChartDoc(
+  raw: unknown,
+  fallbackType: ModusChartType = "bar",
+): ModusChartDoc {
   const defaults = createDefaultChartDoc(fallbackType);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return defaults;
@@ -272,7 +268,9 @@ export function normalizeChartDoc(raw: unknown, fallbackType: ModusChartType = "
     const rec = entry as Record<string, unknown>;
     const rawKey = typeof rec.key === "string" ? rec.key : `series_${i + 1}`;
     const label =
-      typeof rec.label === "string" && rec.label.trim() ? rec.label.trim() : rawKey.trim() || `Series ${i + 1}`;
+      typeof rec.label === "string" && rec.label.trim()
+        ? rec.label.trim()
+        : rawKey.trim() || `Series ${i + 1}`;
     const safeBase = sanitizeSeriesKey(rawKey, i);
     let uniqueKey = safeBase;
     let counter = 2;

@@ -1,0 +1,305 @@
+import { lookup } from "node:dns/promises";
+import net from "node:net";
+
+const MAX_HTML_BYTES = 128 * 1024;
+const MAX_REDIRECTS = 3;
+const FETCH_TIMEOUT_MS = 4500;
+
+interface PreviewPayload {
+  url: string;
+  title: string;
+  description: string;
+  siteName: string;
+  image: string;
+  favicon: string;
+}
+
+const HTML_ENTITY_MAP: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&#(\d+);/g, (_, num) => {
+      const code = Number(num);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    })
+    .replace(/&([a-z]+);/gi, (full, name) => HTML_ENTITY_MAP[name.toLowerCase()] ?? full);
+}
+
+function isPrivateIp(ip: string): boolean {
+  const version = net.isIP(ip);
+  if (version === 4) {
+    const parts = ip.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+
+  if (version === 6) {
+    const normalized = ip.toLowerCase();
+    if (normalized === "::" || normalized === "::1") return true;
+    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
+    if (normalized.startsWith("fe8") || normalized.startsWith("fe9")) return true;
+    if (normalized.startsWith("fea") || normalized.startsWith("feb")) return true;
+    if (normalized.startsWith("ff")) return true;
+    const mappedMatch = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mappedMatch) return isPrivateIp(mappedMatch[1]);
+    return false;
+  }
+
+  return true;
+}
+
+function parseSafePublicUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== "80" && parsed.port !== "443") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal")
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function assertPublicHost(parsed: URL): Promise<boolean> {
+  const host = parsed.hostname;
+  if (net.isIP(host)) {
+    return !isPrivateIp(host);
+  }
+  try {
+    const records = await lookup(host, { all: true, verbatim: true });
+    if (records.length === 0) return false;
+    return records.every((rec) => !isPrivateIp(rec.address));
+  } catch {
+    return false;
+  }
+}
+
+function extractAttr(tag: string, attrName: string): string {
+  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`, "i");
+  const match = tag.match(re);
+  const raw = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
+  return decodeHtmlEntities(raw).replace(/\s+/g, " ").trim();
+}
+
+function resolveSafeHttpUrl(raw: string, baseUrl: string): string {
+  if (!raw) return "";
+  try {
+    const resolved = new URL(raw, baseUrl);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return "";
+    if (resolved.username || resolved.password) return "";
+    return resolved.toString();
+  } catch {
+    return "";
+  }
+}
+
+function parseMetadataFromHtml(html: string, finalUrl: string): PreviewPayload {
+  const host = (() => {
+    try {
+      return new URL(finalUrl).hostname.replace(/^www\./i, "");
+    } catch {
+      return finalUrl;
+    }
+  })();
+
+  const metaValues = new Map<string, string>();
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const key = (extractAttr(tag, "property") || extractAttr(tag, "name")).toLowerCase();
+    if (!key || metaValues.has(key)) continue;
+    const content = extractAttr(tag, "content");
+    if (content) metaValues.set(key, content);
+  }
+
+  let pageTitle = "";
+  const titleMatch = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  if (titleMatch?.[1]) {
+    pageTitle = decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, " ").trim();
+  }
+
+  let favicon = "";
+  for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = match[0];
+    const rel = extractAttr(tag, "rel").toLowerCase();
+    if (!rel.includes("icon")) continue;
+    const href = extractAttr(tag, "href");
+    if (href) {
+      favicon = resolveSafeHttpUrl(href, finalUrl);
+      if (favicon) break;
+    }
+  }
+  if (!favicon) {
+    favicon = resolveSafeHttpUrl("/favicon.ico", finalUrl);
+  }
+
+  const title = (
+    metaValues.get("og:title") ||
+    metaValues.get("twitter:title") ||
+    pageTitle ||
+    host
+  ).slice(0, 180);
+
+  const description = (
+    metaValues.get("og:description") ||
+    metaValues.get("twitter:description") ||
+    metaValues.get("description") ||
+    ""
+  ).slice(0, 320);
+
+  const siteName = (metaValues.get("og:site_name") || host).slice(0, 80);
+
+  const rawImage = metaValues.get("og:image") || metaValues.get("twitter:image") || "";
+  const image = resolveSafeHttpUrl(rawImage, finalUrl);
+
+  return { url: finalUrl, title, description, siteName, image, favicon };
+}
+
+async function readHeadLimitedHtml(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  let totalBytes = 0;
+  let html = "";
+  try {
+    while (totalBytes < MAX_HTML_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      html += decoder.decode(value, { stream: true });
+      if (/<\/head>/i.test(html)) break;
+    }
+    html += decoder.decode();
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+  return html;
+}
+
+function fallbackResponse(url: string, status = 200): Response {
+  const host = (() => {
+    try {
+      return new URL(url).hostname.replace(/^www\./i, "");
+    } catch {
+      return url;
+    }
+  })();
+  return Response.json(
+    {
+      url,
+      title: host || "Bookmark",
+      description: "",
+      siteName: host,
+      image: "",
+      favicon: "",
+    } satisfies PreviewPayload,
+    {
+      status,
+      headers: {
+        "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+      },
+    },
+  );
+}
+
+export async function GET(request: Request) {
+  const reqUrl = new URL(request.url);
+  const rawTarget = reqUrl.searchParams.get("url")?.trim() ?? "";
+  let target = parseSafePublicUrl(rawTarget);
+  if (!target) {
+    return Response.json({ error: "Invalid or unsupported URL." }, { status: 400 });
+  }
+
+  try {
+    let response: Response | null = null;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (!(await assertPublicHost(target))) {
+        return Response.json({ error: "URL host is not permitted." }, { status: 403 });
+      }
+
+      const res = await fetch(target.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; ThreadboardPreview/1.0)",
+          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        void res.body?.cancel().catch(() => {});
+        if (!location || hop === MAX_REDIRECTS) {
+          return fallbackResponse(target.toString());
+        }
+        const nextUrl = parseSafePublicUrl(new URL(location, target).toString());
+        if (!nextUrl) {
+          return fallbackResponse(target.toString());
+        }
+        target = nextUrl;
+        continue;
+      }
+
+      response = res;
+      break;
+    }
+
+    if (!response || !response.ok) {
+      return fallbackResponse(target.toString());
+    }
+
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      void response.body?.cancel().catch(() => {});
+      return fallbackResponse(target.toString());
+    }
+
+    const html = await readHeadLimitedHtml(response);
+    const payload = parseMetadataFromHtml(html, target.toString());
+
+    return Response.json(payload, {
+      status: 200,
+      headers: {
+        "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+      },
+    });
+  } catch {
+    return fallbackResponse(target.toString());
+  }
+}

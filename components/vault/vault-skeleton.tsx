@@ -145,10 +145,10 @@ export function VaultWorkspaceSkeleton({ mode = "library" }: VaultWorkspaceSkele
               {/* Filter Tabs & Right Icon Controls */}
               <div className="flex items-center justify-between gap-4 border-b border-border/60 pb-3">
                 <div className="flex items-center gap-2">
-                  <Skeleton className="h-7 w-20 rounded-full" />
-                  <Skeleton className="h-7 w-22 rounded-full" />
-                  <Skeleton className="h-7 w-18 rounded-full" />
-                  <Skeleton className="hidden h-7 w-20 rounded-full sm:block" />
+                  <Skeleton className="h-7 w-20 rounded-md" />
+                  <Skeleton className="h-7 w-22 rounded-md" />
+                  <Skeleton className="h-7 w-18 rounded-md" />
+                  <Skeleton className="hidden h-7 w-20 rounded-md sm:block" />
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Skeleton className="size-7 rounded-md" />

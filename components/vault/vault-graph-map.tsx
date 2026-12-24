@@ -332,7 +332,7 @@ export function VaultGraphMap({
               >
                 {vaultName} Map
               </h1>
-              <span className="hidden rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted-foreground ring-1 ring-border sm:inline">
+              <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
                 {noteCount} {noteCount === 1 ? "page" : "pages"} · {canvasCount}{" "}
                 {canvasCount === 1 ? "canvas" : "canvases"} · {rawGraph.links.length}{" "}
                 {rawGraph.links.length === 1 ? "link" : "links"}
@@ -545,7 +545,7 @@ export function VaultGraphMap({
 
         {/* Compact Bottom Legend & Zoom Controls */}
         <div className="pointer-events-none absolute right-4 bottom-4 left-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="pointer-events-auto inline-flex items-center gap-3 rounded-full border border-border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground backdrop-blur-md">
+          <div className="pointer-events-auto inline-flex items-center gap-3 rounded-lg border border-border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground backdrop-blur-md">
             <span className="inline-flex items-center gap-1.5">
               <PikaIcon icon={File02Icon} className="size-3 text-foreground" aria-hidden="true" />
               <span>Markdown Page</span>

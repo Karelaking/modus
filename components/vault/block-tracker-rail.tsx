@@ -40,6 +40,7 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
   audio: "Audio",
   file: "File",
   modusDatabase: "Database",
+  modusBookmark: "Bookmark",
   modusLinkCard: "Link card",
 };
 
@@ -53,6 +54,7 @@ const RICH_BLOCK_TYPES = new Set([
   "audio",
   "file",
   "modusDatabase",
+  "modusBookmark",
   "modusLinkCard",
 ]);
 
@@ -71,10 +73,7 @@ function readBlockMetadata(el: Element, index: number): TrackedBlock {
         : baseLabel;
 
   let preview =
-    el
-      .querySelector(".bn-inline-content")
-      ?.textContent?.replace(/\s+/g, " ")
-      .trim() ?? "";
+    el.querySelector(".bn-inline-content")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
   if (!preview) {
     if (type === "codeBlock" || type === "modusCodeBlock") {
@@ -88,6 +87,8 @@ function readBlockMetadata(el: Element, index: number): TrackedBlock {
       preview = "Inline database";
     } else if (type === "modusChart") {
       preview = el.querySelector('[data-slot="card-title"]')?.textContent?.trim() || "Chart";
+    } else if (type === "modusBookmark") {
+      preview = el.querySelector("p")?.textContent?.trim() || "Bookmark";
     } else if (type === "modusLinkCard") {
       preview = el.textContent?.replace(/\s+/g, " ").trim().slice(0, 64) || "Link card";
     } else if (RICH_BLOCK_TYPES.has(type)) {
@@ -113,9 +114,7 @@ function getLineClass(block: TrackedBlock, isActive: boolean, isHovered: boolean
     return "w-7 h-[3px] bg-foreground";
   }
   if (block.type === "heading") {
-    return block.level <= 1
-      ? "w-6 h-[3px] bg-foreground/75"
-      : "w-5.5 h-[2.5px] bg-foreground/65";
+    return block.level <= 1 ? "w-6 h-[3px] bg-foreground/75" : "w-5.5 h-[2.5px] bg-foreground/65";
   }
   if (block.type === "checkListItem") {
     return block.checked
@@ -180,19 +179,28 @@ export const BlockTrackerRail = React.memo(function BlockTrackerRail({
     }
 
     const focalY = containerRect.top + containerRect.height * 0.3;
+    // Binary search ordered block nodes so layout reads stay O(log N) instead of O(N).
+    let low = 0;
+    let high = els.length - 1;
     let bestIdx = 0;
     let bestDist = Infinity;
 
-    for (let i = 0; i < els.length; i++) {
-      const rect = els[i].getBoundingClientRect();
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const rect = els[mid].getBoundingClientRect();
       if (rect.top <= focalY && rect.bottom >= focalY) {
-        bestIdx = i;
+        bestIdx = mid;
         break;
       }
       const dist = Math.abs(rect.top - focalY);
       if (dist < bestDist) {
         bestDist = dist;
-        bestIdx = i;
+        bestIdx = mid;
+      }
+      if (rect.bottom < focalY) {
+        low = mid + 1;
+      } else {
+        high = mid - 1;
       }
     }
     setActiveIndex(bestIdx);
@@ -206,7 +214,9 @@ export const BlockTrackerRail = React.memo(function BlockTrackerRail({
       return;
     }
 
-    const found = Array.from(root.querySelectorAll(".bn-editor .bn-block-content[data-content-type]"));
+    const found = Array.from(
+      root.querySelectorAll(".bn-editor .bn-block-content[data-content-type]"),
+    );
     elementsRef.current = found;
     const next = found.map((el, i) => readBlockMetadata(el, i + 1));
 
@@ -227,15 +237,20 @@ export const BlockTrackerRail = React.memo(function BlockTrackerRail({
     if (!root) return;
 
     let rafId: number | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleScan = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        scanBlocks();
-      });
+      if (debounceTimer !== null) return;
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          scanBlocks();
+        });
+      }, 250);
     };
 
-    scheduleScan();
+    const initialRaf = requestAnimationFrame(scanBlocks);
 
     const observer = new MutationObserver(scheduleScan);
     observer.observe(root, {
@@ -248,6 +263,8 @@ export const BlockTrackerRail = React.memo(function BlockTrackerRail({
 
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(initialRaf);
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [editorRootRef, scanBlocks]);

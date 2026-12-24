@@ -79,7 +79,7 @@ function updateNodeAtPath(
   path: number[],
   updater: (list: DbFilterNode[], idx: number) => void,
 ): DbFilterNode[] {
-  const clone = JSON.parse(JSON.stringify(items)) as DbFilterNode[];
+  const clone = structuredClone(items);
   let cur: DbFilterNode[] = clone;
   for (let i = 0; i < path.length - 1; i++) {
     const child = cur[path[i]];

@@ -23,8 +23,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Library — Recent & Favorite Markdown Pages | Threadboard",
-    description:
-      "Browse recent, favorite, and private Markdown pages across your local vault.",
+    description: "Browse recent, favorite, and private Markdown pages across your local vault.",
   },
 };
 

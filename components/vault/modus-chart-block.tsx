@@ -31,7 +31,6 @@ import {
   PlusIcon,
 } from "@pikaicons/core-free";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -149,10 +148,7 @@ const ChartCanvas = React.memo(function ChartCanvas({ doc }: { doc: ModusChartDo
   if (isPieLikeChart(doc.type)) {
     const isDonut = doc.type === "donut";
     return (
-      <ChartContainer
-        config={pieConfig}
-        className={cn(heightClass, "aspect-auto w-full min-w-0")}
-      >
+      <ChartContainer config={pieConfig} className={cn(heightClass, "aspect-auto w-full min-w-0")}>
         <PieChart>
           <ChartTooltip content={<ChartTooltipContent nameKey="sliceKey" hideLabel />} />
           {doc.showLegend && (
@@ -408,10 +404,7 @@ const ChartCanvas = React.memo(function ChartCanvas({ doc }: { doc: ModusChartDo
 
   // Default: vertical bar chart
   return (
-    <ChartContainer
-      config={seriesConfig}
-      className={cn(heightClass, "aspect-auto w-full min-w-0")}
-    >
+    <ChartContainer config={seriesConfig} className={cn(heightClass, "aspect-auto w-full min-w-0")}>
       <BarChart
         accessibilityLayer
         data={doc.data}
@@ -617,10 +610,13 @@ export const ModusChartBlockView = React.memo(function ModusChartBlockView({
   };
 
   const handleRemoveRow = (rowIndex: number) => {
-    commitDoc((prev) => ({
-      ...prev,
-      data: prev.data.filter((_, idx) => idx !== rowIndex),
-    }), true);
+    commitDoc(
+      (prev) => ({
+        ...prev,
+        data: prev.data.filter((_, idx) => idx !== rowIndex),
+      }),
+      true,
+    );
   };
 
   const handleApplyJson = () => {
@@ -647,9 +643,9 @@ export const ModusChartBlockView = React.memo(function ModusChartBlockView({
         <CardHeader className="gap-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="truncate">{doc.title || "Untitled Chart"}</CardTitle>
-            <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+            <span className="font-mono text-[11px] text-muted-foreground">
               {getTypeLabel(doc.type)}
-            </Badge>
+            </span>
           </div>
           {doc.description && (
             <CardDescription className="text-xs">{doc.description}</CardDescription>

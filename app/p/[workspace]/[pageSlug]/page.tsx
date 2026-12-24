@@ -62,27 +62,34 @@ export async function generateMetadata({
 
 async function VaultPageRoute({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspace: string; pageSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { workspace, pageSlug } = await params;
+  const [{ workspace, pageSlug }, query] = await Promise.all([params, searchParams]);
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   return (
     <VaultWorkspace
       routeMode="overview"
       routeWorkspaceSlug={workspace}
       routePageSlug={pageSlug}
+      showMoveTo={first(query.showMoveTo) === "true"}
+      saveParent={first(query.saveParent) === "true"}
     />
   );
 }
 
 export default function NotionStylePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspace: string; pageSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
     <React.Suspense fallback={<VaultWorkspaceSkeleton mode="home" />}>
-      <VaultPageRoute params={params} />
+      <VaultPageRoute params={params} searchParams={searchParams} />
     </React.Suspense>
   );
 }

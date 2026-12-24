@@ -475,6 +475,7 @@ export function VaultOnboarding({ state, onConnected, onCancel }: VaultOnboardin
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && supportsDiskApi && !busy) {
                     e.preventDefault();
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     void handleOpenDiskVault();
                   }
                 }}

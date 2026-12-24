@@ -86,9 +86,7 @@ export async function GET() {
     { banners },
     {
       headers: {
-        "Cache-Control": isDev
-          ? "no-store"
-          : "public, max-age=60, stale-while-revalidate=300",
+        "Cache-Control": isDev ? "no-store" : "public, max-age=60, stale-while-revalidate=300",
       },
     },
   );

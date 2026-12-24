@@ -2,16 +2,18 @@
 
 import * as React from "react";
 import { PikaIcon } from "@pikaicons/react";
-import {
-  DeleteDustbin01Icon,
-  PencilEditIcon,
-} from "@pikaicons/core-free";
+import { DeleteDustbin01Icon, PencilEditIcon } from "@pikaicons/core-free";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import {
   getCitationHostname,
@@ -123,7 +125,7 @@ export function ModusInlineCitationView({
         variant="secondary"
         size="xs"
         tabIndex={0}
-        className="relative -top-0.5 inline-flex h-4.5 min-w-4.5 cursor-pointer items-center rounded-full bg-brand-purple-soft px-1.5 py-0 text-[10px] leading-none font-medium text-brand-purple hover:bg-brand-purple/20 focus-visible:outline-2 focus-visible:outline-brand-purple"
+        className="relative -top-0.5 inline-flex h-4.5 min-w-4.5 cursor-pointer items-center rounded-sm bg-brand-purple-soft px-1 py-0 text-[10px] leading-none font-medium text-brand-purple hover:bg-brand-purple/20 focus-visible:outline-2 focus-visible:outline-brand-purple"
         aria-label={`Citation for ${displayText}${value.title ? `: ${value.title}` : ""}`}
       >
         {chipLabel}
@@ -144,9 +146,9 @@ export function ModusInlineCitationView({
               {value.title.trim() || displayText}
             </span>
             {value.label.trim() && (
-              <Badge variant="secondary" className="h-4.5 shrink-0 px-1.5 text-[10px]">
+              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                 {value.label.trim()}
-              </Badge>
+              </span>
             )}
           </div>
           {value.title.trim() && value.title.trim() !== displayText && (
@@ -199,11 +201,7 @@ export function ModusInlineCitationView({
 
   if (!editable) {
     return (
-      <span
-        contentEditable={false}
-        className="inline whitespace-normal"
-        data-modus-citation=""
-      >
+      <span contentEditable={false} className="inline whitespace-normal" data-modus-citation="">
         <HoverCard open={hoverOpen} onOpenChange={setHoverOpen}>
           <HoverCardTrigger delay={80} closeDelay={120} render={<span className="cursor-help" />}>
             {chipElement}

@@ -100,28 +100,28 @@ flowchart LR
 
 ## Product Surfaces
 
-| Route | Purpose |
-| :---- | :------ |
-| `/` | Product landing page and feature overview |
-| `/home` | Vault workspace for notes and files |
+| Route      | Purpose                                    |
+| :--------- | :----------------------------------------- |
+| `/`        | Product landing page and feature overview  |
+| `/home`    | Vault workspace for notes and files        |
 | `/library` | Library view for recent and favorite files |
-| `/canvas` | Infinite canvas workspace |
-| `/map` | Graph view of connections across the vault |
+| `/canvas`  | Infinite canvas workspace                  |
+| `/map`     | Graph view of connections across the vault |
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology | Details |
-| :---- | :--------- | :------ |
-| Framework | Next.js 16 (App Router) | Web app, routing, and production build |
-| UI | React 19 + TypeScript | Component-driven interface with typed code |
-| Styling | Tailwind CSS v4 + shadcn/Base UI | Calm, composable UI system with light/dark themes |
-| Editor | BlockNote | Block-based Markdown editing experience |
-| Canvas | Excalidraw | Infinite canvas for visual thinking and diagrams |
+| Layer            | Technology                                | Details                                                   |
+| :--------------- | :---------------------------------------- | :-------------------------------------------------------- |
+| Framework        | Next.js 16 (App Router)                   | Web app, routing, and production build                    |
+| UI               | React 19 + TypeScript                     | Component-driven interface with typed code                |
+| Styling          | Tailwind CSS v4 + shadcn/Base UI          | Calm, composable UI system with light/dark themes         |
+| Editor           | BlockNote                                 | Block-based Markdown editing experience                   |
+| Canvas           | Excalidraw                                | Infinite canvas for visual thinking and diagrams          |
 | Data & Utilities | TanStack Table/Virtual, dnd-kit, date-fns | Tables, drag interactions, and productivity UI primitives |
-| Visualization | react-force-graph | Vault relationship/map visualization |
-| Package Manager | pnpm | Install, dev, and build workflows |
+| Visualization    | react-force-graph                         | Vault relationship/map visualization                      |
+| Package Manager  | pnpm                                      | Install, dev, and build workflows                         |
 
 ---
 

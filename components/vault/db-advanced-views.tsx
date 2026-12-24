@@ -1382,7 +1382,7 @@ export function DbChartView({
     let finalSeries = Array.from(seriesMap.values());
     let foldedKeys = new Set<string>();
     if (finalSeries.length > CHART_MAX_SERIES) {
-      const sortedByCount = [...finalSeries].sort((a, b) => b.count - a.count);
+      const sortedByCount = finalSeries.toSorted((a, b) => b.count - a.count);
       const keepSet = new Set(sortedByCount.slice(0, CHART_MAX_SERIES - 1).map((s) => s.key));
       foldedKeys = new Set(finalSeries.filter((s) => !keepSet.has(s.key)).map((s) => s.key));
       finalSeries = [

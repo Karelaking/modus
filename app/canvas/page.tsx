@@ -23,8 +23,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Canvas — Infinite Excalidraw Workspace | Threadboard",
-    description:
-      "Sketch freely on Excalidraw infinite canvases stored in portable Markdown.",
+    description: "Sketch freely on Excalidraw infinite canvases stored in portable Markdown.",
   },
 };
 

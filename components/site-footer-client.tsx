@@ -5,8 +5,7 @@ import { PikaIcon } from "@pikaicons/react";
 import { ArrowUpIcon, GithubIcon } from "@pikaicons/core-free";
 
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -36,7 +35,7 @@ export function FooterLiquidActionPair() {
     }
     timerRef.current = window.setTimeout(() => {
       setIsCoalescing(false);
-    }, 700);
+    }, 720);
   };
 
   React.useEffect(() => {
@@ -47,16 +46,19 @@ export function FooterLiquidActionPair() {
     };
   }, []);
 
-  const toggleShiftX = swapped ? 166 : 0;
-  const githubShiftX = swapped ? -44 : 0;
-
   return (
     <div className="macos-glass mt-4 inline-flex h-12 items-center rounded-full p-1.5">
-      <div className="relative flex items-center gap-2" onMouseLeave={() => triggerSwap(false)}>
+      <div
+        data-variant="footer"
+        data-swapped={swapped ? "true" : "false"}
+        data-coalescing={isCoalescing ? "true" : "false"}
+        className="modus-nav-pair relative flex items-center gap-2"
+        onMouseLeave={() => triggerSwap(false)}
+      >
         <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
           <defs>
-            <filter id={gooFilterId} x="-20%" y="-40%" width="140%" height="180%">
-              <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+            <filter id={gooFilterId} x="-15%" y="-25%" width="130%" height="150%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
               <feColorMatrix
                 in="blur"
                 mode="matrix"
@@ -66,52 +68,31 @@ export function FooterLiquidActionPair() {
           </defs>
         </svg>
 
-        {/* Layer A: Liquid metaball droplet backgrounds */}
+        {/* Layer A: Liquid metaball droplet backgrounds (smooth GPU transform + keyframe squish) */}
         <div
           aria-hidden="true"
           style={{ filter: isCoalescing ? `url(#${gooFilterId})` : "none" }}
           className="pointer-events-none absolute inset-0 flex items-center gap-2"
         >
-          <div
-            style={{ transform: `translateX(${toggleShiftX}px)` }}
-            className={`size-9 shrink-0 rounded-full bg-secondary transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-              isCoalescing ? "scale-x-125 scale-y-85" : "scale-100"
-            }`}
-          />
-          <div
-            style={{ transform: `translateX(${githubShiftX}px)` }}
-            className={`h-9 w-[158px] shrink-0 rounded-full bg-brand-purple transition-transform duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-              isCoalescing ? "scale-x-115 scale-y-90" : "scale-100"
-            }`}
-          />
+          <div className="modus-nav-drop-theme size-9 shrink-0 rounded-full bg-secondary" />
+          <div className="modus-nav-drop-github h-9 w-[158px] shrink-0 rounded-full bg-brand-purple" />
         </div>
 
         {/* Layer B: Crisp foreground ThemeToggle + GitHub controls */}
-        <div
-          style={{ transform: `translateX(${toggleShiftX}px)` }}
-          className={`relative z-10 flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none [&_button]:size-9 [&_button]:hover:bg-transparent ${
-            isCoalescing ? "opacity-65" : "opacity-100"
-          }`}
-        >
+        <div className="modus-nav-fg-theme relative z-10 flex size-9 shrink-0 items-center justify-center [&_button]:size-9 [&_button]:hover:bg-transparent">
           <ThemeToggle />
         </div>
 
         <div
           onMouseEnter={() => triggerSwap(true)}
-          style={{ transform: `translateX(${githubShiftX}px)` }}
-          className={`relative z-10 w-[158px] shrink-0 transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
-            isCoalescing ? "opacity-65" : "opacity-100"
-          }`}
+          className="modus-nav-fg-github relative z-10 w-[158px] shrink-0"
         >
           <a
             href="https://github.com/Karelaking"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="GitHub Open Source by Karelaking (opens in a new tab)"
-            className={cn(
-              buttonVariants(),
-              "h-9 w-[158px] justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium text-brand-purple-foreground shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            )}
+            className="inline-flex h-9 w-[158px] items-center justify-center gap-1.5 rounded-full bg-transparent px-3.5 text-xs font-medium whitespace-nowrap text-brand-purple-foreground outline-none transition-opacity hover:text-brand-purple-foreground hover:opacity-90 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <PikaIcon
               icon={GithubIcon}
@@ -163,7 +144,7 @@ export function BackToTopLaunchButton() {
         className="pointer-events-none absolute inset-0 flex items-center justify-center"
       >
         <span
-          className={`size-11 rounded-full bg-brand-purple/45 transition-transform duration-500 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
+          className={`size-11 rounded-full bg-brand-purple/45 transition-[scale] duration-500 ease-[cubic-bezier(0.32,0.08,0.24,1)] motion-reduce:transition-none ${
             hovered ? "scale-110" : "scale-100"
           }`}
         />

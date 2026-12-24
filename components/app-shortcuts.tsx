@@ -2,43 +2,24 @@
 
 import * as React from "react";
 import type { ReactElement } from "react";
-import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 
 import { useTheme } from "@/components/theme-provider";
-import { PikaIcon } from "@pikaicons/react";
-import {
-  File02Icon,
-  HomeSimpleIcon,
-  LayerThreeIcon,
-  MapIcon,
-  MoonIcon,
-  SearchIcon,
-  SunIcon,
-} from "@pikaicons/core-free";
 
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+const AppShortcutsDialog = dynamic(
+  () => import("@/components/app-shortcuts-dialog").then((mod) => mod.AppShortcutsDialog),
+  { ssr: false },
+);
 
 /**
- * App-wide command menu and keyboard shortcuts. Keeps navigation and theme
- * switching reachable from every route without duplicating workspace state.
+ * App-wide keyboard shortcut listener. The `cmdk` CommandDialog chunk is loaded
+ * lazily only when the user first opens the command menu (Ctrl/Cmd+K), keeping it
+ * off the initial main-thread bundle on every route.
  */
-export function AppShortcuts(): ReactElement {
-  const router = useRouter();
+export function AppShortcuts(): ReactElement | null {
   const { resolvedTheme, setTheme } = useTheme();
   const [commandOpen, setCommandOpen] = React.useState(false);
-
-  const runCommand = React.useCallback((action: () => void) => {
-    setCommandOpen(false);
-    action();
-  }, []);
+  const [hasOpened, setHasOpened] = React.useState(false);
 
   React.useEffect(() => {
     const isEditableTarget = (target: EventTarget | null) => {
@@ -49,6 +30,7 @@ export function AppShortcuts(): ReactElement {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setHasOpened(true);
         setCommandOpen((open) => !open);
         return;
       }
@@ -67,77 +49,7 @@ export function AppShortcuts(): ReactElement {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [resolvedTheme, setTheme]);
 
-  return (
-    <CommandDialog
-      open={commandOpen}
-      onOpenChange={setCommandOpen}
-      title="Command menu"
-      description="Search pages, navigate workspace areas, or change appearance."
-    >
-      <Command loop>
-        <CommandInput placeholder="Type a command or search…" />
-        <CommandList>
-          <CommandEmpty>No matching commands found.</CommandEmpty>
-          <CommandGroup heading="Workspace">
-            <CommandItem value="home" onSelect={() => runCommand(() => router.push("/home"))}>
-              <PikaIcon icon={HomeSimpleIcon} className="size-4" aria-hidden="true" />
-              <span>Home</span>
-            </CommandItem>
-            <CommandItem
-              value="library"
-              onSelect={() => runCommand(() => router.push("/library"))}
-            >
-              <PikaIcon icon={File02Icon} className="size-4" aria-hidden="true" />
-              <span>Library</span>
-            </CommandItem>
-            <CommandItem
-              value="canvas"
-              onSelect={() => runCommand(() => router.push("/canvas"))}
-            >
-              <PikaIcon icon={LayerThreeIcon} className="size-4" aria-hidden="true" />
-              <span>Canvas</span>
-            </CommandItem>
-            <CommandItem
-              value="map"
-              onSelect={() => runCommand(() => router.push("/map"))}
-            >
-              <PikaIcon icon={MapIcon} className="size-4" aria-hidden="true" />
-              <span>Knowledge map</span>
-            </CommandItem>
-          </CommandGroup>
-          <CommandGroup heading="Appearance">
-            <CommandItem
-              value="search pages"
-              onSelect={() =>
-                runCommand(() => {
-                  router.push("/library");
-                  window.setTimeout(() => {
-                    document
-                      .querySelector<HTMLButtonElement>('[aria-label="Search pages"]')
-                      ?.click();
-                  }, 0);
-                })
-              }
-            >
-              <PikaIcon icon={SearchIcon} className="size-4" aria-hidden="true" />
-              <span>Search pages</span>
-            </CommandItem>
-            <CommandItem
-              value="toggle theme"
-              onSelect={() =>
-                runCommand(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))
-              }
-            >
-              <PikaIcon
-                icon={resolvedTheme === "dark" ? SunIcon : MoonIcon}
-                className="size-4"
-                aria-hidden="true"
-              />
-              <span>Switch to {resolvedTheme === "dark" ? "light" : "dark"} theme</span>
-            </CommandItem>
-          </CommandGroup>
-        </CommandList>
-      </Command>
-    </CommandDialog>
-  );
+  if (!hasOpened) return null;
+
+  return <AppShortcutsDialog open={commandOpen} onOpenChange={setCommandOpen} />;
 }

@@ -1643,7 +1643,7 @@ export function DatabaseWorkspace({
                 key={`${n.id}-${idx}`}
                 type="button"
                 onClick={() => setFilterOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-purple/30 bg-brand-purple-soft/60 px-2.5 py-0.5 font-medium text-brand-purple hover:bg-brand-purple-soft"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-brand-purple/30 bg-brand-purple-soft/60 px-2 py-0.5 font-medium text-brand-purple hover:bg-brand-purple-soft"
               >
                 <PikaIcon icon={FilterFunnelIcon} className="size-3" />
                 <span>{label}</span>
@@ -1664,7 +1664,7 @@ export function DatabaseWorkspace({
                     ),
                   })
                 }
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground hover:border-brand-purple/40"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 font-medium text-foreground hover:border-brand-purple/40"
               >
                 <PikaIcon icon={s.desc ? ArrowDownIcon : ArrowUpIcon} className="size-3" />
                 <span>{prop.name}</span>

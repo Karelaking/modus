@@ -222,7 +222,13 @@ export function PageIconPickerPopover({
     setQuery("");
     const el = scrollRef.current?.querySelector(`[data-emoji-cat="${id}"]`);
     if (el instanceof HTMLElement) {
-      el.scrollIntoView({ block: "start", behavior: "smooth" });
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({
+        block: "start",
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
     }
   };
 
@@ -295,6 +301,7 @@ export function PageIconPickerPopover({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && query.trim()) {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       selectIconAndRemember(query);
                     }
                   }}
@@ -342,7 +349,8 @@ export function PageIconPickerPopover({
                           onClick={() => selectIconAndRemember(entry.char)}
                           className={cn(
                             "modus-page-icon-glyph flex size-8 cursor-pointer items-center justify-center rounded-md text-[21px] transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple",
-                            icon === entry.char && "bg-brand-purple-soft ring-1 ring-brand-purple/40",
+                            icon === entry.char &&
+                              "bg-brand-purple-soft ring-1 ring-brand-purple/40",
                           )}
                         >
                           {entry.char}
@@ -397,7 +405,8 @@ export function PageIconPickerPopover({
                             onClick={() => selectIconAndRemember(entry.char)}
                             className={cn(
                               "modus-page-icon-glyph flex size-8 cursor-pointer items-center justify-center rounded-md text-[21px] transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand-purple",
-                              icon === entry.char && "bg-brand-purple-soft ring-1 ring-brand-purple/40",
+                              icon === entry.char &&
+                                "bg-brand-purple-soft ring-1 ring-brand-purple/40",
                             )}
                           >
                             {entry.char}
@@ -502,6 +511,7 @@ export function PageIconPickerPopover({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && query.trim()) {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       selectIconAndRemember(query);
                     }
                   }}
@@ -520,9 +530,7 @@ export function PageIconPickerPopover({
                   Use
                 </Button>
               </div>
-              {customIconError && (
-                <p className="text-[11px] text-destructive">{customIconError}</p>
-              )}
+              {customIconError && <p className="text-[11px] text-destructive">{customIconError}</p>}
             </div>
           </div>
         )}
@@ -764,7 +772,9 @@ export function PageCoverPickerPopover({
                       }}
                       style={{ background: preset.css }}
                       className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                        active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
+                        active
+                          ? "border-brand-purple ring-2 ring-brand-purple/45"
+                          : "border-border/70"
                       }`}
                     />
                   );
@@ -790,7 +800,9 @@ export function PageCoverPickerPopover({
                       }}
                       style={{ background: preset.css }}
                       className={`h-9 cursor-pointer rounded-md border transition-shadow focus-visible:outline-2 focus-visible:outline-brand-purple ${
-                        active ? "border-brand-purple ring-2 ring-brand-purple/45" : "border-border/70"
+                        active
+                          ? "border-brand-purple ring-2 ring-brand-purple/45"
+                          : "border-border/70"
                       }`}
                     />
                   );
@@ -801,7 +813,10 @@ export function PageCoverPickerPopover({
             {coverDisplay?.kind === "image" && (
               <div className="space-y-1.5 border-t border-border pt-2.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <label htmlFor="modus-cover-position" className="font-medium text-muted-foreground">
+                  <label
+                    htmlFor="modus-cover-position"
+                    className="font-medium text-muted-foreground"
+                  >
                     Vertical position
                   </label>
                   <span className="font-mono text-foreground">{coverPosition}%</span>
@@ -876,6 +891,7 @@ export function PageCoverPickerPopover({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     applyUrl();
                   }
                 }}
@@ -994,6 +1010,7 @@ export function PagePropertiesPanel({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       commitDraft(prop.key);
                       e.currentTarget.blur();
                     }
@@ -1024,6 +1041,7 @@ export function PagePropertiesPanel({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               handleAddProperty();
             }
           }}
@@ -1037,6 +1055,7 @@ export function PagePropertiesPanel({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               handleAddProperty();
             }
           }}

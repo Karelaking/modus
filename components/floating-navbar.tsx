@@ -17,7 +17,7 @@ import {
 
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -83,56 +83,107 @@ function NavLabel({ compact, icon, label }: { compact: boolean; icon: NavIcon; l
   );
 }
 
+/**
+ * Coalescing liquid water-droplet swap between ThemeToggle and GitHub inside Pill 3.
+ * Driven by CSS transitions + inline SVG metaball filter for zero JS animation-frame overhead,
+ * while respecting `prefers-reduced-motion: reduce`.
+ */
 function LiquidActionPair({ compact }: { compact: boolean }) {
-  const actionPairRef = React.useRef<HTMLDivElement>(null);
+  const gooFilterId = `nav-liquid-goo-${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [swapped, setSwapped] = React.useState(false);
+  const [isCoalescing, setIsCoalescing] = React.useState(false);
+  const swappedRef = React.useRef(false);
+  const timerRef = React.useRef<number | null>(null);
+
+  const triggerSwap = (nextSwapped: boolean) => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    if (swappedRef.current === nextSwapped) return;
+    swappedRef.current = nextSwapped;
+    setSwapped(nextSwapped);
+    setIsCoalescing(true);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setIsCoalescing(false);
+    }, 720);
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div
-      ref={actionPairRef}
-      className={`relative isolate flex h-13.5 shrink-0 items-center gap-1.5 transition-[width] ${NAV_MOTION} ${
+      data-compact={compact ? "true" : "false"}
+      data-swapped={swapped ? "true" : "false"}
+      data-coalescing={isCoalescing ? "true" : "false"}
+      onMouseLeave={() => triggerSwap(false)}
+      className={`modus-nav-pair relative flex h-13.5 shrink-0 items-center gap-1.5 transition-[width] ${NAV_MOTION} ${
         compact ? "w-28.5" : "w-44 max-sm:w-28.5"
       }`}
     >
-      <WebGlLiquidGlass containerRef={actionPairRef} mode="actions" />
+      {/* Inline SVG metaball filter for liquid droplet coalescence */}
+      <svg aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden">
+        <defs>
+          <filter id={gooFilterId} x="-15%" y="-25%" width="130%" height="150%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
+            <feColorMatrix
+              in="blur"
+              mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+            />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* Layer A: Liquid metaball droplet backgrounds (smooth GPU transform + keyframe squish) */}
       <div
-        data-liquid-action
-        className="group/theme-action relative flex size-13.5 shrink-0 items-center justify-center [&_button]:relative [&_button]:z-30 [&_button]:size-13.5"
+        aria-hidden="true"
+        style={{ filter: isCoalescing ? `url(#${gooFilterId})` : "none" }}
+        className="pointer-events-none absolute inset-0 flex items-center gap-1.5"
       >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 rounded-full bg-secondary transition-colors group-hover/theme-action:bg-secondary/80 group-focus-within/theme-action:bg-secondary/80 motion-reduce:transition-none"
+        <div className="modus-nav-drop-theme size-13.5 shrink-0 rounded-full bg-secondary" />
+        <div
+          className={`modus-nav-drop-github h-13.5 shrink-0 rounded-full bg-primary ${
+            compact ? "w-13.5" : "w-29 max-sm:w-13.5"
+          }`}
         />
+      </div>
+
+      {/* Layer B: Crisp foreground ThemeToggle + GitHub controls */}
+      <div className="modus-nav-fg-theme relative z-10 flex size-13.5 shrink-0 items-center justify-center [&_button]:size-13.5 [&_button]:hover:bg-transparent">
         <ThemeToggle iconClassName="size-6" />
       </div>
 
       <div
-        data-liquid-action
-        className={`group/github-action relative h-13.5 shrink-0 transition-[width] ${NAV_MOTION} ${
+        onMouseEnter={() => triggerSwap(true)}
+        className={`modus-nav-fg-github relative z-10 h-13.5 shrink-0 ${
           compact ? "w-13.5" : "w-29 max-sm:w-13.5"
         }`}
       >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 rounded-full bg-primary transition-colors group-hover/github-action:bg-primary/90 group-focus-within/github-action:bg-primary/90 motion-reduce:transition-none"
-        />
         <a
           href="https://github.com/Karelaking/modus"
           target="_blank"
           rel="noopener noreferrer"
           aria-label="GitHub repository (opens in a new tab)"
-          className={cn(
-            buttonVariants({ variant: "ghost" }),
-            `relative z-30 w-full justify-center rounded-full bg-transparent text-sm font-medium text-primary-foreground shadow-none transition-[padding,gap,height] hover:bg-transparent hover:brightness-110 focus-visible:ring-ring/70 dark:hover:bg-transparent [&_svg]:relative [&_svg]:z-30 [&_span]:relative [&_span]:z-30 ${NAV_MOTION} ${
-              compact ? "h-13.5 gap-0 px-0" : "h-13.5 gap-2 px-4 max-sm:gap-0 max-sm:px-0"
-            }`,
-          )}
+          className={`relative z-10 inline-flex w-full items-center justify-center rounded-full bg-transparent text-sm font-medium whitespace-nowrap text-primary-foreground outline-none transition-[padding,gap,height,opacity] hover:text-primary-foreground hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/70 ${NAV_MOTION} ${
+            compact ? "h-13.5 gap-0 px-0" : "h-13.5 gap-2 px-4 max-sm:gap-0 max-sm:px-0"
+          }`}
         >
           <PikaIcon icon={GithubIcon} className="size-6 shrink-0" aria-hidden="true" />
           <span
             className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] [text-box:trim-both_cap_alphabetic] ${NAV_MOTION} ${
-              compact
-                ? "max-w-0 opacity-0"
-                : "max-w-13 opacity-100 max-sm:max-w-0 max-sm:opacity-0"
+              compact ? "max-w-0 opacity-0" : "max-w-13 opacity-100 max-sm:max-w-0 max-sm:opacity-0"
             }`}
           >
             GitHub
@@ -156,23 +207,44 @@ export function FloatingNavbar() {
 
   // Scrolling down past a small threshold collapses the bar to icons;
   // scrolling up (or returning near the top) expands the labels again.
-  // Hysteresis on direction changes keeps it from flickering mid-gesture.
+  // Hysteresis + rAF throttling keeps scroll ticks off the main thread.
   React.useEffect(() => {
     let lastY = window.scrollY;
-    const onScroll = () => {
+    let currentCompact = false;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
       const y = window.scrollY;
+      let nextCompact = currentCompact;
       if (y <= 8) {
-        setCompact(false);
+        nextCompact = false;
       } else if (y > lastY + 6 && y > 140) {
-        setCompact(true);
+        nextCompact = true;
       } else if (y < lastY - 6) {
-        setCompact(false);
+        nextCompact = false;
       }
       lastY = y;
+      if (nextCompact !== currentCompact) {
+        currentCompact = nextCompact;
+        setCompact(nextCompact);
+      }
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(update);
+    };
+
+    if (lastY > 140) {
+      currentCompact = true;
+      setCompact(true);
+    }
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (
@@ -180,7 +252,7 @@ export function FloatingNavbar() {
       <div
         ref={navRef}
         data-liquid-glass-nav
-        className={`relative mx-auto flex w-fit max-w-full items-center justify-center gap-2.5 sm:gap-4`}
+        className="relative mx-auto flex w-fit max-w-full items-center justify-center gap-12 sm:gap-10 lg:gap-4"
       >
         <WebGlLiquidGlass containerRef={navRef} mode="surfaces" />
 

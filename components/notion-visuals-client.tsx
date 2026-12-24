@@ -132,7 +132,8 @@ function ButtonFlightLayer({
           : Math.round(secRect.left - btnRect.left - 12);
         const sy = Math.round(secRect.bottom - btnRect.top - 12);
         const landX = Math.min(Math.round(btnRect.width * 0.36), 68);
-        setFlightPath(buildCornerFlightPath(sx, sy, landX));
+        const nextPath = buildCornerFlightPath(sx, sy, landX);
+        setFlightPath((prev) => (prev === nextPath ? prev : nextPath));
       });
     };
 
@@ -193,7 +194,7 @@ function ButtonFlightLayer({
             }
           >
             <div
-              className={`transition-transform duration-300 ease-out motion-reduce:transition-none ${
+              className={`transition-[translate,rotate] duration-300 ease-out motion-reduce:transition-none ${
                 hovered ? "-translate-y-0.5 -rotate-4" : ""
               }`}
             >
@@ -259,7 +260,7 @@ export function HeroCtaWithPlanes() {
           aria-label="Open your local vault"
           className={cn(
             buttonVariants(),
-            "relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 sm:text-base",
+            "relative z-10 h-11 gap-2.5 rounded-full bg-brand-purple px-6 text-sm font-medium text-brand-purple-foreground shadow-sm hover:bg-brand-purple/90 has-data-[icon=inline-start]:pl-6 sm:text-base",
           )}
         >
           <PikaIcon
@@ -288,7 +289,7 @@ export function HeroCtaWithPlanes() {
           aria-label="See how the workspace works"
           className={cn(
             buttonVariants({ variant: "outline" }),
-            "relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground sm:bg-card/85 sm:text-base",
+            "relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground has-data-[icon=inline-start]:pl-6 sm:bg-card/85 sm:text-base",
           )}
         >
           <PikaIcon

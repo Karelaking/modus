@@ -933,9 +933,7 @@ export function DbTableView({
               className={`flex min-h-9.5 shrink-0 items-center border-r border-border/45 px-2.5 py-1 ${
                 isWrapped ? "whitespace-normal" : "overflow-hidden"
               } ${
-                isFrozen
-                  ? "sticky z-10 bg-background group-hover:bg-surface/40"
-                  : ""
+                isFrozen ? "sticky z-10 bg-background group-hover:bg-surface/40" : ""
               } ${prop && DB_READONLY_PROPS.has(prop.type) ? "bg-surface/20" : ""} ${
                 inCellRange ? "ring-1 ring-inset ring-foreground/30 bg-surface/55" : ""
               }`}
@@ -1250,11 +1248,7 @@ export function DbTableView({
                     }}
                     className={`group/th relative flex h-9 shrink-0 items-center border-r border-border/45 select-none ${
                       isSelect ? "justify-center" : "justify-between px-2.5"
-                    } ${
-                      isFrozen
-                        ? "sticky z-30 bg-background"
-                        : ""
-                    }`}
+                    } ${isFrozen ? "sticky z-30 bg-background" : ""}`}
                   >
                     {flexRender(header.column.columnDef.header, header.getContext())}
                     {prop && (

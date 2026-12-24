@@ -36,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -48,7 +49,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Switch } from "@/components/ui/switch";
 import {
   PageCoverPickerPopover,
   PageIconPickerPopover,
@@ -57,10 +57,7 @@ import {
 } from "@/components/vault/page-customization";
 import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
-import {
-  extractDocumentStats,
-  parseMarkdownToDocument,
-} from "@/lib/markdown-blocks";
+import { extractDocumentStats, parseMarkdownToDocument } from "@/lib/markdown-blocks";
 import { stripVaultExtension } from "@/lib/modus-canvas";
 import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
 import { getVisiblePageTitle, isPageIdFileName } from "@/lib/modus-routes";
@@ -120,6 +117,8 @@ export interface BlockEditorProps {
   onDuplicatePage?: (file: VaultFileRecord) => void;
   onRenameMovePage?: (file: VaultFileRecord) => void;
   onMoveToFolder?: (file: VaultFileRecord, targetFolder: string) => Promise<void> | void;
+  /** Open the Move to folder picker once when a freshly created page mounts. */
+  autoOpenMoveTo?: boolean;
   onDeletePage?: (file: VaultFileRecord) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
@@ -201,6 +200,7 @@ function BlockEditorSession({
   onDuplicatePage,
   onRenameMovePage,
   onMoveToFolder,
+  autoOpenMoveTo = false,
   onDeletePage,
   onCreateStandaloneNote,
   onUpdateExternalFile,
@@ -221,8 +221,16 @@ function BlockEditorSession({
   const [coverPickerOpen, setCoverPickerOpen] = React.useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = React.useState(false);
   const [menuSearch, setMenuSearch] = React.useState("");
-  const [copiedLink, setCopiedLink] = React.useState(false);
-  const [copiedContents, setCopiedContents] = React.useState(false);
+  const [linkCopyState, setLinkCopyState] = React.useState<"idle" | "copied" | "failed">("idle");
+  const [contentsCopyState, setContentsCopyState] = React.useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
+  const [copyAnnouncement, setCopyAnnouncement] = React.useState("");
+  const copyTimersRef = React.useRef<{ link: number | null; contents: number | null }>({
+    link: null,
+    contents: null,
+  });
+  const lastCopyMessageRef = React.useRef("");
   const [propertiesOpen, setPropertiesOpen] = React.useState(false);
   const [repositionMode, setRepositionMode] = React.useState(false);
   const [dragPosition, setDragPosition] = React.useState<number | null>(null);
@@ -231,6 +239,8 @@ function BlockEditorSession({
   const [iconUploading, setIconUploading] = React.useState(false);
   const [iconUploadError, setIconUploadError] = React.useState<string | null>(null);
   const [movingFolder, setMovingFolder] = React.useState(false);
+  const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
+  const autoOpenMoveToAtRef = React.useRef(0);
 
   const availableFolders = React.useMemo(() => {
     const unique = new Set<string>();
@@ -256,6 +266,7 @@ function BlockEditorSession({
       setMovingFolder(true);
       try {
         await onMoveToFolder(file, targetFolder);
+        setMoveMenuOpen(false);
       } finally {
         setMovingFolder(false);
       }
@@ -334,9 +345,21 @@ function BlockEditorSession({
   React.useLayoutEffect(() => {
     const el = titleInputRef.current;
     if (!el) return;
+    if (typeof CSS !== "undefined" && CSS.supports("field-sizing", "content")) {
+      el.style.height = "";
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [titleDraft, viewMode]);
+
+  React.useEffect(() => {
+    const timers = copyTimersRef.current;
+    return () => {
+      if (timers.link !== null) window.clearTimeout(timers.link);
+      if (timers.contents !== null) window.clearTimeout(timers.contents);
+    };
+  }, []);
 
   const handleConfirmMultiLinks = React.useCallback(
     (selectedFiles: VaultFileRecord[]) => {
@@ -384,32 +407,82 @@ function BlockEditorSession({
   const effectiveFontSize = pageStyle.smallText ? "sm" : settings.fontSize;
   const containerWidthClass = effectiveWidth === "wide" ? "max-w-5xl" : "max-w-[720px]";
   const isPageLocked = pageStyle.locked;
+
+  const autoOpenMoveToDoneRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!autoOpenMoveTo || isPageLocked || autoOpenMoveToDoneRef.current) return;
+    const timer = setTimeout(() => {
+      autoOpenMoveToDoneRef.current = true;
+      autoOpenMoveToAtRef.current = Date.now();
+      setMoveMenuOpen(true);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [autoOpenMoveTo, isPageLocked, file.path]);
+
+  React.useEffect(() => {
+    if (autoOpenMoveTo) return;
+    const frame = requestAnimationFrame(() => setMoveMenuOpen(false));
+    return () => cancelAnimationFrame(frame);
+  }, [autoOpenMoveTo]);
+
+  // Vault hydration can shift editor focus right after a new page opens, which would dismiss
+  // the auto-opened folder picker before the user sees it. Ignore focus/outside dismissals
+  // during that brief handoff, but always honor explicit user dismissal or folder selection.
+  const handleMoveMenuOpenChange = React.useCallback(
+    (open: boolean, details?: { reason?: string }) => {
+      if (
+        !open &&
+        Date.now() - autoOpenMoveToAtRef.current < 1500 &&
+        (details?.reason === "focus-out" || details?.reason === "outside-press")
+      ) {
+        return;
+      }
+      setMoveMenuOpen(open);
+    },
+    [],
+  );
+
   const editedLabel = React.useMemo(() => formatRelativeEdited(file.updatedAt), [file.updatedAt]);
   const lastEditedTimestamp = React.useMemo(
     () => formatLastEditedTimestamp(file.updatedAt),
     [file.updatedAt],
   );
 
+  const reportCopy = React.useCallback((kind: "link" | "contents", ok: boolean) => {
+    const setState = kind === "link" ? setLinkCopyState : setContentsCopyState;
+    const existing = copyTimersRef.current[kind];
+    if (existing !== null) window.clearTimeout(existing);
+    setState(ok ? "copied" : "failed");
+    let message = ok ? (kind === "link" ? "Link copied" : "Contents copied") : "Copy failed";
+    if (message === lastCopyMessageRef.current) message += "\u00A0";
+    lastCopyMessageRef.current = message;
+    setCopyAnnouncement("");
+    requestAnimationFrame(() => setCopyAnnouncement(message));
+    copyTimersRef.current[kind] = window.setTimeout(() => {
+      setState("idle");
+      setCopyAnnouncement("");
+      copyTimersRef.current[kind] = null;
+    }, 2000);
+  }, []);
+
   const handleCopyPageLink = React.useCallback(async () => {
     if (typeof window === "undefined") return;
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
+      reportCopy("link", true);
     } catch {
-      // Clipboard unavailable (e.g. non-secure context)
+      reportCopy("link", false);
     }
-  }, []);
+  }, [reportCopy]);
 
   const handleCopyPageContents = React.useCallback(async () => {
     try {
       await navigator.clipboard.writeText(rawSourceRef.current);
-      setCopiedContents(true);
-      window.setTimeout(() => setCopiedContents(false), 1800);
+      reportCopy("contents", true);
     } catch {
-      // Clipboard unavailable
+      reportCopy("contents", false);
     }
-  }, []);
+  }, [reportCopy]);
 
   const handleUndoAction = React.useCallback(() => {
     const editable = editorColumnRef.current?.querySelector('.bn-editor [contenteditable="true"]');
@@ -743,7 +816,7 @@ function BlockEditorSession({
 
             <div className="flex items-center gap-0.5">
               {onMoveToFolder && (
-                <DropdownMenu>
+                <DropdownMenu open={moveMenuOpen} onOpenChange={handleMoveMenuOpenChange}>
                   <DropdownMenuTrigger
                     render={
                       <Button
@@ -861,17 +934,42 @@ function BlockEditorSession({
                 variant="ghost"
                 size="sm"
                 onClick={() => void handleCopyPageLink()}
-                aria-label={copiedLink ? "Copied link" : "Copy link"}
                 title="Copy page link"
                 className="h-7 gap-1.5 rounded-md px-2 text-[12px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:min-h-10"
               >
                 <PikaIcon
-                  icon={copiedLink ? CheckTickCircleIcon : CopyIcon}
-                  className={cn("size-3.5", copiedLink && "text-success")}
+                  icon={
+                    linkCopyState === "copied"
+                      ? CheckTickCircleIcon
+                      : linkCopyState === "failed"
+                        ? AlertCircleIcon
+                        : CopyIcon
+                  }
+                  className={cn(
+                    "size-3.5",
+                    linkCopyState === "copied" && "text-success",
+                    linkCopyState === "failed" && "text-destructive",
+                  )}
                   aria-hidden="true"
                 />
-                <span className="hidden sm:inline">{copiedLink ? "Copied" : "Copy link"}</span>
+                <span className="hidden sm:inline">
+                  {linkCopyState === "copied"
+                    ? "Copied"
+                    : linkCopyState === "failed"
+                      ? "Copy failed"
+                      : "Copy link"}
+                </span>
+                <span className="sr-only sm:hidden">
+                  {linkCopyState === "copied"
+                    ? "Copied"
+                    : linkCopyState === "failed"
+                      ? "Copy failed"
+                      : "Copy link"}
+                </span>
               </Button>
+              <span role="status" className="sr-only">
+                {copyAnnouncement}
+              </span>
 
               <Button
                 type="button"
@@ -956,14 +1054,27 @@ function BlockEditorSession({
                     >
                       <span className="flex items-center gap-2.5">
                         <PikaIcon
-                          icon={copiedLink ? CheckTickCircleIcon : LinkChainHorizontalIcon}
+                          icon={
+                            linkCopyState === "copied"
+                              ? CheckTickCircleIcon
+                              : linkCopyState === "failed"
+                                ? AlertCircleIcon
+                                : LinkChainHorizontalIcon
+                          }
                           className={cn(
                             "size-4 text-muted-foreground",
-                            copiedLink && "text-success",
+                            linkCopyState === "copied" && "text-success",
+                            linkCopyState === "failed" && "text-destructive",
                           )}
                           aria-hidden="true"
                         />
-                        <span>{copiedLink ? "Link copied" : "Copy link"}</span>
+                        <span>
+                          {linkCopyState === "copied"
+                            ? "Link copied"
+                            : linkCopyState === "failed"
+                              ? "Copy failed"
+                              : "Copy link"}
+                        </span>
                       </span>
                       <span className="text-[11px] text-muted-foreground/80">Ctrl+Alt+L</span>
                     </DropdownMenuItem>
@@ -979,14 +1090,27 @@ function BlockEditorSession({
                     >
                       <span className="flex items-center gap-2.5">
                         <PikaIcon
-                          icon={copiedContents ? CheckTickCircleIcon : ClipboardCheckIcon}
+                          icon={
+                            contentsCopyState === "copied"
+                              ? CheckTickCircleIcon
+                              : contentsCopyState === "failed"
+                                ? AlertCircleIcon
+                                : ClipboardCheckIcon
+                          }
                           className={cn(
                             "size-4 text-muted-foreground",
-                            copiedContents && "text-success",
+                            contentsCopyState === "copied" && "text-success",
+                            contentsCopyState === "failed" && "text-destructive",
                           )}
                           aria-hidden="true"
                         />
-                        <span>{copiedContents ? "Contents copied" : "Copy page contents"}</span>
+                        <span>
+                          {contentsCopyState === "copied"
+                            ? "Contents copied"
+                            : contentsCopyState === "failed"
+                              ? "Copy failed"
+                              : "Copy page contents"}
+                        </span>
                       </span>
                     </DropdownMenuItem>
                   )}
@@ -1140,107 +1264,53 @@ function BlockEditorSession({
                           Appearance
                         </div>
                         <div className="flex flex-col gap-0.5">
-                          <div
-                            role="menuitemcheckbox"
-                            aria-checked={pageStyle.smallText}
-                            tabIndex={0}
-                            onClick={() => applyPageStylePatch({ smallText: !pageStyle.smallText })}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                applyPageStylePatch({ smallText: !pageStyle.smallText });
-                              }
-                            }}
-                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
-                          >
-                            <span className="flex items-center gap-2">
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex w-4 justify-center text-[11px] font-medium text-muted-foreground"
-                              >
-                                A↓
-                              </span>
-                              <span>Small text</span>
-                            </span>
-                            <Switch
-                              size="sm"
-                              checked={pageStyle.smallText}
-                              onClick={(e) => e.stopPropagation()}
-                              onCheckedChange={(checked) =>
-                                applyPageStylePatch({ smallText: Boolean(checked) })
-                              }
-                              aria-label="Small text"
-                            />
-                          </div>
-
-                          <div
-                            role="menuitemcheckbox"
-                            aria-checked={effectiveWidth === "wide"}
-                            tabIndex={0}
-                            onClick={() =>
-                              applyPageStylePatch({
-                                pageWidth: effectiveWidth === "wide" ? "readable" : "wide",
-                              })
+                          <DropdownMenuCheckboxItem
+                            closeOnClick={false}
+                            checked={pageStyle.smallText}
+                            onCheckedChange={(checked) =>
+                              applyPageStylePatch({ smallText: Boolean(checked) })
                             }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                applyPageStylePatch({
-                                  pageWidth: effectiveWidth === "wide" ? "readable" : "wide",
-                                });
-                              }
-                            }}
-                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                            className="h-8 rounded-md px-1.5 pr-8 text-[13px]"
                           >
-                            <span className="flex items-center gap-2">
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex w-4 justify-center text-[12px] text-muted-foreground"
-                              >
-                                ↔
-                              </span>
-                              <span>Full width</span>
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex w-4 justify-center text-[11px] font-medium text-muted-foreground"
+                            >
+                              A↓
                             </span>
-                            <Switch
-                              size="sm"
-                              checked={effectiveWidth === "wide"}
-                              onClick={(e) => e.stopPropagation()}
-                              onCheckedChange={(checked) =>
-                                applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
-                              }
-                              aria-label="Full width"
-                            />
-                          </div>
+                            <span>Small text</span>
+                          </DropdownMenuCheckboxItem>
 
-                          <div
-                            role="menuitemcheckbox"
-                            aria-checked={propertiesOpen}
-                            tabIndex={0}
-                            onClick={() => setPropertiesOpen((prev) => !prev)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setPropertiesOpen((prev) => !prev);
-                              }
-                            }}
-                            className="flex h-8 cursor-pointer items-center justify-between rounded-md px-1.5 text-[13px] hover:bg-accent"
+                          <DropdownMenuCheckboxItem
+                            closeOnClick={false}
+                            checked={effectiveWidth === "wide"}
+                            onCheckedChange={(checked) =>
+                              applyPageStylePatch({ pageWidth: checked ? "wide" : "readable" })
+                            }
+                            className="h-8 rounded-md px-1.5 pr-8 text-[13px]"
                           >
-                            <span className="flex items-center gap-2">
-                              <PikaIcon
-                                icon={PaintBrushIcon}
-                                className="size-4 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                              <span>Page properties</span>
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex w-4 justify-center text-[12px] text-muted-foreground"
+                            >
+                              ↔
                             </span>
-                            <Switch
-                              size="sm"
-                              checked={propertiesOpen}
-                              onClick={(e) => e.stopPropagation()}
-                              onCheckedChange={(checked) => setPropertiesOpen(Boolean(checked))}
-                              aria-label="Page properties"
+                            <span>Full width</span>
+                          </DropdownMenuCheckboxItem>
+
+                          <DropdownMenuCheckboxItem
+                            closeOnClick={false}
+                            checked={propertiesOpen}
+                            onCheckedChange={(checked) => setPropertiesOpen(Boolean(checked))}
+                            className="h-8 rounded-md px-1.5 pr-8 text-[13px]"
+                          >
+                            <PikaIcon
+                              icon={PaintBrushIcon}
+                              className="size-4 text-muted-foreground"
+                              aria-hidden="true"
                             />
-                          </div>
+                            <span>Page properties</span>
+                          </DropdownMenuCheckboxItem>
                         </div>
 
                         <DropdownMenuSeparator className="my-1.5" />
@@ -1321,39 +1391,23 @@ function BlockEditorSession({
 
                   <DropdownMenuSeparator className="my-1.5" />
 
-                  {/* Lock page toggle switch */}
+                  {/* Lock page toggle item */}
                   {matchesMenuSearch("lock", "read only", "unlock") && (
-                    <div
-                      role="menuitemcheckbox"
-                      aria-checked={isPageLocked}
-                      tabIndex={0}
-                      onClick={() => applyPageStylePatch({ locked: !isPageLocked })}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          applyPageStylePatch({ locked: !isPageLocked });
-                        }
-                      }}
-                      className="flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-[13px] hover:bg-accent"
+                    <DropdownMenuCheckboxItem
+                      closeOnClick={false}
+                      checked={isPageLocked}
+                      onCheckedChange={(checked) =>
+                        applyPageStylePatch({ locked: Boolean(checked) })
+                      }
+                      className="h-8 rounded-md px-2 pr-8 text-[13px]"
                     >
-                      <span className="flex items-center gap-2.5">
-                        <PikaIcon
-                          icon={isPageLocked ? LockCloseIcon : LockOpenIcon}
-                          className="size-4 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span>Lock page</span>
-                      </span>
-                      <Switch
-                        size="sm"
-                        checked={isPageLocked}
-                        onClick={(e) => e.stopPropagation()}
-                        onCheckedChange={(checked) =>
-                          applyPageStylePatch({ locked: Boolean(checked) })
-                        }
-                        aria-label="Lock page"
+                      <PikaIcon
+                        icon={isPageLocked ? LockCloseIcon : LockOpenIcon}
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
                       />
-                    </div>
+                      <span>Lock page</span>
+                    </DropdownMenuCheckboxItem>
                   )}
 
                   {onDeletePage && matchesMenuSearch("delete", "trash", "remove") && (
@@ -1558,7 +1612,7 @@ function BlockEditorSession({
                   <DropdownMenuSeparator className="my-1.5" />
 
                   {/* Footer metadata matching Image 1 */}
-                  <div className="space-y-0.5 px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
+                  <div className="flex flex-col gap-0.5 px-2 py-1 text-[11.5px] leading-snug text-muted-foreground">
                     <p className="font-medium text-muted-foreground">Last edited</p>
                     <p className="truncate text-foreground/75">{vaultName || "Local vault"}</p>
                     <p>{lastEditedTimestamp}</p>
@@ -1577,159 +1631,134 @@ function BlockEditorSession({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div ref={scrollContainerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {/* Full-bleed edge-to-edge cover banner (spans entire editor pane width) */}
-          {viewMode !== "source" && coverDisplay && (
-            <div
-              className={cn(
-                "group/cover relative h-60 w-full shrink-0 overflow-hidden bg-surface sm:h-67 md:h-75",
-                repositionMode && coverDisplay.kind === "image" && "cursor-ns-resize touch-none",
-              )}
-              style={coverDisplay.kind === "image" ? undefined : { background: coverDisplay.css }}
-              onPointerDown={handleCoverPointerDown}
-              onPointerMove={handleCoverPointerMove}
-              onPointerUp={handleCoverPointerUp}
-              onPointerCancel={handleCoverPointerUp}
-            >
-              {coverDisplay.kind === "image" && resolvedCoverUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={resolvedCoverUrl}
-                  alt=""
-                  draggable={false}
-                  className="pointer-events-none size-full object-cover"
-                  style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
-                />
-              )}
-              {repositionMode && coverDisplay.kind === "image" && (
-                <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center px-3">
-                  <span className="rounded-md bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
-                    Drag image to reposition
-                  </span>
-                </div>
-              )}
-              <div className="absolute top-3 right-3 flex items-center gap-1.5 sm:right-5">
-                {repositionMode && coverDisplay.kind === "image" && (
-                  <div className="flex items-center gap-2 rounded-md border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
-                    <label htmlFor="modus-inline-cover-position" className="sr-only">
-                      Cover vertical position
-                    </label>
-                    <input
-                      id="modus-inline-cover-position"
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={effectiveCoverPosition}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        dragPositionRef.current = next;
-                        setDragPosition(next);
-                        applyPageStylePatch({ coverPosition: next });
-                      }}
-                      className="h-1.5 w-24 cursor-pointer accent-white"
-                    />
-                    <span className="font-mono">{effectiveCoverPosition}%</span>
-                    <button
-                      type="button"
-                      onClick={() => setRepositionMode(false)}
-                      className="min-h-6 cursor-pointer rounded px-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-white"
-                    >
-                      Done
-                    </button>
-                  </div>
-                )}
-                <div
-                  className={cn(
-                    "flex items-center divide-x divide-white/15 overflow-hidden rounded-md border border-white/15 bg-black/65 text-[12px] font-medium text-white backdrop-blur-sm transition-opacity",
-                    repositionMode
-                      ? "opacity-100"
-                      : "opacity-0 focus-within:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100",
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setCoverPickerOpen(true)}
-                    className="inline-flex min-h-7 cursor-pointer items-center px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                  >
-                    Change
-                  </button>
-                  {coverDisplay.kind === "image" && (
-                    <button
-                      type="button"
-                      onClick={() => setRepositionMode((v) => !v)}
-                      title={repositionMode ? "Finish repositioning" : "Reposition cover"}
-                      className="inline-flex min-h-7 cursor-pointer items-center gap-1 px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                    >
-                      <span>{repositionMode ? "Done" : "Reposition"}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      applyPageStylePatch({ cover: null });
-                      setRepositionMode(false);
-                    }}
-                    aria-label="Remove cover"
-                    title="Remove cover"
-                    className="inline-flex min-h-7 cursor-pointer items-center px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-                  >
-                    <PikaIcon icon={DeleteDustbin01Icon} className="size-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div
-            className={cn(
-              "group/page-top mx-auto flex w-full flex-1 flex-col px-2 pb-10 sm:px-4",
-              containerWidthClass,
-              coverDisplay && viewMode !== "source" ? "pt-0" : "pt-10 sm:pt-14",
-            )}
-          >
-            {viewMode !== "source" && (
+            {/* Full-bleed edge-to-edge cover banner (spans entire editor pane width) */}
+            {viewMode !== "source" && coverDisplay && (
               <div
                 className={cn(
-                  "relative",
-                  (pageStyle.icon || coverDisplay) && "modus-page-decorated",
+                  "group/cover relative h-60 w-full shrink-0 overflow-hidden bg-surface sm:h-67 md:h-75",
+                  repositionMode && coverDisplay.kind === "image" && "cursor-ns-resize touch-pan-x",
                 )}
+                style={coverDisplay.kind === "image" ? undefined : { background: coverDisplay.css }}
+                onPointerDown={handleCoverPointerDown}
+                onPointerMove={handleCoverPointerMove}
+                onPointerUp={handleCoverPointerUp}
+                onPointerCancel={handleCoverPointerUp}
               >
-                <div className="flex items-end justify-between gap-2 px-3 sm:px-4">
-                  <div
-                    className={cn("min-w-0", coverDisplay && pageStyle.icon ? "-mt-10" : "pt-3")}
-                  >
-                    {pageStyle.icon ? (
-                      <PageIconPickerPopover
-                        icon={pageStyle.icon}
-                        onSelect={(icon) => applyPageStylePatch({ icon })}
-                        onRemove={() => applyPageStylePatch({ icon: null })}
-                        onUpload={handleUploadIcon}
-                        uploading={iconUploading}
-                        uploadError={iconUploadError}
-                        open={iconPickerOpen}
-                        onOpenChange={(next) => {
-                          setIconPickerOpen(next);
-                          if (next) setIconUploadError(null);
+                {coverDisplay.kind === "image" && resolvedCoverUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={resolvedCoverUrl}
+                    alt=""
+                    draggable={false}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="pointer-events-none size-full object-cover"
+                    style={{ objectPosition: `center ${effectiveCoverPosition}%` }}
+                  />
+                )}
+                {repositionMode && coverDisplay.kind === "image" && (
+                  <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center px-3">
+                    <span className="rounded-md bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+                      Drag image to reposition
+                    </span>
+                  </div>
+                )}
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 sm:right-5">
+                  {repositionMode && coverDisplay.kind === "image" && (
+                    <div className="flex items-center gap-2 rounded-md border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] text-white backdrop-blur-sm">
+                      <label htmlFor="modus-inline-cover-position" className="sr-only">
+                        Cover vertical position
+                      </label>
+                      <input
+                        id="modus-inline-cover-position"
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={effectiveCoverPosition}
+                        aria-valuetext={`${effectiveCoverPosition}%`}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          dragPositionRef.current = next;
+                          setDragPosition(next);
+                          applyPageStylePatch({ coverPosition: next });
                         }}
-                        trigger={
-                          <button
-                            type="button"
-                            aria-label="Change page icon"
-                            title="Change icon"
-                            className="relative inline-flex size-20 cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.5rem] leading-none transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-brand-purple"
-                          >
-                            <span className="relative z-1 flex size-full items-center justify-center">
-                              <PageIconView
-                                icon={pageStyle.icon}
-                                className="text-[4.5rem] leading-none"
-                                imageClassName="size-[4.75rem] rounded-2xl border border-border/70 bg-background object-cover"
-                              />
-                            </span>
-                          </button>
-                        }
-                        align="start"
+                        className="min-h-6 w-24 cursor-pointer bg-transparent accent-white"
                       />
-                    ) : (
-                      <div className="flex items-center gap-1 opacity-65 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                      <span className="font-mono">{effectiveCoverPosition}%</span>
+                      <button
+                        type="button"
+                        onClick={() => setRepositionMode(false)}
+                        className="min-h-6 cursor-pointer rounded px-1 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-white"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  )}
+                  <div
+                    className={cn(
+                      "flex items-center divide-x divide-white/15 overflow-hidden rounded-md border border-white/15 bg-black/65 text-[12px] font-medium text-white backdrop-blur-sm transition-opacity",
+                      repositionMode
+                        ? "opacity-100"
+                        : "opacity-0 focus-within:opacity-100 group-hover/cover:opacity-100 [@media(hover:none)]:opacity-100",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setCoverPickerOpen(true)}
+                      className="inline-flex min-h-7 cursor-pointer items-center px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      Change
+                    </button>
+                    {coverDisplay.kind === "image" && (
+                      <button
+                        type="button"
+                        onClick={() => setRepositionMode((v) => !v)}
+                        title={repositionMode ? "Finish repositioning" : "Reposition cover"}
+                        className="inline-flex min-h-7 cursor-pointer items-center gap-1 px-2.5 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                      >
+                        <span>{repositionMode ? "Done" : "Reposition"}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        applyPageStylePatch({ cover: null });
+                        setRepositionMode(false);
+                      }}
+                      aria-label="Remove cover"
+                      title="Remove cover"
+                      className="inline-flex min-h-7 cursor-pointer items-center px-2 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      <PikaIcon
+                        icon={DeleteDustbin01Icon}
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div
+              className={cn(
+                "group/page-top mx-auto flex w-full flex-1 flex-col px-2 pb-10 sm:px-4",
+                containerWidthClass,
+                coverDisplay && viewMode !== "source" ? "pt-0" : "pt-10 sm:pt-14",
+              )}
+            >
+              {viewMode !== "source" && (
+                <div
+                  className={cn(
+                    "relative",
+                    (pageStyle.icon || coverDisplay) && "modus-page-decorated",
+                  )}
+                >
+                  <div className="flex items-end justify-between gap-2 px-3 sm:px-4">
+                    <div
+                      className={cn("min-w-0", coverDisplay && pageStyle.icon ? "-mt-10" : "pt-3")}
+                    >
+                      {pageStyle.icon ? (
                         <PageIconPickerPopover
                           icon={pageStyle.icon}
                           onSelect={(icon) => applyPageStylePatch({ icon })}
@@ -1742,9 +1771,69 @@ function BlockEditorSession({
                             setIconPickerOpen(next);
                             if (next) setIconUploadError(null);
                           }}
-                          trigger={iconPickerTrigger}
+                          trigger={
+                            <button
+                              type="button"
+                              aria-label="Change page icon"
+                              title="Change icon"
+                              className="relative inline-flex size-20 cursor-pointer items-center justify-center overflow-visible rounded-2xl border border-transparent bg-transparent text-[4.5rem] leading-none transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-brand-purple"
+                            >
+                              <span className="relative z-1 flex size-full items-center justify-center">
+                                <PageIconView
+                                  icon={pageStyle.icon}
+                                  className="text-[4.5rem] leading-none"
+                                  imageClassName="size-[4.75rem] rounded-2xl border border-border/70 bg-background object-cover"
+                                />
+                              </span>
+                            </button>
+                          }
                           align="start"
                         />
+                      ) : (
+                        <div className="flex items-center gap-1 opacity-65 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
+                          <PageIconPickerPopover
+                            icon={pageStyle.icon}
+                            onSelect={(icon) => applyPageStylePatch({ icon })}
+                            onRemove={() => applyPageStylePatch({ icon: null })}
+                            onUpload={handleUploadIcon}
+                            uploading={iconUploading}
+                            uploadError={iconUploadError}
+                            open={iconPickerOpen}
+                            onOpenChange={(next) => {
+                              setIconPickerOpen(next);
+                              if (next) setIconUploadError(null);
+                            }}
+                            trigger={iconPickerTrigger}
+                            align="start"
+                          />
+                          <PageCoverPickerPopover
+                            cover={pageStyle.cover}
+                            coverDisplay={coverDisplay}
+                            coverPosition={pageStyle.coverPosition}
+                            onSelect={(cover) => {
+                              applyPageStylePatch({ cover });
+                              setRepositionMode(false);
+                            }}
+                            onRemove={() => {
+                              applyPageStylePatch({ cover: null });
+                              setRepositionMode(false);
+                            }}
+                            onChangePosition={(position) =>
+                              applyPageStylePatch({ coverPosition: position })
+                            }
+                            onUpload={handleUploadCover}
+                            uploading={coverUploading}
+                            uploadError={coverUploadError}
+                            open={coverPickerOpen}
+                            onOpenChange={setCoverPickerOpen}
+                            trigger={coverPickerTrigger}
+                            align="start"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {pageStyle.icon && (
+                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
                         <PageCoverPickerPopover
                           cover={pageStyle.cover}
                           coverDisplay={coverDisplay}
@@ -1766,148 +1855,121 @@ function BlockEditorSession({
                           open={coverPickerOpen}
                           onOpenChange={setCoverPickerOpen}
                           trigger={coverPickerTrigger}
-                          align="start"
+                          align="end"
                         />
                       </div>
                     )}
                   </div>
-                  {pageStyle.icon && (
-                    <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 group-hover/page-top:opacity-100">
-                      <PageCoverPickerPopover
-                        cover={pageStyle.cover}
-                        coverDisplay={coverDisplay}
-                        coverPosition={pageStyle.coverPosition}
-                        onSelect={(cover) => {
-                          applyPageStylePatch({ cover });
-                          setRepositionMode(false);
-                        }}
-                        onRemove={() => {
-                          applyPageStylePatch({ cover: null });
-                          setRepositionMode(false);
-                        }}
-                        onChangePosition={(position) =>
-                          applyPageStylePatch({ coverPosition: position })
-                        }
-                        onUpload={handleUploadCover}
-                        uploading={coverUploading}
-                        uploadError={coverUploadError}
-                        open={coverPickerOpen}
-                        onOpenChange={setCoverPickerOpen}
-                        trigger={coverPickerTrigger}
-                        align="end"
-                      />
-                    </div>
+
+                  {propertiesOpen && (
+                    <PagePropertiesPanel
+                      properties={pageProperties}
+                      onSetProperty={handleSetPageProperty}
+                      onClose={() => setPropertiesOpen(false)}
+                    />
                   )}
                 </div>
+              )}
 
-                {propertiesOpen && (
-                  <PagePropertiesPanel
-                    properties={pageProperties}
-                    onSetProperty={handleSetPageProperty}
-                    onClose={() => setPropertiesOpen(false)}
-                  />
-                )}
-              </div>
-            )}
-
-            {frontmatter &&
-              !propertiesOpen &&
-              viewMode !== "source" &&
-              pageProperties.length > 0 && (
-                <div className="mx-3 mb-4 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/50 px-3 py-2 font-mono text-xs text-muted-foreground sm:mx-4">
-                  <div className="min-w-0 truncate">
-                    <span className="font-semibold text-foreground/80">Properties</span>
-                    <span className="text-muted-foreground/70"> · </span>
-                    {pageProperties.map((p) => `${p.key}: ${p.value || "…"}`).join(" · ")}
+              {frontmatter &&
+                !propertiesOpen &&
+                viewMode !== "source" &&
+                pageProperties.length > 0 && (
+                  <div className="mx-3 mb-4 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/50 px-3 py-2 font-mono text-xs text-muted-foreground sm:mx-4">
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold text-foreground/80">Properties</span>
+                      <span className="text-muted-foreground/70"> · </span>
+                      {pageProperties.map((p) => `${p.key}: ${p.value || "…"}`).join(" · ")}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("source")}
+                      className="min-h-6 shrink-0 cursor-pointer rounded px-1 font-sans text-xs font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-brand-purple"
+                    >
+                      Edit source
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("source")}
-                    className="min-h-6 shrink-0 cursor-pointer rounded px-1 font-sans text-xs font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-brand-purple"
-                  >
-                    Edit source
-                  </button>
-                </div>
-              )}
+                )}
 
-            <div
-              ref={editorColumnRef}
-              className={cn(
-                "flex-1",
-                viewMode === "split" ? "grid gap-6 lg:grid-cols-2 lg:items-start" : "block",
-              )}
-            >
-              {/* BlockNote Notion-Style Visual Editor */}
-              {viewMode !== "source" && (
-                <div className="min-w-0">
-                  <div className="px-3 pt-3 pb-1 sm:px-4">
-                    <textarea
-                      ref={titleInputRef}
-                      rows={1}
-                      value={titleDraft}
-                      readOnly={isPageLocked}
-                      spellCheck
-                      autoCorrect="on"
-                      autoCapitalize="sentences"
-                      onChange={(e) => handleTitleChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          const editable = editorColumnRef.current?.querySelector(
-                            '.bn-editor [contenteditable="true"]',
-                          );
-                          if (editable instanceof HTMLElement) {
-                            editable.focus();
+              <div
+                ref={editorColumnRef}
+                className={cn(
+                  "flex-1",
+                  viewMode === "split" ? "grid gap-6 lg:grid-cols-2 lg:items-start" : "block",
+                )}
+              >
+                {/* BlockNote Notion-Style Visual Editor */}
+                {viewMode !== "source" && (
+                  <div className="min-w-0">
+                    <div className="px-3 pt-3 pb-1 sm:px-4">
+                      <textarea
+                        ref={titleInputRef}
+                        rows={1}
+                        value={titleDraft}
+                        readOnly={isPageLocked}
+                        spellCheck
+                        autoCorrect="on"
+                        autoCapitalize="sentences"
+                        onChange={(e) => handleTitleChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                            const editable = editorColumnRef.current?.querySelector(
+                              '.bn-editor [contenteditable="true"]',
+                            );
+                            if (editable instanceof HTMLElement) {
+                              editable.focus();
+                            }
                           }
-                        }
-                      }}
-                      placeholder={titlePlaceholder}
-                      aria-label="Page title"
-                      className="w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none placeholder:text-muted-foreground/38"
+                        }}
+                        placeholder={titlePlaceholder}
+                        aria-label="Page title"
+                        className="h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground/38"
+                      />
+                    </div>
+                    <BlockNoteSurface
+                      markdownBody={bodyDraft}
+                      editable={!isPageLocked}
+                      externalRevision={externalRevision}
+                      fontStyle={effectiveFont}
+                      fontSize={effectiveFontSize}
+                      vaultFiles={allFiles}
+                      currentFilePath={file.path}
+                      settings={settings}
+                      onOpenWikiLink={onOpenWikiLink}
+                      onCreateStandaloneNote={onCreateStandaloneNote}
+                      onUpdateExternalFile={onUpdateExternalFile}
+                      onOpenOrCreateCanvas={() => onOpenOrCreateCanvas(file)}
+                      onImportMarkdown={onImportMarkdown}
+                      onChangeBody={handleBlockNoteBodyChange}
+                      openSlashMenuRef={openSlashMenuRef}
+                      insertLinksTextRef={insertLinksTextRef}
+                      insertInlineDbRef={insertInlineDbRef}
                     />
                   </div>
-                  <BlockNoteSurface
-                    markdownBody={bodyDraft}
-                    editable={!isPageLocked}
-                    externalRevision={externalRevision}
-                    fontStyle={effectiveFont}
-                    fontSize={effectiveFontSize}
-                    vaultFiles={allFiles}
-                    currentFilePath={file.path}
-                    settings={settings}
-                    onOpenWikiLink={onOpenWikiLink}
-                    onCreateStandaloneNote={onCreateStandaloneNote}
-                    onUpdateExternalFile={onUpdateExternalFile}
-                    onOpenOrCreateCanvas={() => onOpenOrCreateCanvas(file)}
-                    onImportMarkdown={onImportMarkdown}
-                    onChangeBody={handleBlockNoteBodyChange}
-                    openSlashMenuRef={openSlashMenuRef}
-                    insertLinksTextRef={insertLinksTextRef}
-                    insertInlineDbRef={insertInlineDbRef}
-                  />
-                </div>
-              )}
+                )}
 
-              {/* Live Markdown Source Editor (Split or Raw `.md` mode) */}
-              {viewMode !== "blocks" && (
-                <div className="flex flex-col gap-2 border-t border-border/70 bg-surface/35 px-3 py-3 sm:px-4">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Markdown source</span>
-                    <span>Synced with blocks</span>
+                {/* Live Markdown Source Editor (Split or Raw `.md` mode) */}
+                {viewMode !== "blocks" && (
+                  <div className="flex flex-col gap-2 border-t border-border/70 bg-surface/35 px-3 py-3 sm:px-4">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Markdown source</span>
+                      <span>Synced with blocks</span>
+                    </div>
+                    <textarea
+                      value={rawSource}
+                      readOnly={isPageLocked}
+                      aria-label="Raw Markdown source editor"
+                      onChange={(e) => handleRawMarkdownChange(e.target.value)}
+                      rows={22}
+                      spellCheck={false}
+                      className="min-h-104 w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-brand-purple"
+                    />
                   </div>
-                  <textarea
-                    value={rawSource}
-                    readOnly={isPageLocked}
-                    aria-label="Raw Markdown source editor"
-                    onChange={(e) => handleRawMarkdownChange(e.target.value)}
-                    rows={22}
-                    spellCheck={false}
-                    className="min-h-104 w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-brand-purple"
-                  />
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          </div>
           </div>
 
           {/* Minimal floating right-edge block tracker rail */}

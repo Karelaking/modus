@@ -588,7 +588,7 @@ export function WorkflowShowcase(): React.ReactNode {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => selectNote(note.id)}
-                  className={`inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs whitespace-nowrap transition-colors ${
+                  className={`inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition-colors ${
                     isActive
                       ? "border-brand-purple/40 bg-brand-purple-soft font-medium text-brand-purple"
                       : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -670,7 +670,7 @@ export function WorkflowShowcase(): React.ReactNode {
                       {activeNote.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="inline-flex h-6 items-center gap-1 rounded-full bg-brand-purple-soft py-0.5 pr-1.5 pl-2.5 text-brand-purple"
+                          className="inline-flex h-6 items-center gap-1 rounded-md bg-brand-purple-soft py-0.5 pr-1.5 pl-2 text-brand-purple"
                         >
                           {tag}
                           <button
@@ -698,6 +698,7 @@ export function WorkflowShowcase(): React.ReactNode {
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
                             event.preventDefault();
+                            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                             addTag();
                           }
                         }}
@@ -746,7 +747,7 @@ export function WorkflowShowcase(): React.ReactNode {
                         {linkedNotes.map((linked) => (
                           <span
                             key={linked.id}
-                            className="inline-flex h-7 items-center rounded-full border border-brand-purple/30 bg-brand-purple-soft pr-1 pl-2.5 text-xs text-brand-purple"
+                            className="inline-flex h-7 items-center rounded-md border border-brand-purple/30 bg-brand-purple-soft pr-1 pl-2 text-xs text-brand-purple"
                           >
                             <button
                               type="button"
@@ -892,7 +893,7 @@ export function WorkflowShowcase(): React.ReactNode {
                   <span className="text-brand-purple">.md</span> — as blocks
                 </span>
                 <div
-                  className="flex shrink-0 items-center gap-0.5 rounded-full bg-surface p-0.5 ring-1 ring-border"
+                  className="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface p-0.5 ring-1 ring-border"
                   role="group"
                   aria-label="Filter tasks"
                 >
@@ -902,7 +903,7 @@ export function WorkflowShowcase(): React.ReactNode {
                       type="button"
                       aria-pressed={filter === value}
                       onClick={() => setFilter(value)}
-                      className={`h-6 rounded-full px-2.5 text-xs font-medium capitalize transition-colors ${
+                      className={`h-6 rounded-md px-2.5 text-xs font-medium capitalize transition-colors ${
                         filter === value
                           ? "bg-card text-foreground shadow-sm ring-1 ring-border"
                           : "text-muted-foreground hover:text-foreground"
@@ -1174,6 +1175,8 @@ export function WorkflowShowcase(): React.ReactNode {
                               onKeyDown={(event) => {
                                 if (event.key === "Enter") {
                                   event.preventDefault();
+                                  if (event.nativeEvent.isComposing || event.keyCode === 229)
+                                    return;
                                   commitEditingNode(note);
                                 } else if (event.key === "Escape") {
                                   setNodeDraft(note.title);
@@ -1205,7 +1208,7 @@ export function WorkflowShowcase(): React.ReactNode {
                             type="button"
                             aria-label={`Open “${note.title}” in Write`}
                             onClick={() => openNote(note.id)}
-                            className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-medium text-brand-purple hover:bg-brand-purple-soft"
+                            className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[11px] font-medium text-brand-purple hover:bg-brand-purple-soft"
                           >
                             Open
                             <PikaIcon icon={ArrowRightIcon} className="size-3" aria-hidden="true" />

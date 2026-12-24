@@ -372,7 +372,7 @@ export function VaultLibraryView({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => updateQuery({ tab: tab.id })}
-                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 ${
+                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-purple focus-visible:-outline-offset-2 pointer-coarse:min-h-10 ${
                     isSelected
                       ? "border-border/80 bg-surface text-foreground shadow-xs"
                       : "border-transparent text-muted-foreground hover:bg-surface/60 hover:text-foreground"

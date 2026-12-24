@@ -414,10 +414,10 @@ function hasPendingMutations(
 ): boolean {
   return Boolean(
     snapshot.configDirty ||
-      (snapshot.dirtyPaths && snapshot.dirtyPaths.length > 0) ||
-      (snapshot.dirtyFolders && snapshot.dirtyFolders.length > 0) ||
-      (snapshot.deletedPaths && snapshot.deletedPaths.length > 0) ||
-      (snapshot.deletedFolders && snapshot.deletedFolders.length > 0),
+    (snapshot.dirtyPaths && snapshot.dirtyPaths.length > 0) ||
+    (snapshot.dirtyFolders && snapshot.dirtyFolders.length > 0) ||
+    (snapshot.deletedPaths && snapshot.deletedPaths.length > 0) ||
+    (snapshot.deletedFolders && snapshot.deletedFolders.length > 0),
   );
 }
 
@@ -2799,7 +2799,9 @@ export async function saveVaultFile(
         ...existing.files.filter((item) => item.path !== clean),
       ]);
       const nextFolders =
-        ancestors.length > 0 ? sortVaultFolders([...existing.folders, ...ancestors]) : existing.folders;
+        ancestors.length > 0
+          ? sortVaultFolders([...existing.folders, ...ancestors])
+          : existing.folders;
       return {
         ...existing,
         vaultName: updatedConfig.vaultName,
@@ -2835,10 +2837,10 @@ export async function saveVaultFile(
       blockCount: stats.blockCount,
       wordCount: stats.wordCount,
     };
-    const nextRecent = [entry, ...baseConfig.recentFiles.filter((item) => item.path !== clean)].slice(
-      0,
-      25,
-    );
+    const nextRecent = [
+      entry,
+      ...baseConfig.recentFiles.filter((item) => item.path !== clean),
+    ].slice(0, 25);
     const nextConfig: ModusVaultConfig = {
       ...baseConfig,
       recentFiles: nextRecent,
@@ -3232,9 +3234,7 @@ export async function deleteVaultFolder(folderPath: string): Promise<void> {
     if (!existing) return null;
     const nextFiles = existing.files.filter((f) => !isPathInsideFolder(f.path, clean));
     const nextFolders = existing.folders.filter((f) => !isPathInsideFolder(f, clean));
-    const nextDirtyPaths = (existing.dirtyPaths ?? []).filter(
-      (p) => !isPathInsideFolder(p, clean),
-    );
+    const nextDirtyPaths = (existing.dirtyPaths ?? []).filter((p) => !isPathInsideFolder(p, clean));
     const nextDirtyFolders = (existing.dirtyFolders ?? []).filter(
       (f) => !isPathInsideFolder(f, clean),
     );
