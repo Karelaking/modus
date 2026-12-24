@@ -1,12 +1,7 @@
 import dynamic from "next/dynamic";
 import type { Metadata } from "next";
 import { PikaIcon } from "@pikaicons/react";
-import {
-  File02Icon,
-  GridDashboard02Icon,
-  LinkChainHorizontalIcon,
-  PaintBrushIcon,
-} from "@pikaicons/core-free";
+import { File02Icon, GridDashboard02Icon, PaintBrushIcon } from "@pikaicons/core-free";
 
 import { FloatingNavbar } from "@/components/floating-navbar";
 import { SiteFooter } from "@/components/site-footer";
@@ -24,6 +19,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { FeatureChromaGrid, type FeatureItem } from "@/components/feature-chroma-grid";
 import { UseCasesScrolly, type UseCaseItem } from "@/components/use-cases-scrolly";
 
 const WorkflowShowcase = dynamic(() =>
@@ -138,6 +134,63 @@ const AUDIENCE_USE_CASES: readonly UseCaseItem[] = [
       dark: "/screenshots/use-case-trackers-dark.webp",
       alt: "Threadboard database titled Life OS with rows for a morning walk, reading, no sugar, journaling, and a budget review",
     },
+  },
+];
+
+const PROJECT_FEATURES: readonly FeatureItem[] = [
+  {
+    title: "Plain Markdown (.md)",
+    description:
+      "Write standard Markdown files with YAML frontmatter and checklists that open cleanly in VS Code, Obsidian, or any text editor.",
+    icon: "markdown",
+  },
+  {
+    title: "Modular Block Editor",
+    description:
+      "Compose headings, toggles, callouts, checklists, and flexible page layouts with a calm Notion-style editor powered by BlockNote.",
+    icon: "blocks",
+  },
+  {
+    title: "Structured Databases (.db.md)",
+    description:
+      "Organize tables, boards, calendars, and formulas inside plain-text .db.md files right alongside your written notes.",
+    icon: "database",
+  },
+  {
+    title: "Infinite Canvas (.excalidraw.md)",
+    description:
+      "Sketch diagrams, flowcharts, and visual storyboards in open Excalidraw files linked directly back to your notes.",
+    icon: "canvas",
+  },
+  {
+    title: "Interactive Charts",
+    description:
+      "Embed bar, line, area, pie, donut, and radar chart blocks directly inside any Markdown note with an inline editor.",
+    icon: "chart",
+  },
+  {
+    title: "Inline Citations",
+    description:
+      "Attach manual context, definitions, or source links to any word or phrase with hover and tap preview cards.",
+    icon: "citation",
+  },
+  {
+    title: "Vault Knowledge Graph",
+    description:
+      "Explore bidirectional [[WikiLinks]] across notes, databases, and canvases inside the live /map graph view.",
+    icon: "graph",
+  },
+  {
+    title: "Web Bookmarks & Local Media",
+    description:
+      "Drop rich link preview cards and optimized local images straight into your notes without external asset bloat.",
+    icon: "bookmark",
+  },
+  {
+    title: "Local-First Ownership",
+    description:
+      "No cloud lock-in or required account—your chosen folder is the source of truth, ready to sync via Git, iCloud, or Drive.",
+    icon: "folder",
   },
 ];
 
@@ -318,150 +371,34 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 5. Architecture — Open-File Specification & Vault Preview */}
+        {/* 5. Features Grid */}
         <section
           id="capabilities"
-          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_580px]"
+          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_640px]"
         >
           <div className="site-container">
-            <div className="mb-10 flex flex-col gap-2.5 md:mb-12 md:flex-row md:items-end md:justify-between md:gap-10">
-              <div className="flex flex-col gap-2">
-                <span className="type-eyebrow text-brand-purple">Architecture</span>
-                <h2 className="type-heading max-w-2xl text-foreground">
-                  Built on open files, not walled gardens.
-                </h2>
-              </div>
-              <p className="type-body-sm max-w-sm shrink-0 text-muted-foreground">
-                Your folder is the database. Every note, table, and canvas remains readable without
-                Threadboard.
+            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-center gap-4 text-center md:mb-14">
+              <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
+                Everything inside one <CtaUnderlineWord variant="underline">local</CtaUnderlineWord>{" "}
+                vault.
+              </h2>
+              <p className="type-body-sm max-w-lg text-pretty text-muted-foreground sm:type-body">
+                Open files, structured blocks, visual boards, and research tools built to work
+                together without lock-in.
               </p>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-card lg:grid lg:grid-cols-12">
-              {/* Left: Real local file tree & plain-text Markdown source */}
-              <div className="flex flex-col border-b border-border bg-surface/60 lg:col-span-5 lg:border-r lg:border-b-0">
-                <div className="flex items-center justify-between border-b border-border px-5 py-3 font-mono text-xs text-muted-foreground">
-                  <span>my-vault/</span>
-                  <span>local disk</span>
-                </div>
-                <div className="flex flex-1 flex-col justify-between gap-6 p-5 font-mono text-xs">
-                  <ul role="list" className="flex flex-col gap-1.5 text-muted-foreground">
-                    <li className="flex items-center justify-between gap-4 rounded-md bg-card px-2.5 py-1.5 text-foreground ring-1 ring-border">
-                      <span className="truncate">notes/architecture.md</span>
-                      <span className="shrink-0 text-[11px] text-brand-purple">Markdown</span>
-                    </li>
-                    <li className="flex items-center justify-between gap-4 px-2.5 py-1.5">
-                      <span className="truncate">tables/home-hub.db.md</span>
-                      <span className="shrink-0 text-[11px]">Database</span>
-                    </li>
-                    <li className="flex items-center justify-between gap-4 px-2.5 py-1.5">
-                      <span className="truncate">boards/system.excalidraw.md</span>
-                      <span className="shrink-0 text-[11px]">Canvas</span>
-                    </li>
-                  </ul>
-
-                  <pre className="overflow-x-auto rounded-lg border border-border bg-background p-4 text-[12px] leading-relaxed text-muted-foreground">
-                    <code>
-                      <span className="text-muted-foreground/60">---</span>
-                      {"\n"}
-                      <span className="text-brand-purple">title</span>: Architecture
-                      {"\n"}
-                      <span className="text-brand-purple">tags</span>: [notes, local]
-                      {"\n"}
-                      <span className="text-muted-foreground/60">---</span>
-                      {"\n\n"}
-                      <span className="text-foreground font-medium"># Open by default</span>
-                      {"\n"}
-                      {"- [x] Standard .md files\n"}
-                      {"- [ ] Link "}
-                      <span className="text-brand-purple">[[system.excalidraw]]</span>
-                    </code>
-                  </pre>
-                </div>
-              </div>
-
-              {/* Right: Clean hairline 2x2 architectural specification */}
-              <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:col-span-7">
-                <div className="flex flex-col gap-2.5 p-6 sm:border-r sm:border-b sm:border-border sm:p-7">
-                  <div className="flex items-center justify-between gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-2 text-brand-purple">
-                      <PikaIcon
-                        icon={LinkChainHorizontalIcon}
-                        className="size-3.5"
-                        aria-hidden="true"
-                      />
-                      .md
-                    </span>
-                    <span className="text-muted-foreground">01</span>
-                  </div>
-                  <h3 className="type-subheading text-foreground">Obsidian-grade ownership</h3>
-                  <p className="type-body-sm text-muted-foreground">
-                    Standard Markdown with YAML frontmatter, checklists, and{" "}
-                    <code className="font-mono text-[0.9em] text-foreground">[[WikiLinks]]</code>—
-                    readable in VS Code, Obsidian, or any text editor.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2.5 p-6 sm:border-b sm:border-border sm:p-7">
-                  <div className="flex items-center justify-between gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-2 text-brand-purple">
-                      <PikaIcon
-                        icon={GridDashboard02Icon}
-                        className="size-3.5"
-                        aria-hidden="true"
-                      />
-                      .db.md
-                    </span>
-                    <span className="text-muted-foreground">02</span>
-                  </div>
-                  <h3 className="type-subheading text-foreground">Structured databases</h3>
-                  <p className="type-body-sm text-muted-foreground">
-                    Tables, boards, calendars, inline charts, and citations persisted in plain{" "}
-                    <code className="font-mono text-[0.9em] text-foreground">.db.md</code> files
-                    without a proprietary backend.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2.5 p-6 sm:border-r sm:border-border sm:p-7">
-                  <div className="flex items-center justify-between gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-2 text-brand-purple">
-                      <PikaIcon icon={PaintBrushIcon} className="size-3.5" aria-hidden="true" />
-                      .excalidraw.md
-                    </span>
-                    <span className="text-muted-foreground">03</span>
-                  </div>
-                  <h3 className="type-subheading text-foreground">Open canvas files</h3>
-                  <p className="type-body-sm text-muted-foreground">
-                    Sketch diagrams, flowcharts, and storyboards in standard Excalidraw files stored
-                    right beside your notes.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2.5 p-6 sm:p-7">
-                  <div className="flex items-center justify-between gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-2 text-brand-purple">
-                      <PikaIcon icon={File02Icon} className="size-3.5" aria-hidden="true" />
-                      /map
-                    </span>
-                    <span className="text-muted-foreground">04</span>
-                  </div>
-                  <h3 className="type-subheading text-foreground">Local-first sync</h3>
-                  <p className="type-body-sm text-muted-foreground">
-                    Everything runs over your chosen folder with a live vault graph—back up or sync
-                    via Git, iCloud, or Drive.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <FeatureChromaGrid items={PROJECT_FEATURES} />
           </div>
         </section>
 
-        {/* 6. Audience Workflows — Scroll-Driven Showcase */}
+        {/* 5. Audience Workflows — Scroll-Driven Showcase */}
         <section id="use-cases" className="site-section scroll-mt-16 bg-surface">
           <div className="site-container">
-            <div className="mx-auto mb-12 flex max-w-3xl flex-col items-center gap-4 text-center md:mb-16">
-              <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl">
-                One workspace that adapts to your work.
+            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-center gap-4 text-center md:mb-16">
+              <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
+                One workspace that <CtaUnderlineWord variant="loop">adapts</CtaUnderlineWord> to your
+                work.
               </h2>
               <p className="type-body-sm max-w-lg text-pretty text-muted-foreground sm:type-body">
                 Scroll through the same local Markdown vault shaped for study, home, writing, and

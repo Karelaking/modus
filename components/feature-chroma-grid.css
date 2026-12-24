@@ -1,0 +1,58 @@
+.modus-spot-grid {
+  --spot-x: -9999px;
+  --spot-y: -9999px;
+  --spot-power: 0;
+  --spot-r: 220px;
+  position: relative;
+  width: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.modus-spot-tile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.modus-spot-wash,
+.modus-spot-border {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(
+    circle var(--spot-r) at calc(var(--spot-x) - var(--spot-ox, 0px))
+      calc(var(--spot-y) - var(--spot-oy, 0px)),
+    var(--spot-stops)
+  );
+  mask-image: radial-gradient(
+    circle var(--spot-r) at calc(var(--spot-x) - var(--spot-ox, 0px))
+      calc(var(--spot-y) - var(--spot-oy, 0px)),
+    var(--spot-stops)
+  );
+}
+
+/* Whisper-quiet radial surface wash — keeps card text crisp and high-contrast */
+.modus-spot-wash {
+  z-index: 0;
+  background: radial-gradient(
+    circle var(--spot-r) at calc(var(--spot-x) - var(--spot-ox, 0px))
+      calc(var(--spot-y) - var(--spot-oy, 0px)),
+    color-mix(in oklab, var(--brand-purple) 3%, transparent),
+    transparent 70%
+  );
+  opacity: var(--spot-power);
+}
+
+/* Crisp 1px hairline border highlight across adjacent sharp tiles — no inner bleed */
+.modus-spot-border {
+  z-index: 2;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--brand-purple) 35%, transparent);
+  opacity: var(--spot-power);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modus-spot-wash,
+  .modus-spot-border {
+    display: none;
+  }
+}

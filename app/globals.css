@@ -1176,7 +1176,7 @@ select[data-slot="native-select"]::-ms-expand {
 @media (prefers-reduced-motion: no-preference) {
   @media (width >= 64rem) {
     .modus-scrolly-step {
-      opacity: 0.34;
+      opacity: 0.48;
       transform: translate3d(0, 10px, 0);
       transition:
         opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -1185,6 +1185,39 @@ select[data-slot="native-select"]::-ms-expand {
 
     .modus-scrolly-step[data-active="true"] {
       opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    .modus-scrolly-rail {
+      position: absolute;
+      inset-block: 22%;
+      inset-inline-start: 0;
+      width: 2px;
+      background-color: var(--brand-purple);
+      forced-color-adjust: none;
+      transform-origin: top center;
+      transform: scaleY(0);
+      opacity: 0;
+      transition:
+        transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 320ms ease-out;
+    }
+
+    .modus-scrolly-step[data-active="true"] .modus-scrolly-rail {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+
+    /* Avoid stacking low opacity inside an already dimmed parent step */
+    .modus-scrolly-bullet {
+      transform: translate3d(-6px, 0, 0);
+      transition:
+        transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+        translate 200ms ease-out;
+      transition-delay: calc(var(--bullet-i, 0) * 70ms), 0ms;
+    }
+
+    .modus-scrolly-step[data-active="true"] .modus-scrolly-bullet {
       transform: translate3d(0, 0, 0);
     }
   }
@@ -1215,6 +1248,12 @@ select[data-slot="native-select"]::-ms-expand {
         animation-timeline: view();
         animation-range: entry 5% entry 40%;
       }
+    }
+
+    .modus-feature-card {
+      animation: modus-uc-card-reveal auto linear both;
+      animation-timeline: view();
+      animation-range: entry 4% entry 36%;
     }
   }
 }

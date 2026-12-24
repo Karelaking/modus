@@ -42,7 +42,7 @@ const FOOTER_PRODUCTS: ReadonlyArray<{
 
 const WORKSPACE_LINKS = [
   { label: "Interactive workflow", href: "#how-it-works" },
-  { label: "Capabilities", href: "#capabilities" },
+  { label: "Features", href: "#capabilities" },
   { label: "Use cases", href: "#use-cases" },
   { label: "FAQ", href: "#faq" },
 ] as const;

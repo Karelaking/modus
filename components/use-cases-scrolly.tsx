@@ -91,7 +91,7 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
   return (
     <div className="modus-scrolly-grid grid gap-10 lg:grid-cols-[minmax(0,0.68fr)_minmax(0,1.32fr)] lg:items-start lg:gap-10">
       {/* Scroll-tracked narrative steps */}
-      <div className="modus-scrolly-steps flex flex-col gap-10 lg:gap-0">
+      <div className="modus-scrolly-steps flex flex-col gap-16 sm:gap-20 lg:gap-0">
         {items.map((useCase, index) => {
           const isActive = index === activeIndex;
 
@@ -104,8 +104,12 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
               ref={(node) => {
                 stepRefs.current[index] = node;
               }}
-              className="modus-scrolly-step scroll-mt-24 lg:flex lg:min-h-[75svh] lg:flex-col lg:justify-center lg:py-12"
+              className="modus-scrolly-step relative scroll-mt-24 border-b border-border/60 pb-14 last:border-b-0 last:pb-0 lg:flex lg:min-h-[75svh] lg:flex-col lg:justify-center lg:border-b-0 lg:py-12 lg:pl-6 lg:last:pb-12"
             >
+              <span
+                aria-hidden="true"
+                className="modus-scrolly-rail pointer-events-none hidden lg:block"
+              />
               <h3 className="font-heading text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-3xl">
                 {useCase.headline}
               </h3>
@@ -113,14 +117,18 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
               <p className="type-body mt-3 max-w-md text-muted-foreground">{useCase.description}</p>
 
               <ul role="list" className="mt-6 flex flex-col gap-3">
-                {useCase.highlights.map((point) => (
-                  <li key={point} className="flex items-start gap-3 text-sm text-foreground">
+                {useCase.highlights.map((point, pointIdx) => (
+                  <li
+                    key={point}
+                    style={{ "--bullet-i": pointIdx } as React.CSSProperties}
+                    className="modus-scrolly-bullet group/bullet flex items-start gap-3 text-sm text-foreground transition-[translate] duration-200 hover:translate-x-1 motion-reduce:transition-none"
+                  >
                     <PikaIcon
                       icon={CheckTickCircleIcon}
-                      className="mt-1 size-4 shrink-0 text-brand-purple"
+                      className="mt-1 size-4 shrink-0 text-brand-purple transition-[scale] duration-200 group-hover/bullet:scale-115 motion-reduce:transition-none"
                       aria-hidden="true"
                     />
-                    <span className="leading-relaxed">{point}</span>
+                    <span className="leading-relaxed text-pretty">{point}</span>
                   </li>
                 ))}
               </ul>
@@ -166,7 +174,7 @@ export function UseCasesScrolly({ items }: UseCasesScrollyProps) {
                   width={1600}
                   height={1120}
                   sizes="(max-width: 1280px) 62vw, 820px"
-                  className="block h-full w-full object-cover object-top"
+                  className="block h-full w-full object-cover object-top transition-[scale] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.015] motion-reduce:transition-none"
                 />
               </div>
             );
