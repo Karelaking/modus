@@ -224,17 +224,57 @@ export interface DbChartConfig {
   showGrid?: boolean;
 }
 
+export type DbFormFieldConditionOp =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "is_checked"
+  | "not_empty";
+
+export interface DbFormFieldCondition {
+  prop: string;
+  op: DbFormFieldConditionOp;
+  value?: string;
+}
+
+export type DbFormAccent = "default" | "purple" | "blue" | "green" | "orange" | "pink";
+
 export interface DbFormField {
   prop: string;
   label?: string;
   description?: string;
+  placeholder?: string;
   required?: boolean;
+  hidden?: boolean;
+  multiline?: boolean;
+  width?: "full" | "half";
+  min?: number;
+  max?: number;
+  step?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  patternMessage?: string;
+  defaultValue?: string;
+  showIf?: DbFormFieldCondition;
 }
 
 export interface DbFormConfig {
   title?: string;
   description?: string;
   fields?: DbFormField[];
+  submitLabel?: string;
+  successTitle?: string;
+  successMessage?: string;
+  allowAnother?: boolean;
+  redirectUrl?: string;
+  showProgress?: boolean;
+  acceptingResponses?: boolean;
+  closedMessage?: string;
+  responseLimit?: number;
+  accent?: DbFormAccent;
+  includeNotes?: boolean;
+  notesLabel?: string;
 }
 
 export interface DbFeedConfig {
@@ -1094,6 +1134,47 @@ export function normalizeDatabaseDoc(
               ...(typeof formRaw.description === "string"
                 ? { description: formRaw.description }
                 : {}),
+              ...(typeof formRaw.submitLabel === "string"
+                ? { submitLabel: formRaw.submitLabel }
+                : {}),
+              ...(typeof formRaw.successTitle === "string"
+                ? { successTitle: formRaw.successTitle }
+                : {}),
+              ...(typeof formRaw.successMessage === "string"
+                ? { successMessage: formRaw.successMessage }
+                : {}),
+              ...(typeof formRaw.allowAnother === "boolean"
+                ? { allowAnother: formRaw.allowAnother }
+                : {}),
+              ...(typeof formRaw.redirectUrl === "string"
+                ? { redirectUrl: formRaw.redirectUrl }
+                : {}),
+              ...(typeof formRaw.showProgress === "boolean"
+                ? { showProgress: formRaw.showProgress }
+                : {}),
+              ...(typeof formRaw.acceptingResponses === "boolean"
+                ? { acceptingResponses: formRaw.acceptingResponses }
+                : {}),
+              ...(typeof formRaw.closedMessage === "string"
+                ? { closedMessage: formRaw.closedMessage }
+                : {}),
+              ...(typeof formRaw.responseLimit === "number" &&
+              Number.isFinite(formRaw.responseLimit) &&
+              formRaw.responseLimit > 0
+                ? { responseLimit: Math.floor(formRaw.responseLimit) }
+                : {}),
+              ...(formRaw.accent === "default" ||
+              formRaw.accent === "purple" ||
+              formRaw.accent === "blue" ||
+              formRaw.accent === "green" ||
+              formRaw.accent === "orange" ||
+              formRaw.accent === "pink"
+                ? { accent: formRaw.accent }
+                : {}),
+              ...(typeof formRaw.includeNotes === "boolean"
+                ? { includeNotes: formRaw.includeNotes }
+                : {}),
+              ...(typeof formRaw.notesLabel === "string" ? { notesLabel: formRaw.notesLabel } : {}),
               ...(Array.isArray(formRaw.fields)
                 ? {
                     fields: formRaw.fields
@@ -1102,14 +1183,74 @@ export function normalizeDatabaseDoc(
                           Boolean(f) && typeof f === "object" && !Array.isArray(f),
                       )
                       .filter((f) => typeof f.prop === "string" && propIds.has(f.prop))
-                      .map((f) => ({
-                        prop: f.prop as string,
-                        ...(typeof f.label === "string" ? { label: f.label } : {}),
-                        ...(typeof f.description === "string"
-                          ? { description: f.description }
-                          : {}),
-                        ...(f.required ? { required: true } : {}),
-                      })),
+                      .map((f): DbFormField => {
+                        const showIfRaw =
+                          f.showIf && typeof f.showIf === "object" && !Array.isArray(f.showIf)
+                            ? (f.showIf as Record<string, unknown>)
+                            : null;
+                        const validOps = new Set<DbFormFieldConditionOp>([
+                          "equals",
+                          "not_equals",
+                          "contains",
+                          "is_checked",
+                          "not_empty",
+                        ]);
+                        const showIf =
+                          showIfRaw &&
+                          typeof showIfRaw.prop === "string" &&
+                          propIds.has(showIfRaw.prop) &&
+                          typeof showIfRaw.op === "string" &&
+                          validOps.has(showIfRaw.op as DbFormFieldConditionOp)
+                            ? {
+                                prop: showIfRaw.prop,
+                                op: showIfRaw.op as DbFormFieldConditionOp,
+                                ...(typeof showIfRaw.value === "string"
+                                  ? { value: showIfRaw.value }
+                                  : {}),
+                              }
+                            : undefined;
+                        return {
+                          prop: f.prop as string,
+                          ...(typeof f.label === "string" ? { label: f.label } : {}),
+                          ...(typeof f.description === "string"
+                            ? { description: f.description }
+                            : {}),
+                          ...(typeof f.placeholder === "string"
+                            ? { placeholder: f.placeholder }
+                            : {}),
+                          ...(f.required ? { required: true } : {}),
+                          ...(f.hidden ? { hidden: true } : {}),
+                          ...(f.multiline ? { multiline: true } : {}),
+                          ...(f.width === "half" || f.width === "full" ? { width: f.width } : {}),
+                          ...(typeof f.min === "number" && Number.isFinite(f.min)
+                            ? { min: f.min }
+                            : {}),
+                          ...(typeof f.max === "number" && Number.isFinite(f.max)
+                            ? { max: f.max }
+                            : {}),
+                          ...(typeof f.step === "number" && Number.isFinite(f.step) && f.step > 0
+                            ? { step: f.step }
+                            : {}),
+                          ...(typeof f.minLength === "number" &&
+                          Number.isFinite(f.minLength) &&
+                          f.minLength >= 0
+                            ? { minLength: Math.floor(f.minLength) }
+                            : {}),
+                          ...(typeof f.maxLength === "number" &&
+                          Number.isFinite(f.maxLength) &&
+                          f.maxLength > 0
+                            ? { maxLength: Math.floor(f.maxLength) }
+                            : {}),
+                          ...(typeof f.pattern === "string" ? { pattern: f.pattern } : {}),
+                          ...(typeof f.patternMessage === "string"
+                            ? { patternMessage: f.patternMessage }
+                            : {}),
+                          ...(typeof f.defaultValue === "string"
+                            ? { defaultValue: f.defaultValue }
+                            : {}),
+                          ...(showIf ? { showIf } : {}),
+                        };
+                      }),
                   }
                 : {}),
             },
@@ -2529,6 +2670,7 @@ export function createDatabaseRow(
     title?: string;
     preset?: Record<string, DbPropValue>;
     templateId?: string | "none";
+    body?: string;
   },
 ): { nextDoc: ModusDatabaseDoc; row: DbRow } {
   const now = new Date().toISOString();
@@ -2623,7 +2765,7 @@ export function createDatabaseRow(
     ...(cover ? { cover } : {}),
     ...(coverPos !== undefined ? { coverPos } : {}),
     props: rowProps,
-    body,
+    body: options?.body !== undefined ? options.body : body,
     ...(doc.defaultPersonId
       ? { createdBy: doc.defaultPersonId, lastEditedBy: doc.defaultPersonId }
       : {}),

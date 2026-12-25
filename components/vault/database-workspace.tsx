@@ -524,10 +524,11 @@ export function DatabaseWorkspace({
       openPeek = false,
       title?: string,
       templateId?: string,
+      body?: string,
     ): DbRow | undefined => {
       let created: DbRow | undefined;
       onChangeDoc((prev) => {
-        const res = createDatabaseRow(prev, activeView, { preset, title, templateId });
+        const res = createDatabaseRow(prev, activeView, { preset, title, templateId, body });
         created = res.row;
         return res.nextDoc;
       });
@@ -1910,8 +1911,11 @@ export function DatabaseWorkspace({
           externalDbs={externalDbs}
           vaultFiles={allFiles}
           onUpdateView={handleUpdateView}
+          onUpdateProperty={handleUpdateProperty}
           onAddProperty={(type, name) => handleAddProperty(type, name)}
-          onSubmitNewRow={(title, preset) => handleAddRow(preset, false, title)}
+          onSubmitNewRow={(title, preset, body) =>
+            handleAddRow(preset, false, title, undefined, body)
+          }
           onOpenRow={(id) => setPeekRowId(id)}
         />
       )}

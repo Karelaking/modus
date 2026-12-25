@@ -832,7 +832,7 @@ export function PageCoverPickerPopover({
                   step={1}
                   value={coverPosition}
                   onChange={(e) => onChangePosition(Number(e.target.value))}
-                  className="h-2 w-full cursor-pointer accent-[var(--brand-purple)]"
+                  className="h-2 w-full cursor-pointer accent-brand-purple"
                 />
               </div>
             )}
