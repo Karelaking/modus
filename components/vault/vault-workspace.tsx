@@ -1813,6 +1813,16 @@ export function VaultWorkspace({
                     <span>New page</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+
+                <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
+                  <SidebarMenuButton
+                    type="button"
+                    onClick={() => void handleCreateFileDirect("database")}
+                  >
+                    <PikaIcon icon={DatabaseIcon} className="size-4" aria-hidden="true" />
+                    <span>New database</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

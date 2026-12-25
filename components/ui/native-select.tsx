@@ -17,11 +17,6 @@ function NativeSelect({
   children,
   ...props
 }: NativeSelectProps) {
-  const generatedId = React.useId();
-  const selectId = id ?? generatedId;
-  const labelId = `${selectId}-label`;
-  const hasAccessibleName = Boolean(ariaLabel || ariaLabelledBy);
-
   return (
     <div
       className={cn(
@@ -34,9 +29,9 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-size={size}
-        id={selectId}
+        id={id}
         aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy ?? (hasAccessibleName ? undefined : labelId)}
+        aria-labelledby={ariaLabelledBy}
         style={{
           appearance: "none",
           WebkitAppearance: "none",
@@ -49,11 +44,6 @@ function NativeSelect({
       >
         {children}
       </select>
-      {!hasAccessibleName && (
-        <span id={labelId} className="sr-only">
-          Select an option
-        </span>
-      )}
       <PikaIcon
         icon={ChevronDownIcon}
         className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground select-none"
