@@ -169,11 +169,9 @@ import {
   type VaultFileRecord,
   type VaultTreeNode,
 } from "@/lib/modus-vault";
-import {
-  subscribeLocalVaultSyncEvents,
-  subscribeVaultSyncEvents,
-} from "@/lib/vault-sync-channel";
+import { subscribeLocalVaultSyncEvents, subscribeVaultSyncEvents } from "@/lib/vault-sync-channel";
 import { vaultP2P } from "@/lib/vault-p2p/manager";
+import { isStaticAppTarget } from "@/lib/platform";
 
 interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
@@ -944,7 +942,7 @@ export function VaultWorkspace({
   React.useEffect(() => {
     if (vaultState.status !== "ready" || !activeFile) return;
     if (typeof window === "undefined") return;
-    if (routeMode === "overview" && noteQuery && !routePageSlug) {
+    if (routeMode === "overview" && noteQuery && !routePageSlug && !isStaticAppTarget()) {
       const canonical = buildVaultPagePath({
         vaultName: vaultState.vaultName || "workspace",
         title: activeFile.title,
@@ -972,6 +970,9 @@ export function VaultWorkspace({
 
   const resolvePageUrl = React.useCallback(
     (notePath: string, titleOverride?: string) => {
+      if (isStaticAppTarget()) {
+        return `/home/?note=${encodeURIComponent(notePath)}`;
+      }
       const file =
         filesRef.current.find((f) => f.path === notePath) ??
         getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
@@ -992,21 +993,28 @@ export function VaultWorkspace({
     ) => {
       let url = resolvePageUrl(notePath, titleOverride);
       if (query?.showMoveTo || query?.saveParent) {
-        const vaultName = vaultState.vaultName || routeWorkspaceSlug || "workspace";
-        const file =
-          filesRef.current.find((f) => f.path === notePath) ??
-          getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
-        const pageId = getVaultPageId(file ?? { path: notePath }, vaultState.config?.vaultId);
-        const title = titleOverride !== undefined ? titleOverride : (file?.title ?? "");
-        url = buildVaultPagePath({
-          vaultName,
-          title,
-          pageId,
-          query: {
-            showMoveTo: query.showMoveTo ? "true" : undefined,
-            saveParent: query.saveParent ? "true" : undefined,
-          },
-        });
+        if (isStaticAppTarget()) {
+          const params = new URLSearchParams({ note: notePath });
+          if (query.showMoveTo) params.set("showMoveTo", "true");
+          if (query.saveParent) params.set("saveParent", "true");
+          url = `/home/?${params.toString()}`;
+        } else {
+          const vaultName = vaultState.vaultName || routeWorkspaceSlug || "workspace";
+          const file =
+            filesRef.current.find((f) => f.path === notePath) ??
+            getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
+          const pageId = getVaultPageId(file ?? { path: notePath }, vaultState.config?.vaultId);
+          const title = titleOverride !== undefined ? titleOverride : (file?.title ?? "");
+          url = buildVaultPagePath({
+            vaultName,
+            title,
+            pageId,
+            query: {
+              showMoveTo: query.showMoveTo ? "true" : undefined,
+              saveParent: query.saveParent ? "true" : undefined,
+            },
+          });
+        }
       }
       const hasHomeBase =
         typeof window !== "undefined" &&
@@ -2058,11 +2066,15 @@ export function VaultWorkspace({
                     {vaultSwitcherBusyId === "__NEW__" ? "Connecting folder..." : "Add New Vault"}
                   </span>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href="/" />}>
-                  <PikaIcon icon={HomeSimpleIcon} className="size-3.5" aria-hidden="true" />
-                  <span>Landing page</span>
-                </DropdownMenuItem>
+                {!isStaticAppTarget() && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem render={<Link href="/" />}>
+                      <PikaIcon icon={HomeSimpleIcon} className="size-3.5" aria-hidden="true" />
+                      <span>Landing page</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 

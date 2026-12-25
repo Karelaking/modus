@@ -38,6 +38,7 @@ import {
   switchSavedVault,
   type VaultConnectionState,
 } from "@/lib/modus-vault";
+import { isStaticAppTarget } from "@/lib/platform";
 
 interface VaultOnboardingProps {
   state: VaultConnectionState;
@@ -53,15 +54,29 @@ const EMPTY_SUBSCRIBE = () => () => {};
  * return action in one predictable place.
  */
 function OnboardingTopBar({ onCancel }: { onCancel?: () => void }) {
+  const isAppBuild = React.useSyncExternalStore(
+    EMPTY_SUBSCRIBE,
+    isStaticAppTarget,
+    () => process.env.NEXT_PUBLIC_BUILD_TARGET === "tauri",
+  );
   return (
     <header className="site-container relative z-10 flex w-full items-center justify-between gap-3 pt-1">
-      <Link
-        href="/"
-        aria-label="Threadboard — back to the landing page"
-        className="macos-glass flex h-10 items-center rounded-full px-2.5 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        <BrandLogo size={28} priority className="size-7 rounded-full" />
-      </Link>
+      {isAppBuild ? (
+        <div
+          aria-label="Threadboard"
+          className="macos-glass flex h-10 items-center rounded-full px-2.5 text-foreground"
+        >
+          <BrandLogo size={28} priority className="size-7 rounded-full" />
+        </div>
+      ) : (
+        <Link
+          href="/"
+          aria-label="Threadboard — back to the landing page"
+          className="macos-glass flex h-10 items-center rounded-full px-2.5 text-foreground transition-colors hover:bg-card/45 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <BrandLogo size={28} priority className="size-7 rounded-full" />
+        </Link>
+      )}
       {onCancel && (
         <Button
           type="button"
