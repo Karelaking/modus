@@ -367,6 +367,16 @@ export function DbOptionPill({
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)(?:[?#].*)?$/i;
 
+function sanitizeSafeFileUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^blob:/i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeExternalCellUrl(trimmed);
+}
+
 function isImageFileItem(item: DbFileItem): boolean {
   return (
     /^image\//i.test(item.type ?? "") ||
@@ -1066,8 +1076,8 @@ export function DbCellValue({
                   if (img) {
                     setLightboxFile(item);
                   } else {
-                    const href = sanitizeExternalCellUrl(item.src) ?? item.src;
-                    window.open(href, "_blank", "noopener");
+                    const href = sanitizeSafeFileUrl(item.src);
+                    if (href) window.open(href, "_blank", "noopener,noreferrer");
                   }
                 }}
                 title={item.name}
@@ -1133,25 +1143,35 @@ export function DbCellValue({
                         <button
                           type="button"
                           onClick={() => {
-                            if (isImageFileItem(f)) setLightboxFile(f);
-                            else window.open(f.src, "_blank", "noopener");
+                            if (isImageFileItem(f)) {
+                              setLightboxFile(f);
+                            } else {
+                              const href = sanitizeSafeFileUrl(f.src);
+                              if (href) window.open(href, "_blank", "noopener,noreferrer");
+                            }
                           }}
                           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left hover:underline"
                         >
                           <span className="truncate">{f.name}</span>
                         </button>
-                        <a
-                          href={f.src}
-                          download={f.name}
-                          aria-label={`Download ${f.name}`}
-                          className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
-                        >
-                          <PikaIcon
-                            icon={DownloadBarDownIcon}
-                            className="size-3"
-                            aria-hidden="true"
-                          />
-                        </a>
+                        {(() => {
+                          const safeHref = sanitizeSafeFileUrl(f.src);
+                          if (!safeHref) return null;
+                          return (
+                            <a
+                              href={safeHref}
+                              download={f.name}
+                              aria-label={`Download ${f.name}`}
+                              className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
+                            >
+                              <PikaIcon
+                                icon={DownloadBarDownIcon}
+                                className="size-3"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          );
+                        })()}
                         <button
                           type="button"
                           aria-label={`Remove ${f.name}`}

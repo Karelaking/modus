@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -88,15 +89,32 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { BlockEditor } from "@/components/vault/block-editor";
 import { VaultPageGlyph } from "@/components/vault/page-customization";
-import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
-import { VaultDatabaseView } from "@/components/vault/vault-database-view";
-import { VaultGraphMap } from "@/components/vault/vault-graph-map";
-import { VaultLibraryView } from "@/components/vault/vault-library-view";
 import { VaultOnboarding } from "@/components/vault/vault-onboarding";
 import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
+
+// Code-split heavy route views so opening /home or a note never downloads Excalidraw, Force Graph, or Calendar.
+const BlockEditor = dynamic(
+  () => import("@/components/vault/block-editor").then((mod) => mod.BlockEditor),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="home" /> },
+);
+const VaultCanvasEditor = dynamic(
+  () => import("@/components/vault/vault-canvas-editor").then((mod) => mod.VaultCanvasEditor),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="canvas" /> },
+);
+const VaultDatabaseView = dynamic(
+  () => import("@/components/vault/vault-database-view").then((mod) => mod.VaultDatabaseView),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="home" /> },
+);
+const VaultGraphMap = dynamic(
+  () => import("@/components/vault/vault-graph-map").then((mod) => mod.VaultGraphMap),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="map" /> },
+);
+const VaultLibraryView = dynamic(
+  () => import("@/components/vault/vault-library-view").then((mod) => mod.VaultLibraryView),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="library" /> },
+);
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import { isModusAssetUrl } from "@/lib/modus-media";

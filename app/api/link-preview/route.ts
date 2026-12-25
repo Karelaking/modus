@@ -59,10 +59,17 @@ function isRateLimited(request: Request): { limited: boolean; retryAfterSec: num
   return { limited: false, retryAfterSec: 0 };
 }
 
+const MAX_RATE_LIMIT_BUCKETS = 2000;
+
 function pruneRateLimitBuckets(now: number) {
   if (rateLimitBuckets.size < 500) return;
   for (const [key, bucket] of rateLimitBuckets) {
     if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
+  }
+  while (rateLimitBuckets.size > MAX_RATE_LIMIT_BUCKETS) {
+    const oldestKey = rateLimitBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateLimitBuckets.delete(oldestKey);
   }
 }
 
@@ -109,6 +116,14 @@ function isPrivateIp(ip: string): boolean {
     if (normalized.startsWith("2001:db8")) return true; // documentation
     const mappedMatch = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (mappedMatch) return isPrivateIp(mappedMatch[1]);
+    // Also decode hex IPv4-mapped IPv6 addresses (e.g. ::ffff:7f00:1 -> 127.0.0.1, ::ffff:a9fe:a9fe -> 169.254.169.254)
+    const hexMappedMatch = normalized.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMappedMatch) {
+      const hi = Number.parseInt(hexMappedMatch[1], 16);
+      const lo = Number.parseInt(hexMappedMatch[2], 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateIp(ipv4);
+    }
     return false;
   }
 

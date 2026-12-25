@@ -92,6 +92,7 @@ import {
   queryDatabaseRows,
   renameDatabaseProperty,
   reorderDatabaseProperty,
+  sanitizeExternalCellUrl,
   serializeDatabaseMarkdown,
   setViewFilterNodes,
   switchDatabaseViewType,
@@ -715,7 +716,10 @@ export function DatabaseWorkspace({
         onChangeDoc(() => result.nextDoc);
       }
       if (result.openRowId) setPeekRowId(result.openRowId);
-      if (result.openUrl) window.open(result.openUrl, "_blank", "noopener,noreferrer");
+      if (result.openUrl) {
+        const safeUrl = sanitizeExternalCellUrl(result.openUrl);
+        if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
+      }
     },
     [doc, externalDbs, onChangeDoc, readOnlyMode],
   );
