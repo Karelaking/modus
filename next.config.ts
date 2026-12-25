@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const isTauriBuild = process.env.BUILD_TARGET === "tauri";
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -29,11 +30,22 @@ const AGENT_DISCOVERY_LINKS = [
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.2.244"],
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(isTauriBuild
+    ? {
+        output: "export" as const,
+        trailingSlash: true,
+      }
+    : {
+        cacheComponents: true,
+        partialPrefetching: true,
+        outputFileTracingIncludes: {
+          "/api/banners": ["./public/banners/**/*"],
+        },
+      }),
   poweredByHeader: false,
   compress: true,
   images: {
+    unoptimized: isTauriBuild,
     qualities: [75, 90],
   },
   experimental: {
@@ -45,9 +57,6 @@ const nextConfig: NextConfig = {
       "recharts",
     ],
   },
-  outputFileTracingIncludes: {
-    "/api/banners": ["./public/banners/**/*"],
-  },
   turbopack: {
     rules: {
       "*.css": {
@@ -56,91 +65,95 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "X-DNS-Prefetch-Control", value: "on" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=()",
-          },
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
-          { key: "Origin-Agent-Cluster", value: "?1" },
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains; preload",
-          },
-          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
-        ],
-      },
-      {
-        source: "/",
-        headers: [
-          { key: "Link", value: AGENT_DISCOVERY_LINKS },
-          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
-        ],
-      },
-      {
-        source: "/home",
-        headers: [
-          { key: "Link", value: AGENT_DISCOVERY_LINKS },
-          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
-        ],
-      },
-      {
-        source: "/library",
-        headers: [
-          { key: "Link", value: AGENT_DISCOVERY_LINKS },
-          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
-        ],
-      },
-      {
-        source: "/canvas",
-        headers: [
-          { key: "Link", value: AGENT_DISCOVERY_LINKS },
-          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
-        ],
-      },
-      {
-        source: "/map",
-        headers: [
-          { key: "Link", value: AGENT_DISCOVERY_LINKS },
-          { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
-        ],
-      },
-      {
-        source: "/p/:path*",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, follow, noarchive" }],
-      },
-      {
-        source: "/:path*.svg",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
-      },
-    ];
-  },
-  async rewrites() {
-    return {
-      beforeFiles: [
-        {
-          source: "/.well-known/:path*",
-          destination: "/well-known/:path*",
+  ...(isTauriBuild
+    ? {}
+    : {
+        async headers() {
+          return [
+            {
+              source: "/:path*",
+              headers: [
+                { key: "X-Content-Type-Options", value: "nosniff" },
+                { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+                { key: "X-Frame-Options", value: "SAMEORIGIN" },
+                { key: "X-DNS-Prefetch-Control", value: "on" },
+                {
+                  key: "Permissions-Policy",
+                  value: "camera=(self), microphone=(), geolocation=()",
+                },
+                { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+                { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+                { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+                { key: "Origin-Agent-Cluster", value: "?1" },
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains; preload",
+                },
+                { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
+              ],
+            },
+            {
+              source: "/",
+              headers: [
+                { key: "Link", value: AGENT_DISCOVERY_LINKS },
+                { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+              ],
+            },
+            {
+              source: "/home",
+              headers: [
+                { key: "Link", value: AGENT_DISCOVERY_LINKS },
+                { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+              ],
+            },
+            {
+              source: "/library",
+              headers: [
+                { key: "Link", value: AGENT_DISCOVERY_LINKS },
+                { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+              ],
+            },
+            {
+              source: "/canvas",
+              headers: [
+                { key: "Link", value: AGENT_DISCOVERY_LINKS },
+                { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+              ],
+            },
+            {
+              source: "/map",
+              headers: [
+                { key: "Link", value: AGENT_DISCOVERY_LINKS },
+                { key: "Content-Signal", value: "search=yes, ai-input=yes, ai-train=no" },
+              ],
+            },
+            {
+              source: "/p/:path*",
+              headers: [{ key: "X-Robots-Tag", value: "noindex, follow, noarchive" }],
+            },
+            {
+              source: "/:path*.svg",
+              headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+          ];
         },
-        {
-          source: "/",
-          has: [{ type: "header", key: "accept", value: ".*text/markdown.*" }],
-          missing: [{ type: "header", key: "accept", value: ".*text/html.*" }],
-          destination: "/llms-full.txt",
+        async rewrites() {
+          return {
+            beforeFiles: [
+              {
+                source: "/.well-known/:path*",
+                destination: "/well-known/:path*",
+              },
+              {
+                source: "/",
+                has: [{ type: "header", key: "accept", value: ".*text/markdown.*" }],
+                missing: [{ type: "header", key: "accept", value: ".*text/html.*" }],
+                destination: "/llms-full.txt",
+              },
+            ],
+          };
         },
-      ],
-    };
-  },
+      }),
 };
 
 export default nextConfig;

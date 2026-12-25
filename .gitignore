@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# tauri (desktop & mobile)
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/.tauri-excluded/
+/public/banners-manifest.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

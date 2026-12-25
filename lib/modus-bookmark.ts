@@ -1,3 +1,5 @@
+import { isStaticAppTarget } from "@/lib/platform";
+
 export interface ModusBookmarkDoc {
   url: string;
   title: string;
@@ -445,6 +447,40 @@ export async function fetchBookmarkPreview(
 
   const promise = (async (): Promise<ModusBookmarkDoc> => {
     try {
+      if (isStaticAppTarget()) {
+        const yt = parseYouTubeUrl(safeUrl);
+        if (yt) {
+          return normalizeBookmarkDoc(
+            {
+              url: safeUrl,
+              title: "YouTube video",
+              description: "",
+              siteName: "YouTube",
+              image: yt.thumbnailUrl,
+              favicon: "https://www.youtube.com/favicon.ico",
+              fetchedAt: new Date().toISOString(),
+            },
+            safeUrl,
+          );
+        }
+        const maps = parseGoogleMapsUrl(safeUrl);
+        if (maps) {
+          return normalizeBookmarkDoc(
+            {
+              url: safeUrl,
+              title: maps.label,
+              description: formatCoordinates(maps.lat, maps.lng),
+              siteName: "Google Maps",
+              image: "",
+              favicon: "https://www.google.com/favicon.ico",
+              fetchedAt: new Date().toISOString(),
+            },
+            safeUrl,
+          );
+        }
+        return { ...createDefaultBookmarkDoc(safeUrl), fetchedAt: new Date().toISOString() };
+      }
+
       const res = await fetch(`/api/link-preview?url=${encodeURIComponent(safeUrl)}`, {
         method: "GET",
         signal: options?.signal,
