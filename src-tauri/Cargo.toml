@@ -1,6 +1,6 @@
 [package]
 name = "threadboard"
-version = "0.1.0"
+version = "0.2.0"
 description = "A calm, local-first workspace for plain Markdown notes, modular blocks, and an infinite canvas."
 authors = ["Threadboard"]
 edition = "2021"
