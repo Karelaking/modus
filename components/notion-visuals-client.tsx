@@ -248,7 +248,7 @@ export function HeroCtaWithPlanes() {
   const rightHover = useHoverDensity();
 
   return (
-    <div className="mt-2 flex w-full flex-col items-center justify-center gap-2.5 sm:mt-6 sm:w-auto sm:flex-row sm:gap-4">
+    <div className="mt-2 flex w-full flex-col items-start gap-2.5 sm:mt-6 sm:w-auto sm:flex-row sm:items-center sm:justify-center sm:gap-4">
       <div
         onMouseEnter={leftHover.onMouseEnter}
         onMouseLeave={leftHover.onMouseLeave}

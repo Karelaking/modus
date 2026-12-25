@@ -287,7 +287,7 @@ export default function Home() {
             className="notion-grid-corner pointer-events-none absolute inset-0 opacity-75"
           />
 
-          <div className="site-container relative flex flex-1 flex-col items-center justify-center gap-4 py-2 text-center sm:gap-6 sm:py-4">
+          <div className="site-container relative flex flex-1 flex-col items-start justify-center gap-4 py-2 text-left sm:items-center sm:gap-6 sm:py-4 sm:text-center">
             <h1 className="type-display relative z-10">
               <span className="block text-foreground lg:whitespace-nowrap">
                 Write in <HeroWordDoodle variant="plain">plain</HeroWordDoodle> Markdown.
@@ -297,7 +297,7 @@ export default function Home() {
               </span>
             </h1>
 
-            <p className="relative z-10 mx-auto max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground sm:type-body sm:measure-prose">
+            <p className="relative z-10 max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground sm:mx-auto sm:type-body sm:measure-prose">
               A calm, portable workspace uniting standard{" "}
               <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
                 .md
@@ -320,7 +320,7 @@ export default function Home() {
           className="site-section scroll-mt-16 border-b border-border bg-surface"
         >
           <div className="site-container">
-            <div className="mx-auto mb-16 flex max-w-5xl flex-col items-center gap-4 text-center sm:mb-20 md:mb-24">
+            <div className="mx-auto mb-16 flex max-w-5xl flex-col items-start gap-4 text-left sm:mb-20 sm:items-center sm:text-center md:mb-24">
               <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
                 Try the <CtaUnderlineWord variant="loop">real</CtaUnderlineWord> editor right here.
               </h2>
@@ -346,7 +346,7 @@ export default function Home() {
           className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
         >
           <div className="site-container">
-            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-center gap-4 text-center md:mb-14">
+            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-start gap-4 text-left sm:items-center sm:text-center md:mb-14">
               <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
                 Everything inside one <CtaUnderlineWord variant="underline">local</CtaUnderlineWord>{" "}
                 vault.
@@ -364,7 +364,7 @@ export default function Home() {
         {/* 5. Audience Workflows — Scroll-Driven Showcase */}
         <section id="use-cases" className="site-section scroll-mt-16 bg-surface">
           <div className="site-container">
-            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-center gap-4 text-center md:mb-16">
+            <div className="mx-auto mb-12 flex max-w-5xl flex-col items-start gap-4 text-left sm:items-center sm:text-center md:mb-16">
               <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
                 One workspace that <CtaUnderlineWord variant="loop">adapts</CtaUnderlineWord> to your
                 work.
@@ -422,19 +422,19 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="relative overflow-hidden bg-surface py-24 text-center sm:py-32 lg:py-36 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
+        <section className="relative overflow-hidden bg-surface py-24 text-left sm:py-32 sm:text-center lg:py-36 [content-visibility:auto] [contain-intrinsic-size:auto_420px]">
           <div
             aria-hidden="true"
             className="notion-grid-corner pointer-events-none absolute inset-0 opacity-45 mask-[radial-gradient(ellipse_74%_68%_at_50%_50%,black_20%,transparent_80%)]"
           />
           <div className="site-container relative z-10">
-            <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 sm:gap-10">
+            <div className="mx-auto flex max-w-3xl flex-col items-start gap-8 sm:items-center sm:gap-10">
               <h2 className="type-heading text-balance text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.12]">
                 Your notes, blocks, and <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>
                 , finally in one <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord>{" "}
                 space.
               </h2>
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+              <div className="flex flex-wrap items-center justify-start gap-x-6 gap-y-3 sm:justify-center">
                 <ClosingCtaButton />
                 <a
                   href="#how-it-works"

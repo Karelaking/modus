@@ -1308,3 +1308,29 @@ select[data-slot="native-select"]::-ms-expand {
     transform: translate3d(0, 5%, 0) scale(1.12);
   }
 }
+
+/* ==========================================================================
+   14. Directional Circular Theme Toggle (View Transitions API)
+   ========================================================================== */
+
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition="to-light"]::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-transition="to-light"]::view-transition-new(root) {
+  z-index: 2;
+}
+
+:root[data-theme-transition="to-dark"]::view-transition-old(root) {
+  z-index: 2;
+}
+
+:root[data-theme-transition="to-dark"]::view-transition-new(root) {
+  z-index: 1;
+}

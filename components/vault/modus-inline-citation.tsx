@@ -244,6 +244,7 @@ export function ModusInlineCitationView({
             closeDelay={120}
             render={
               <PopoverTrigger
+                nativeButton={false}
                 render={
                   <span
                     className="inline cursor-pointer"

@@ -1271,6 +1271,7 @@ export function WorkflowShowcase(): React.ReactNode {
                 <Button
                   variant="default"
                   size="sm"
+                  nativeButton={false}
                   className="hidden h-7 gap-1 px-2.5 text-xs sm:inline-flex"
                   render={<Link href="/home" />}
                 >
@@ -1672,6 +1673,7 @@ export function WorkflowShowcase(): React.ReactNode {
             <Button
               variant="default"
               size="sm"
+              nativeButton={false}
               className="h-9 w-full gap-1.5 text-xs"
               render={<Link href="/home" />}
             >

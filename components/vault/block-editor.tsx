@@ -56,9 +56,8 @@ import {
   PagePropertiesPanel,
 } from "@/components/vault/page-customization";
 import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
-import { LinkedPagesPanel } from "@/components/vault/linked-pages-panel";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
-import { getBacklinksForFile, getOutgoingLinksForFile } from "@/lib/modus-graph";
+import { getOutgoingLinksForFile } from "@/lib/modus-graph";
 import { extractDocumentStats, parseMarkdownToDocument } from "@/lib/markdown-blocks";
 import { stripVaultExtension } from "@/lib/modus-canvas";
 import { DB_VIEW_LABELS, type DbViewType } from "@/lib/modus-db";
@@ -366,10 +365,6 @@ function BlockEditorSession({
   const outgoingLinks = React.useMemo(
     () => getOutgoingLinksForFile(allFiles, file),
     [allFiles, file],
-  );
-  const backlinks = React.useMemo(
-    () => getBacklinksForFile(allFiles, file.path),
-    [allFiles, file.path],
   );
 
   const handleConfirmMultiLinks = React.useCallback(
@@ -1963,16 +1958,6 @@ function BlockEditorSession({
                   </div>
                 )}
               </div>
-
-              {viewMode !== "source" && (
-                <LinkedPagesPanel
-                  outgoingLinks={outgoingLinks}
-                  backlinks={backlinks}
-                  locked={isPageLocked}
-                  onOpenPage={onOpenWikiLink}
-                  onOpenLinkDialog={() => setMultiLinkOpen(true)}
-                />
-              )}
             </div>
           </div>
 

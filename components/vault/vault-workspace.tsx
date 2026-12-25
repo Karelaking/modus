@@ -188,6 +188,30 @@ function buildEmojiFaviconDataUrl(emoji: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+type IconNodeTuple = readonly [string, Readonly<Record<string, unknown>>];
+
+/** Renders a @pikaicons/core-free icon tuple into a crisp adaptive SVG tab favicon. */
+function buildSectionFaviconDataUrl(icon: readonly IconNodeTuple[]): string {
+  const shapes = icon
+    .map(([tag, attrs]) => {
+      if (tag !== "path" || typeof attrs.d !== "string") return "";
+      const d = attrs.d.replace(/"/g, "&quot;");
+      return `<path d="${d}"/>`;
+    })
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>:root{--bg:#f4f4f5;--fg:#18181b}@media(prefers-color-scheme:dark){:root{--bg:#27272a;--fg:#f4f4f5}}</style><rect width="32" height="32" rx="8" fill="var(--bg)"/><g transform="translate(5.5 5.5) scale(0.875)" fill="none" stroke="var(--fg)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${shapes}</g></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const SECTION_FAVICON_DATA_URLS = {
+  home: buildSectionFaviconDataUrl(HomeSimpleIcon as unknown as readonly IconNodeTuple[]),
+  library: buildSectionFaviconDataUrl(LayoutGridStackLeftIcon as unknown as readonly IconNodeTuple[]),
+  canvas: buildSectionFaviconDataUrl(LayerThreeIcon as unknown as readonly IconNodeTuple[]),
+  map: buildSectionFaviconDataUrl(MapIcon as unknown as readonly IconNodeTuple[]),
+  database: buildSectionFaviconDataUrl(DatabaseIcon as unknown as readonly IconNodeTuple[]),
+  file: buildSectionFaviconDataUrl(File02Icon as unknown as readonly IconNodeTuple[]),
+} as const;
+
 function downloadMarkdownFile(file: VaultFileRecord) {
   const blob = new Blob([file.content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -694,7 +718,20 @@ export function VaultWorkspace({
     [],
   );
 
-  // Sync browser tab favicon with the active page's emoji/image icon, or restore the default logo.
+  const activeSectionFavicon = React.useMemo<string>(() => {
+    if (displayedEditorFile) {
+      if (isCanvasFilePath(displayedEditorFile.path)) return SECTION_FAVICON_DATA_URLS.canvas;
+      if (isDatabaseFilePath(displayedEditorFile.path)) return SECTION_FAVICON_DATA_URLS.database;
+      return SECTION_FAVICON_DATA_URLS.file;
+    }
+    if (routeMode === "recent") return SECTION_FAVICON_DATA_URLS.library;
+    if (routeMode === "canvas") return SECTION_FAVICON_DATA_URLS.canvas;
+    if (routeMode === "map") return SECTION_FAVICON_DATA_URLS.map;
+    if (hasActiveRouteNote) return SECTION_FAVICON_DATA_URLS.file;
+    return SECTION_FAVICON_DATA_URLS.home;
+  }, [displayedEditorFile, hasActiveRouteNote, routeMode]);
+
+  // Sync browser tab favicon: custom page emoji/image -> section icon -> default logo.
   React.useEffect(() => {
     if (typeof document === "undefined") return;
 
@@ -744,7 +781,11 @@ export function VaultWorkspace({
 
     const display = getPageIconDisplay(activePageFaviconIcon);
     if (!display) {
-      restoreDefaultLogo();
+      if (activeSectionFavicon) {
+        setCustomFavicon(activeSectionFavicon, "image/svg+xml");
+      } else {
+        restoreDefaultLogo();
+      }
       return;
     }
 
@@ -765,7 +806,7 @@ export function VaultWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [activePageFaviconIcon]);
+  }, [activePageFaviconIcon, activeSectionFavicon]);
 
   React.useEffect(() => {
     return () => {
