@@ -36,6 +36,7 @@ import {
   serializeBookmarkJson,
 } from "@/lib/modus-bookmark";
 import { buildCitationHref, parseCitationHref } from "@/lib/modus-citation";
+import { buildCommentHref, createCommentThreadId, parseCommentHref } from "@/lib/modus-comments";
 
 const DatabaseWorkspace = dynamic(
   () => import("@/components/vault/database-workspace").then((mod) => mod.DatabaseWorkspace),
@@ -148,6 +149,16 @@ export interface BlockNoteSurfaceProps {
   insertLinksTextRef?: React.MutableRefObject<((targets: VaultFileRecord[]) => void) | null>;
   /** Callback ref allowing parent toolbar to insert an inline database into normal `.md` files */
   insertInlineDbRef?: React.MutableRefObject<((initialView?: DbViewType) => void) | null>;
+  /** Currently highlighted comment thread ID in the side panel */
+  activeCommentId?: string | null;
+  /** Set of resolved comment thread IDs (softens their inline highlight) */
+  resolvedCommentIds?: Set<string>;
+  /** Called when the user selects text and clicks Comment in the formatting toolbar */
+  onRequestAddComment?: (input: { threadId: string; quote: string }) => void;
+  /** Called when the user clicks an inline comment highlight inside the note */
+  onSelectCommentThread?: (threadId: string) => void;
+  /** Callback ref allowing parent to unwrap an inline comment highlight back to plain text */
+  unwrapCommentAnchorRef?: React.MutableRefObject<((threadId: string) => void) | null>;
 }
 
 interface InlineDbHostContextValue {
@@ -155,17 +166,21 @@ interface InlineDbHostContextValue {
   currentFilePath: string;
   settings: VaultEditorSettings;
   editable: boolean;
+  activeCommentId?: string | null;
+  resolvedCommentIds?: Set<string>;
   onOpenWikiLink?: (target: string) => void;
   onCreateStandaloneNote?: (title: string, body: string, folder: string) => Promise<string | null>;
   onUpdateExternalFile?: (relPath: string, nextMarkdown: string) => Promise<void> | void;
   onOpenOrCreateCanvas?: () => void;
+  onRequestAddComment?: (input: { threadId: string; quote: string }) => void;
+  onSelectCommentThread?: (threadId: string) => void;
 }
 
 const DEFAULT_INLINE_SETTINGS: VaultEditorSettings = {
   theme: "system",
   fontStyle: "sans",
   fontSize: "md",
-  editorWidth: "readable",
+  editorWidth: "wide",
   showWordCount: true,
   showOutline: true,
   autoSaveMs: 1200,
@@ -648,11 +663,112 @@ function CiteToolbarButton() {
   );
 }
 
+function ModusCommentRenderer({
+  inlineContent,
+}: {
+  inlineContent: {
+    type: "modusComment";
+    props: { text: string; threadId: string };
+  };
+}) {
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const threadId = inlineContent.props.threadId;
+  const isActive = Boolean(threadId && hostCtx.activeCommentId === threadId);
+  const isResolved = Boolean(threadId && hostCtx.resolvedCommentIds?.has(threadId));
+
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      data-modus-comment-id={threadId}
+      data-active={isActive ? "true" : undefined}
+      data-resolved={isResolved ? "true" : undefined}
+      title={isResolved ? "Resolved comment" : "View comment"}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (threadId) hostCtx.onSelectCommentThread?.(threadId);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (threadId) hostCtx.onSelectCommentThread?.(threadId);
+        }
+      }}
+      className="modus-comment-highlight"
+    >
+      {inlineContent.props.text || "comment"}
+    </span>
+  );
+}
+
+const createModusCommentInlineContent = createReactInlineContentSpec(
+  {
+    type: "modusComment" as const,
+    propSchema: {
+      text: { default: "" },
+      threadId: { default: "" },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => <ModusCommentRenderer inlineContent={props.inlineContent} />,
+    parse: (element) => {
+      if (element.tagName !== "A") return undefined;
+      const threadId = parseCommentHref(element.getAttribute("href"));
+      if (!threadId) return undefined;
+      return {
+        text: element.textContent ?? "",
+        threadId,
+      };
+    },
+    toExternalHTML: (props) => {
+      const p = props.inlineContent.props;
+      return <a href={buildCommentHref(p.threadId)}>{p.text || "comment"}</a>;
+    },
+  },
+);
+
+function CommentToolbarButton() {
+  const editor = useBlockNoteEditor<
+    typeof modusBlockNoteSchema.blockSchema,
+    typeof modusBlockNoteSchema.inlineContentSchema,
+    typeof modusBlockNoteSchema.styleSchema
+  >();
+  const hostCtx = React.useContext(InlineDbHostContext);
+  const Components = useComponentsContext();
+  if (!Components || !hostCtx.onRequestAddComment || !hostCtx.editable) return null;
+
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip="Add comment on selection"
+      onClick={() => {
+        const selected = editor.getSelectedText().trim();
+        if (!selected) return;
+        const threadId = createCommentThreadId();
+        editor.insertInlineContent([
+          {
+            type: "modusComment",
+            props: {
+              text: selected,
+              threadId,
+            },
+          },
+        ]);
+        hostCtx.onRequestAddComment?.({ threadId, quote: selected });
+      }}
+    >
+      Comment
+    </Components.FormattingToolbar.Button>
+  );
+}
+
 function ModusFormattingToolbar() {
   return (
     <FormattingToolbar>
       {getFormattingToolbarItems()}
       <CiteToolbarButton key="citeButton" />
+      <CommentToolbarButton key="commentButton" />
     </FormattingToolbar>
   );
 }
@@ -841,6 +957,7 @@ const modusBlockNoteSchema = BlockNoteSchema.create({
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     modusCitation: createModusCitationInlineContent,
+    modusComment: createModusCommentInlineContent,
   },
 });
 
@@ -922,6 +1039,16 @@ function upgradeInlineCitationContent(content: unknown): unknown {
                 title: data.title,
                 note: data.note,
                 url: data.url,
+              },
+            };
+          }
+          const commentThreadId = parseCommentHref(rec.href);
+          if (commentThreadId) {
+            return {
+              type: "modusComment",
+              props: {
+                text: extractPlainBlockText(rec.content),
+                threadId: commentThreadId,
               },
             };
           }
@@ -1293,6 +1420,11 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   openSlashMenuRef,
   insertLinksTextRef,
   insertInlineDbRef,
+  activeCommentId,
+  resolvedCommentIds,
+  onRequestAddComment,
+  onSelectCommentThread,
+  unwrapCommentAnchorRef,
 }: BlockNoteSurfaceProps) {
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote({
@@ -1343,18 +1475,26 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       currentFilePath,
       settings: settings ?? DEFAULT_INLINE_SETTINGS,
       editable,
+      activeCommentId,
+      resolvedCommentIds,
       onOpenWikiLink,
       onCreateStandaloneNote,
       onUpdateExternalFile,
       onOpenOrCreateCanvas,
+      onRequestAddComment,
+      onSelectCommentThread,
     }),
     [
+      activeCommentId,
       currentFilePath,
       editable,
       onCreateStandaloneNote,
       onOpenOrCreateCanvas,
       onOpenWikiLink,
+      onRequestAddComment,
+      onSelectCommentThread,
       onUpdateExternalFile,
+      resolvedCommentIds,
       settings,
       vaultFiles,
     ],
@@ -1567,6 +1707,36 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       insertInlineDbRef.current = null;
     };
   }, [editor, insertInlineDatabaseBlock, insertInlineDbRef]);
+
+  React.useEffect(() => {
+    if (!unwrapCommentAnchorRef) return;
+    unwrapCommentAnchorRef.current = (threadId: string) => {
+      const view = editor.prosemirrorView;
+      if (!view) return;
+      const targets: Array<{ from: number; to: number; text: string }> = [];
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name === "modusComment" && node.attrs?.threadId === threadId) {
+          targets.push({
+            from: pos,
+            to: pos + node.nodeSize,
+            text: typeof node.attrs?.text === "string" ? node.attrs.text : "",
+          });
+        }
+      });
+      if (targets.length === 0) return;
+      let tr = view.state.tr;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const target = targets[i];
+        tr = target.text
+          ? tr.replaceWith(target.from, target.to, view.state.schema.text(target.text))
+          : tr.delete(target.from, target.to);
+      }
+      view.dispatch(tr);
+    };
+    return () => {
+      unwrapCommentAnchorRef.current = null;
+    };
+  }, [editor, unwrapCommentAnchorRef]);
 
   // Expose multi-file link insertion helper from toolbar Link Files dialog
   React.useEffect(() => {

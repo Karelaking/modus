@@ -60,6 +60,7 @@ const STYLE_KEYS = new Set([
   "smalltext",
   "locked",
   "id",
+  "comments",
 ]);
 
 export const COVER_GRADIENT_PRESETS: readonly CoverPreset[] = [

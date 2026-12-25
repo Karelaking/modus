@@ -418,20 +418,16 @@
   *::after {
     @apply border-border outline-ring/50;
   }
-  :where(*) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
+  :where(*),
+  :where(*)::before,
+  :where(*)::after {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   :where(*::-webkit-scrollbar) {
-    width: 6px;
-    height: 6px;
-  }
-  :where(*::-webkit-scrollbar-track) {
-    background: transparent;
-  }
-  :where(*::-webkit-scrollbar-thumb) {
-    border-radius: 9999px;
-    background-color: var(--scrollbar-thumb);
+    display: none;
+    width: 0;
+    height: 0;
   }
   html {
     @apply font-sans;
@@ -868,20 +864,16 @@
   background-color: var(--accent);
 }
 
-/* Visible subtle thumb scrollbar inside Threadboard BlockNote command palette */
+/* Scrollbars stay hidden inside the command palette (scroll remains enabled) */
 .modus-bn-slash-list {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .modus-bn-slash-list::-webkit-scrollbar {
-  display: block;
-  width: 5px;
-}
-
-.modus-bn-slash-list::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* ==========================================================================
@@ -1333,4 +1325,43 @@ select[data-slot="native-select"]::-ms-expand {
 
 :root[data-theme-transition="to-dark"]::view-transition-new(root) {
   z-index: 1;
+}
+
+/* ==========================================================================
+   15. Notion-Style Inline Comment Highlights
+   ========================================================================== */
+
+.modus-comment-highlight {
+  cursor: pointer;
+  border-radius: 3px;
+  background-color: color-mix(in oklch, #f59e0b 24%, transparent);
+  border-bottom: 1.5px solid color-mix(in oklch, #d97706 60%, transparent);
+  padding-inline: 1px;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.modus-comment-highlight:hover,
+.modus-comment-highlight[data-active="true"] {
+  background-color: color-mix(in oklch, #f59e0b 40%, transparent);
+  border-bottom-color: #d97706;
+}
+
+.modus-comment-highlight[data-resolved="true"] {
+  background-color: transparent;
+  border-bottom-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+}
+
+.modus-comment-highlight[data-pulse="true"] {
+  animation: modus-comment-pulse 900ms ease-out;
+}
+
+@keyframes modus-comment-pulse {
+  0% {
+    background-color: color-mix(in oklch, #f59e0b 65%, transparent);
+  }
+  100% {
+    background-color: color-mix(in oklch, #f59e0b 24%, transparent);
+  }
 }

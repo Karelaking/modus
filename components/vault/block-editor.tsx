@@ -7,6 +7,7 @@ import {
   AlertCircleIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
+  ChatIcon,
   CheckTickCircleIcon,
   ChevronDownIcon,
   ClipboardCheckIcon,
@@ -56,7 +57,19 @@ import {
   PagePropertiesPanel,
 } from "@/components/vault/page-customization";
 import { BlockTrackerRail } from "@/components/vault/block-tracker-rail";
+import { CommentsPanel, type PendingInlineComment } from "@/components/vault/comments-panel";
 import { VaultMultiLinkDialog } from "@/components/vault/vault-multi-link-dialog";
+import {
+  addCommentReply,
+  addCommentThread,
+  deleteCommentMessage,
+  deleteCommentThread,
+  type ModusCommentThread,
+  parseComments,
+  saveComments,
+  toggleResolveThread,
+  updateCommentMessage,
+} from "@/lib/modus-comments";
 import { getOutgoingLinksForFile } from "@/lib/modus-graph";
 import { extractDocumentStats, parseMarkdownToDocument } from "@/lib/markdown-blocks";
 import { stripVaultExtension } from "@/lib/modus-canvas";
@@ -242,6 +255,20 @@ function BlockEditorSession({
   const [movingFolder, setMovingFolder] = React.useState(false);
   const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
   const autoOpenMoveToAtRef = React.useRef(0);
+  const [commentsOpen, setCommentsOpen] = React.useState(false);
+  const [activeCommentId, setActiveCommentId] = React.useState<string | null>(null);
+  const [pendingInlineComment, setPendingInlineComment] =
+    React.useState<PendingInlineComment | null>(null);
+  const unwrapCommentAnchorRef = React.useRef<((threadId: string) => void) | null>(null);
+  const commentPulseTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (commentPulseTimerRef.current !== null) {
+        window.clearTimeout(commentPulseTimerRef.current);
+      }
+    };
+  }, []);
 
   const availableFolders = React.useMemo(() => {
     const unique = new Set<string>();
@@ -406,12 +433,132 @@ function BlockEditorSession({
 
   const pageStyle = React.useMemo(() => parsePageStyle(rawSource), [rawSource]);
   const pageProperties = React.useMemo(() => parsePageProperties(rawSource), [rawSource]);
+  const commentThreads = React.useMemo(() => parseComments(rawSource), [rawSource]);
+  const openCommentCount = React.useMemo(
+    () => commentThreads.filter((t) => !t.resolved).length,
+    [commentThreads],
+  );
+  const resolvedCommentIds = React.useMemo(() => {
+    const ids = new Set<string>();
+    for (const thread of commentThreads) {
+      if (thread.resolved) ids.add(thread.id);
+    }
+    return ids;
+  }, [commentThreads]);
+
+  const applyCommentThreads = React.useCallback((nextThreads: ModusCommentThread[]) => {
+    const nextRaw = saveComments(rawSourceRef.current, nextThreads);
+    const split = splitMarkdownFrontmatter(nextRaw);
+    setFrontmatter(split.frontmatter);
+    frontmatterRef.current = split.frontmatter;
+    setRawSource(nextRaw);
+    rawSourceRef.current = nextRaw;
+    onChangeMarkdownRef.current(nextRaw, filePathRef.current);
+  }, []);
+
+  const handleRequestAddComment = React.useCallback((input: PendingInlineComment) => {
+    setPendingInlineComment(input);
+    setActiveCommentId(null);
+    setCommentsOpen(true);
+  }, []);
+
+  const handleSelectCommentThread = React.useCallback((threadId: string) => {
+    setActiveCommentId(threadId);
+    setCommentsOpen(true);
+  }, []);
+
+  const handleJumpToCommentThread = React.useCallback(
+    (threadId: string) => {
+      setActiveCommentId(threadId);
+      if (viewMode === "source") {
+        setViewMode("blocks");
+      }
+      const target = editorColumnRef.current?.querySelector(
+        `[data-modus-comment-id="${threadId}"]`,
+      );
+      if (target instanceof HTMLElement) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.dataset.pulse = "true";
+        if (commentPulseTimerRef.current !== null) {
+          window.clearTimeout(commentPulseTimerRef.current);
+        }
+        commentPulseTimerRef.current = window.setTimeout(() => {
+          delete target.dataset.pulse;
+        }, 950);
+      }
+    },
+    [viewMode],
+  );
+
+  const handleCreateCommentThread = React.useCallback(
+    (body: string, pending?: PendingInlineComment | null) => {
+      const result = addCommentThread(commentThreads, {
+        id: pending?.threadId,
+        quote: pending?.quote,
+        body,
+      });
+      if (!result) return;
+      applyCommentThreads(result.threads);
+      setActiveCommentId(result.created.id);
+      setPendingInlineComment(null);
+    },
+    [applyCommentThreads, commentThreads],
+  );
+
+  const handleClearPendingInline = React.useCallback(() => {
+    if (pendingInlineComment) {
+      unwrapCommentAnchorRef.current?.(pendingInlineComment.threadId);
+    }
+    setPendingInlineComment(null);
+  }, [pendingInlineComment]);
+
+  const handleReplyComment = React.useCallback(
+    (threadId: string, body: string) => {
+      applyCommentThreads(addCommentReply(commentThreads, threadId, body));
+    },
+    [applyCommentThreads, commentThreads],
+  );
+
+  const handleEditCommentMessage = React.useCallback(
+    (threadId: string, messageId: string, body: string) => {
+      applyCommentThreads(updateCommentMessage(commentThreads, threadId, messageId, body));
+    },
+    [applyCommentThreads, commentThreads],
+  );
+
+  const handleDeleteCommentMessage = React.useCallback(
+    (threadId: string, messageId: string) => {
+      const result = deleteCommentMessage(commentThreads, threadId, messageId);
+      applyCommentThreads(result.threads);
+      if (result.removedThread) {
+        unwrapCommentAnchorRef.current?.(threadId);
+        if (activeCommentId === threadId) setActiveCommentId(null);
+      }
+    },
+    [activeCommentId, applyCommentThreads, commentThreads],
+  );
+
+  const handleToggleResolveComment = React.useCallback(
+    (threadId: string) => {
+      applyCommentThreads(toggleResolveThread(commentThreads, threadId));
+    },
+    [applyCommentThreads, commentThreads],
+  );
+
+  const handleDeleteCommentThread = React.useCallback(
+    (threadId: string) => {
+      applyCommentThreads(deleteCommentThread(commentThreads, threadId));
+      unwrapCommentAnchorRef.current?.(threadId);
+      if (activeCommentId === threadId) setActiveCommentId(null);
+    },
+    [activeCommentId, applyCommentThreads, commentThreads],
+  );
   const coverDisplay = React.useMemo(() => getCoverDisplay(pageStyle.cover), [pageStyle.cover]);
   const effectiveWidth: PageWidthPreference =
-    pageStyle.pageWidth ?? (settings.editorWidth === "wide" ? "wide" : "readable");
+    pageStyle.pageWidth ?? (settings.editorWidth === "readable" ? "readable" : "wide");
   const effectiveFont: PageFontPreference = pageStyle.pageFont ?? settings.fontStyle;
   const effectiveFontSize = pageStyle.smallText ? "sm" : settings.fontSize;
-  const containerWidthClass = effectiveWidth === "wide" ? "max-w-5xl" : "max-w-[720px]";
+  const containerWidthClass = effectiveWidth === "wide" ? "max-w-full" : "max-w-[720px]";
   const isPageLocked = pageStyle.locked;
 
   const autoOpenMoveToDoneRef = React.useRef(false);
@@ -963,6 +1110,29 @@ function BlockEditorSession({
               <Button
                 type="button"
                 variant="ghost"
+                size="sm"
+                aria-pressed={commentsOpen}
+                aria-label={
+                  openCommentCount > 0 ? `Comments (${openCommentCount} open)` : "Comments"
+                }
+                title="Comments"
+                onClick={() => setCommentsOpen((v) => !v)}
+                className={cn(
+                  "h-7 gap-1 rounded-md px-2 text-[12px] font-medium pointer-coarse:min-h-10",
+                  commentsOpen
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <PikaIcon icon={ChatIcon} className="size-3.5" aria-hidden="true" />
+                {openCommentCount > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums">{openCommentCount}</span>
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
                 size="icon-sm"
                 aria-pressed={file.pinned}
                 aria-label={file.pinned ? "Remove from favorites" : "Add to favorites"}
@@ -1141,6 +1311,30 @@ function BlockEditorSession({
                         <span>Move to</span>
                       </span>
                       <span className="text-[11px] text-muted-foreground/80">Ctrl+⇧+P</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {matchesMenuSearch("comments", "discuss", "feedback", "annotation") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        setCommentsOpen((v) => !v);
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={ChatIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>{commentsOpen ? "Hide comments" : "Comments"}</span>
+                      </span>
+                      {openCommentCount > 0 && (
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {openCommentCount}
+                        </span>
+                      )}
                     </DropdownMenuItem>
                   )}
 
@@ -1935,6 +2129,11 @@ function BlockEditorSession({
                       openSlashMenuRef={openSlashMenuRef}
                       insertLinksTextRef={insertLinksTextRef}
                       insertInlineDbRef={insertInlineDbRef}
+                      activeCommentId={activeCommentId}
+                      resolvedCommentIds={resolvedCommentIds}
+                      onRequestAddComment={handleRequestAddComment}
+                      onSelectCommentThread={handleSelectCommentThread}
+                      unwrapCommentAnchorRef={unwrapCommentAnchorRef}
                     />
                   </div>
                 )}
@@ -1962,7 +2161,7 @@ function BlockEditorSession({
           </div>
 
           {/* Minimal floating right-edge block tracker rail */}
-          {viewMode !== "source" && (
+          {viewMode !== "source" && !commentsOpen && (
             <BlockTrackerRail
               scrollContainerRef={scrollContainerRef}
               editorRootRef={editorColumnRef}
@@ -1970,6 +2169,30 @@ function BlockEditorSession({
             />
           )}
         </div>
+
+        <CommentsPanel
+          open={commentsOpen}
+          threads={commentThreads}
+          activeThreadId={activeCommentId}
+          pendingInline={pendingInlineComment}
+          locked={isPageLocked}
+          onClose={() => {
+            if (pendingInlineComment) {
+              unwrapCommentAnchorRef.current?.(pendingInlineComment.threadId);
+              setPendingInlineComment(null);
+            }
+            setCommentsOpen(false);
+          }}
+          onClearPendingInline={handleClearPendingInline}
+          onSelectThread={setActiveCommentId}
+          onJumpToThread={handleJumpToCommentThread}
+          onCreateThread={handleCreateCommentThread}
+          onReply={handleReplyComment}
+          onEditMessage={handleEditCommentMessage}
+          onDeleteMessage={handleDeleteCommentMessage}
+          onToggleResolve={handleToggleResolveComment}
+          onDeleteThread={handleDeleteCommentThread}
+        />
       </div>
 
       <VaultMultiLinkDialog

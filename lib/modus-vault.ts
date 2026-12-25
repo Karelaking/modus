@@ -300,7 +300,7 @@ export const DEFAULT_VAULT_SETTINGS: VaultEditorSettings = {
   theme: "system",
   fontStyle: "sans",
   fontSize: "md",
-  editorWidth: "readable",
+  editorWidth: "wide",
   showWordCount: true,
   showOutline: true,
   autoSaveMs: 600,

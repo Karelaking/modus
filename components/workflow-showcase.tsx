@@ -55,11 +55,7 @@ import {
   updatePageStyle,
   type PageStylePatch,
 } from "@/lib/modus-page-style";
-import type {
-  VaultEditorSettings,
-  VaultFileRecord,
-  VaultFontStyle,
-} from "@/lib/modus-vault";
+import type { VaultEditorSettings, VaultFileRecord, VaultFontStyle } from "@/lib/modus-vault";
 import { cn } from "@/lib/utils";
 
 function EditorBodySkeleton() {
@@ -157,7 +153,7 @@ const SANDBOX_SETTINGS: VaultEditorSettings = {
   theme: "system",
   fontStyle: "sans",
   fontSize: "md",
-  editorWidth: "readable",
+  editorWidth: "wide",
   showWordCount: true,
   showOutline: false,
   autoSaveMs: 1200,
@@ -558,7 +554,7 @@ export function WorkflowShowcase(): React.ReactNode {
 
   const effectiveFont: VaultFontStyle = pageStyle.pageFont ?? "sans";
   const effectiveFontSize = pageStyle.smallText ? "sm" : "md";
-  const effectiveWidth = pageStyle.pageWidth ?? "readable";
+  const effectiveWidth = pageStyle.pageWidth ?? "wide";
   const effectiveCoverPosition = dragPosition ?? pageStyle.coverPosition;
   const isLocked = pageStyle.locked;
   const breadcrumbTitle = activeTitle.trim() || "New page";
@@ -637,7 +633,10 @@ export function WorkflowShowcase(): React.ReactNode {
           const current = splitTitleAndBody(parts.body);
           return {
             ...item,
-            raw: combineMarkdownFrontmatter(parts.frontmatter, buildContent(nextTitle, current.body)),
+            raw: combineMarkdownFrontmatter(
+              parts.frontmatter,
+              buildContent(nextTitle, current.body),
+            ),
           };
         }),
       );
@@ -655,7 +654,10 @@ export function WorkflowShowcase(): React.ReactNode {
           const current = splitTitleAndBody(parts.body);
           return {
             ...item,
-            raw: combineMarkdownFrontmatter(parts.frontmatter, buildContent(current.title, nextBody)),
+            raw: combineMarkdownFrontmatter(
+              parts.frontmatter,
+              buildContent(current.title, nextBody),
+            ),
           };
         }),
       );
@@ -806,7 +808,10 @@ export function WorkflowShowcase(): React.ReactNode {
       title={pageStyle.icon ? "Change icon" : "Add icon"}
       className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-brand-purple-soft hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-brand-purple"
     >
-      <span aria-hidden="true" className="inline-flex size-4 items-center justify-center leading-none">
+      <span
+        aria-hidden="true"
+        className="inline-flex size-4 items-center justify-center leading-none"
+      >
         {pageStyle.icon ? (
           <PageIconView
             icon={pageStyle.icon}
@@ -851,10 +856,7 @@ export function WorkflowShowcase(): React.ReactNode {
                 onClick={() => handleChapterClick(chapter.id, index)}
                 className="modus-scrolly-step relative flex min-h-[60svh] cursor-pointer flex-col justify-center py-12 pr-4 pl-6 transition-colors"
               >
-                <span
-                  aria-hidden="true"
-                  className="modus-scrolly-rail pointer-events-none block"
-                />
+                <span aria-hidden="true" className="modus-scrolly-rail pointer-events-none block" />
                 <h3 className="font-heading text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground">
                   {chapter.headline}
                 </h3>
@@ -916,7 +918,11 @@ export function WorkflowShowcase(): React.ReactNode {
                         imageClassName="size-3.5 rounded object-cover"
                       />
                     ) : (
-                      <PikaIcon icon={Icon} className="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                      <PikaIcon
+                        icon={Icon}
+                        className="size-3.5 shrink-0 opacity-80"
+                        aria-hidden="true"
+                      />
                     )}
                     <span>{sample.label}</span>
                   </button>
@@ -1079,7 +1085,10 @@ export function WorkflowShowcase(): React.ReactNode {
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger className="h-8 rounded-md px-2 text-[13px]">
                         <span className="flex items-center gap-2.5">
-                          <span aria-hidden="true" className="w-4 text-center font-serif text-[13px]">
+                          <span
+                            aria-hidden="true"
+                            className="w-4 text-center font-serif text-[13px]"
+                          >
                             Aa
                           </span>
                           <span>Appearance &amp; layout</span>
@@ -1225,7 +1234,11 @@ export function WorkflowShowcase(): React.ReactNode {
                           setRepositionMode(false);
                         }}
                       >
-                        <PikaIcon icon={DeleteDustbin01Icon} className="size-4" aria-hidden="true" />
+                        <PikaIcon
+                          icon={DeleteDustbin01Icon}
+                          className="size-4"
+                          aria-hidden="true"
+                        />
                         <span>Remove cover</span>
                       </DropdownMenuItem>
                     )}
@@ -1234,7 +1247,11 @@ export function WorkflowShowcase(): React.ReactNode {
                         className="h-8 rounded-md px-2 text-[13px] text-destructive focus:text-destructive"
                         onClick={() => applyPageStylePatch({ icon: null })}
                       >
-                        <PikaIcon icon={DeleteDustbin01Icon} className="size-4" aria-hidden="true" />
+                        <PikaIcon
+                          icon={DeleteDustbin01Icon}
+                          className="size-4"
+                          aria-hidden="true"
+                        />
                         <span>Remove icon</span>
                       </DropdownMenuItem>
                     )}
@@ -1469,7 +1486,10 @@ export function WorkflowShowcase(): React.ReactNode {
                     {/* Overlapping Icon + Hover Add Icon / Add Cover Row */}
                     <div className="relative flex items-end justify-between gap-2 px-3 sm:px-4">
                       <div
-                        className={cn("min-w-0", coverDisplay && pageStyle.icon ? "-mt-7" : "pt-2.5")}
+                        className={cn(
+                          "min-w-0",
+                          coverDisplay && pageStyle.icon ? "-mt-7" : "pt-2.5",
+                        )}
                       >
                         {pageStyle.icon ? (
                           <PageIconPickerPopover
@@ -1653,8 +1673,8 @@ export function WorkflowShowcase(): React.ReactNode {
             <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-surface/35 px-2.5 text-[11px] text-muted-foreground sm:px-4">
               <span className="hidden truncate sm:inline">
                 Hover the cover · Click the emoji · Type{" "}
-                <kbd className="rounded bg-background px-1 font-mono ring-1 ring-border">/</kbd>{" "}
-                for blocks
+                <kbd className="rounded bg-background px-1 font-mono ring-1 ring-border">/</kbd> for
+                blocks
               </span>
               <span className="truncate sm:hidden">
                 Tap cover or emoji ·{" "}
