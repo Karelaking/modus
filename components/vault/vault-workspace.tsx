@@ -18,6 +18,7 @@ import {
   FolderIcon,
   HomeSimpleIcon,
   InformationCircleIcon,
+  LaptopIcon,
   LayerThreeIcon,
   LayoutGridStackLeftIcon,
   MapIcon,
@@ -115,6 +116,10 @@ const VaultLibraryView = dynamic(
   () => import("@/components/vault/vault-library-view").then((mod) => mod.VaultLibraryView),
   { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="library" /> },
 );
+const VaultP2PSyncDialog = dynamic(
+  () => import("@/components/vault/vault-p2p-sync-dialog").then((mod) => mod.VaultP2PSyncDialog),
+  { ssr: false },
+);
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import { isModusAssetUrl } from "@/lib/modus-media";
@@ -164,7 +169,11 @@ import {
   type VaultFileRecord,
   type VaultTreeNode,
 } from "@/lib/modus-vault";
-import { subscribeVaultSyncEvents } from "@/lib/vault-sync-channel";
+import {
+  subscribeLocalVaultSyncEvents,
+  subscribeVaultSyncEvents,
+} from "@/lib/vault-sync-channel";
+import { vaultP2P } from "@/lib/vault-p2p/manager";
 
 interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
@@ -508,6 +517,8 @@ export function VaultWorkspace({
   const [expandedFolders, setExpandedFolders] = React.useState<Record<string, boolean>>({});
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [p2pDialogOpen, setP2pDialogOpen] = React.useState(false);
+  const [p2pConnectedCount, setP2pConnectedCount] = React.useState(0);
   const [revisitOnboarding, setRevisitOnboarding] = React.useState(false);
   const [globalConfig, setGlobalConfig] = React.useState<ModusGlobalConfig>(
     () => DEFAULT_GLOBAL_CONFIG,
@@ -648,9 +659,7 @@ export function VaultWorkspace({
   // Multi-tab sync: silently refresh when another open tab saves/deletes/renames or grants access.
   React.useEffect(() => {
     let syncTimer: number | null = null;
-    const unsubscribe = subscribeVaultSyncEvents((event) => {
-      const currentVaultId = activeVaultIdRef.current;
-      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+    const scheduleRefresh = () => {
       if (pendingWriteRef.current !== null) return;
       if (syncTimer !== null) window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(() => {
@@ -659,12 +668,54 @@ export function VaultWorkspace({
           void refreshVault();
         }
       }, 180);
+    };
+    const unsubscribe = subscribeVaultSyncEvents((event) => {
+      const currentVaultId = activeVaultIdRef.current;
+      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+      scheduleRefresh();
+    });
+    const unsubscribeLocal = subscribeLocalVaultSyncEvents((event) => {
+      if (event.source !== "p2p") return;
+      const currentVaultId = activeVaultIdRef.current;
+      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+      scheduleRefresh();
     });
     return () => {
       unsubscribe();
+      unsubscribeLocal();
       if (syncTimer !== null) window.clearTimeout(syncTimer);
     };
   }, [refreshVault]);
+
+  // Device-to-device P2P sync lifecycle: keeps local CRDT cache warm for offline edits and
+  // defers incoming remote deltas while the active editor has unsaved changes.
+  React.useEffect(() => {
+    vaultP2P.setDraftPendingChecker(
+      () =>
+        pendingWriteRef.current !== null ||
+        saveTimerRef.current !== null ||
+        saveStateRef.current === "dirty" ||
+        saveStateRef.current === "saving",
+    );
+    const unsubscribe = vaultP2P.subscribe((next) => {
+      setP2pConnectedCount(next.peers.filter((peer) => peer.state === "connected").length);
+    });
+    return () => {
+      unsubscribe();
+      vaultP2P.setDraftPendingChecker(() => false);
+      vaultP2P.stop();
+    };
+  }, []);
+
+  const activeVaultIdForP2p =
+    vaultState.status === "ready" ? (vaultState.config?.vaultId ?? null) : null;
+  React.useEffect(() => {
+    if (!activeVaultIdForP2p) {
+      vaultP2P.stop();
+      return;
+    }
+    void vaultP2P.start(activeVaultIdForP2p);
+  }, [activeVaultIdForP2p]);
 
   const autoSaveMsRef = React.useRef(effectiveSettings.autoSaveMs);
 
@@ -1571,6 +1622,31 @@ export function VaultWorkspace({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                aria-label={
+                  p2pConnectedCount > 0
+                    ? `Device sync (${p2pConnectedCount} connected)`
+                    : "Device sync"
+                }
+                title={
+                  p2pConnectedCount > 0
+                    ? `Device sync (${p2pConnectedCount} connected)`
+                    : "Device-to-device sync (Beta)"
+                }
+                onClick={() => setP2pDialogOpen(true)}
+                className="relative size-7 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+              >
+                <PikaIcon icon={LaptopIcon} className="size-4" aria-hidden="true" />
+                {p2pConnectedCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1 right-1 size-1.5 rounded-full bg-brand-purple"
+                  />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Sync vault from disk"
                 title="Sync vault from disk"
                 onClick={() => void refreshVault()}
@@ -2143,6 +2219,31 @@ export function VaultWorkspace({
                 <Button
                   type="button"
                   variant="ghost"
+                  size="icon"
+                  aria-label={
+                    p2pConnectedCount > 0
+                      ? `Device sync (${p2pConnectedCount} connected)`
+                      : "Device sync"
+                  }
+                  title={
+                    p2pConnectedCount > 0
+                      ? `Device sync (${p2pConnectedCount} connected)`
+                      : "Device-to-device sync (Beta)"
+                  }
+                  onClick={() => setP2pDialogOpen(true)}
+                  className="relative size-10 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground"
+                >
+                  <PikaIcon icon={LaptopIcon} className="size-4 shrink-0" aria-hidden="true" />
+                  {p2pConnectedCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 right-2 size-1.5 rounded-full bg-brand-purple"
+                    />
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
                   size="sm"
                   aria-label="Search pages"
                   title="Search pages (Ctrl+K)"
@@ -2628,6 +2729,14 @@ export function VaultWorkspace({
           setRevisitOnboarding(true);
         }}
       />
+
+      {p2pDialogOpen && (
+        <VaultP2PSyncDialog
+          open={p2pDialogOpen}
+          onOpenChange={setP2pDialogOpen}
+          vaultId={activeVaultIdForP2p}
+        />
+      )}
     </SidebarProvider>
   );
 }

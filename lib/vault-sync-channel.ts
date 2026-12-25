@@ -1,55 +1,34 @@
 "use client";
 
-export type VaultSyncEvent =
-  | {
-      type: "file-saved";
-      vaultId: string;
-      path: string;
-      updatedAt: string;
-      originTabId: string;
-    }
-  | {
-      type: "file-deleted";
-      vaultId: string;
-      path: string;
-      updatedAt: string;
-      originTabId: string;
-    }
+type VaultSyncEventPayload =
+  | { type: "file-saved"; vaultId: string; path: string }
+  | { type: "file-deleted"; vaultId: string; path: string }
+  | { type: "file-renamed"; vaultId: string; oldPath: string; newPath: string }
+  | { type: "folder-changed"; vaultId: string; folder: string }
+  | { type: "permission-granted"; vaultId: string }
+  | { type: "vault-switched"; vaultId: string };
+
+export type VaultSyncEvent = VaultSyncEventPayload & {
+  updatedAt: string;
+  originTabId: string;
+  /** Set when the change originated from device-to-device P2P sync. */
+  source?: "p2p";
+};
+
+export type VaultSyncEventInput =
+  | { type: "file-saved"; vaultId: string; path: string; updatedAt?: string; source?: "p2p" }
+  | { type: "file-deleted"; vaultId: string; path: string; updatedAt?: string; source?: "p2p" }
   | {
       type: "file-renamed";
       vaultId: string;
       oldPath: string;
       newPath: string;
-      updatedAt: string;
-      originTabId: string;
+      updatedAt?: string;
+      source?: "p2p";
     }
-  | {
-      type: "folder-changed";
-      vaultId: string;
-      folder: string;
-      updatedAt: string;
-      originTabId: string;
-    }
-  | {
-      type: "permission-granted";
-      vaultId: string;
-      updatedAt: string;
-      originTabId: string;
-    }
-  | {
-      type: "vault-switched";
-      vaultId: string;
-      updatedAt: string;
-      originTabId: string;
-    };
-
-export type VaultSyncEventInput =
-  | { type: "file-saved"; vaultId: string; path: string; updatedAt?: string }
-  | { type: "file-deleted"; vaultId: string; path: string; updatedAt?: string }
-  | { type: "file-renamed"; vaultId: string; oldPath: string; newPath: string; updatedAt?: string }
-  | { type: "folder-changed"; vaultId: string; folder: string; updatedAt?: string }
-  | { type: "permission-granted"; vaultId: string; updatedAt?: string }
-  | { type: "vault-switched"; vaultId: string; updatedAt?: string };
+  | { type: "folder-changed"; vaultId: string; folder: string; updatedAt?: string; source?: "p2p" }
+  | { type: "permission-granted"; vaultId: string; updatedAt?: string; source?: "p2p" }
+  | { type: "vault-switched"; vaultId: string; updatedAt?: string; source?: "p2p" };
 
 const CHANNEL_NAME = "modus-vault-sync";
 
@@ -59,6 +38,17 @@ const TAB_ID =
     : `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
 let sharedChannel: BroadcastChannel | null = null;
+const localListeners = new Set<(event: VaultSyncEvent) => void>();
+
+/** Subscribes to vault mutations published by this tab (including P2P-applied changes). */
+export function subscribeLocalVaultSyncEvents(
+  handler: (event: VaultSyncEvent) => void,
+): () => void {
+  localListeners.add(handler);
+  return () => {
+    localListeners.delete(handler);
+  };
+}
 
 function getChannel(): BroadcastChannel | null {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
@@ -87,6 +77,13 @@ export function publishVaultSyncEvent(event: VaultSyncEventInput): void {
     channel.postMessage(payload);
   } catch {
     // Non-fatal if channel is closing or blocked
+  }
+  for (const listener of localListeners) {
+    try {
+      listener(payload);
+    } catch {
+      // Listener failures must not break vault writes
+    }
   }
 }
 
