@@ -433,9 +433,9 @@ function BlockEditorSession({
   const breadcrumbTitle = titleDraft.trim() || file.title.trim() || "New page";
   const isBreadcrumbUntitled = !titleDraft.trim() && !file.title.trim();
 
-  const pageStyle = React.useMemo(() => parsePageStyle(rawSource), [rawSource]);
-  const pageProperties = React.useMemo(() => parsePageProperties(rawSource), [rawSource]);
-  const commentThreads = React.useMemo(() => parseComments(rawSource), [rawSource]);
+  const pageStyle = React.useMemo(() => parsePageStyle(frontmatter), [frontmatter]);
+  const pageProperties = React.useMemo(() => parsePageProperties(frontmatter), [frontmatter]);
+  const commentThreads = React.useMemo(() => parseComments(frontmatter), [frontmatter]);
   const openCommentCount = React.useMemo(
     () => commentThreads.filter((t) => !t.resolved).length,
     [commentThreads],
