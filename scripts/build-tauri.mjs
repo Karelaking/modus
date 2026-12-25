@@ -110,24 +110,46 @@ process.on("SIGTERM", () => {
 });
 
 try {
-  // Regenerate static banner manifest so cover galleries work inside Tauri offline
+  // Regenerate static banner manifest recursively so grouped cover galleries work inside Tauri offline
   const bannersDir = path.join(ROOT, "public", "banners");
   if (fs.existsSync(bannersDir)) {
     const exts = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"]);
-    const files = fs
-      .readdirSync(bannersDir)
-      .filter((name) => exts.has(path.extname(name).toLowerCase()))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const outFile = path.join(ROOT, "public", "banners-manifest.json");
-    const banners = files.map((name) => ({
-      id: name,
-      url: `/banners/${encodeURIComponent(name)}`,
-      label: name
+    const toLabel = (raw) =>
+      raw
         .replace(/\.[^.]+$/, "")
         .replace(/[-_]+/g, " ")
-        .replace(/\b\w/g, (ch) => ch.toUpperCase()),
-      group: "Gallery",
-    }));
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/\b\w/g, (ch) => ch.toUpperCase()) || "Banner";
+    const banners = [];
+    const scanBanners = (dirPath, relParts) => {
+      for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+        if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+        const fullPath = path.join(dirPath, entry.name);
+        const nextParts = [...relParts, entry.name];
+        if (entry.isDirectory()) {
+          scanBanners(fullPath, nextParts);
+          continue;
+        }
+        if (!entry.isFile() || !exts.has(path.extname(entry.name).toLowerCase())) continue;
+        banners.push({
+          id: nextParts.join("/"),
+          url: `/banners/${nextParts.map((part) => encodeURIComponent(part)).join("/")}`,
+          label: toLabel(entry.name),
+          group: relParts.length > 0 ? toLabel(relParts.join(" / ")) : "Gallery",
+        });
+      }
+    };
+    scanBanners(bannersDir, []);
+    banners.sort((a, b) => {
+      if (a.group !== b.group) {
+        if (a.group === "Gallery") return -1;
+        if (b.group === "Gallery") return 1;
+        return a.group.localeCompare(b.group, undefined, { numeric: true, sensitivity: "base" });
+      }
+      return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: "base" });
+    });
+    const outFile = path.join(ROOT, "public", "banners-manifest.json");
     fs.writeFileSync(outFile, JSON.stringify({ banners }, null, 2));
   }
 
