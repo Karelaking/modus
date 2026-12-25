@@ -297,7 +297,7 @@ export default function Home() {
               </span>
             </h1>
 
-            <p className="relative z-10 max-w-[22rem] text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground sm:mx-auto sm:max-w-[40rem] sm:text-base sm:leading-[1.65]">
+            <p className="relative z-10 max-w-88 text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground sm:mx-auto sm:max-w-160 sm:text-base sm:leading-[1.65]">
               A calm, portable workspace uniting standard{" "}
               <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
                 .md
@@ -332,7 +332,7 @@ export default function Home() {
 
             <React.Suspense
               fallback={
-                <div className="h-[min(30rem,calc(100svh-12rem))] min-h-[24rem] w-full animate-pulse rounded-2xl border border-border bg-background/60 sm:h-[min(34rem,calc(100svh-13rem))] lg:h-[min(35.5rem,calc(100svh-11.5rem))]" />
+                <div className="h-[min(30rem,calc(100svh-12rem))] min-h-96 w-full animate-pulse rounded-2xl border border-border bg-background/60 sm:h-[min(34rem,calc(100svh-13rem))] lg:h-[min(35.5rem,calc(100svh-11.5rem))]" />
               }
             >
               <WorkflowShowcase />

@@ -2114,7 +2114,7 @@ function BlockEditorSession({
                         }}
                         placeholder={titlePlaceholder}
                         aria-label="Page title"
-                        className="h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground/38"
+                        className="h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none field-sizing-content placeholder:text-muted-foreground/38"
                       />
                     </div>
                     <BlockNoteSurface
