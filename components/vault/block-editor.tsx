@@ -2,6 +2,18 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInSeconds,
+  format,
+  isSameYear,
+  isToday,
+  isValid,
+  isYesterday,
+  parseISO,
+} from "date-fns";
 import { PikaIcon } from "@pikaicons/react";
 import {
   AlertCircleIcon,
@@ -139,37 +151,27 @@ export interface BlockEditorProps {
 }
 
 function formatLastEditedTimestamp(isoString: string): string {
-  const date = new Date(isoString);
-  if (!Number.isFinite(date.getTime())) return "Recently";
-  const now = new Date();
-  const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  if (isToday) return `Today at ${timeStr}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday =
-    date.getFullYear() === yesterday.getFullYear() &&
-    date.getMonth() === yesterday.getMonth() &&
-    date.getDate() === yesterday.getDate();
-  if (isYesterday) return `Yesterday at ${timeStr}`;
-  return `${date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined })} at ${timeStr}`;
+  const date = parseISO(isoString);
+  if (!isValid(date)) return "Recently";
+  const timeStr = format(date, "h:mm a");
+  if (isToday(date)) return `Today at ${timeStr}`;
+  if (isYesterday(date)) return `Yesterday at ${timeStr}`;
+  return `${format(date, isSameYear(date, new Date()) ? "MMM d" : "MMM d, yyyy")} at ${timeStr}`;
 }
 
 function formatRelativeEdited(isoString: string): string {
-  const ts = new Date(isoString).getTime();
-  if (!Number.isFinite(ts)) return "Saved";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const date = parseISO(isoString);
+  if (!isValid(date)) return "Saved";
+  const now = new Date();
+  const diffSec = Math.max(0, differenceInSeconds(now, date));
   if (diffSec < 60) return "Edited just now";
-  const diffMin = Math.floor(diffSec / 60);
+  const diffMin = differenceInMinutes(now, date);
   if (diffMin < 60) return `Edited ${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
+  const diffHr = differenceInHours(now, date);
   if (diffHr < 24) return `Edited ${diffHr}h ago`;
-  const diffDays = Math.floor(diffHr / 24);
+  const diffDays = differenceInDays(now, date);
   if (diffDays < 30) return `Edited ${diffDays}d ago`;
-  return `Edited ${new Date(ts).toLocaleDateString()}`;
+  return `Edited ${format(date, "MMM d, yyyy")}`;
 }
 
 function splitLeadingHeading(markdownBody: string): { title: string; body: string } {

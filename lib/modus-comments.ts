@@ -1,3 +1,12 @@
+import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInSeconds,
+  format,
+  isValid,
+  parseISO,
+} from "date-fns";
 import { combineMarkdownFrontmatter, splitMarkdownFrontmatter } from "@/lib/modus-page-style";
 
 export const COMMENT_HREF_PREFIX = "#modus-comment=";
@@ -331,15 +340,16 @@ export function deleteCommentThread(
 }
 
 export function formatCommentTime(iso: string): string {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return "";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  const date = parseISO(iso);
+  if (!isValid(date)) return "";
+  const now = new Date();
+  const diffSec = Math.max(0, differenceInSeconds(now, date));
   if (diffSec < 45) return "Just now";
-  const diffMin = Math.floor(diffSec / 60);
+  const diffMin = differenceInMinutes(now, date);
   if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
+  const diffHr = differenceInHours(now, date);
   if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
+  const diffDay = differenceInDays(now, date);
   if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return format(date, "MMM d");
 }
