@@ -677,9 +677,8 @@ function ModusCommentRenderer({
   const isResolved = Boolean(threadId && hostCtx.resolvedCommentIds?.has(threadId));
 
   return (
-    <span
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       data-modus-comment-id={threadId}
       data-active={isActive ? "true" : undefined}
       data-resolved={isResolved ? "true" : undefined}
@@ -688,17 +687,10 @@ function ModusCommentRenderer({
         e.stopPropagation();
         if (threadId) hostCtx.onSelectCommentThread?.(threadId);
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          e.stopPropagation();
-          if (threadId) hostCtx.onSelectCommentThread?.(threadId);
-        }
-      }}
       className="modus-comment-highlight"
     >
       {inlineContent.props.text || "comment"}
-    </span>
+    </button>
   );
 }
 
@@ -1451,6 +1443,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
   const userInteractedRef = React.useRef(false);
   const hydrationTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const upgradeRafRef = React.useRef<number | null>(null);
+  const a11yRafRef = React.useRef<number | null>(null);
   const upgradingCodeRef = React.useRef(false);
   const lastLoadedRevisionRef = React.useRef<number>(-1);
   const lastBodyRef = React.useRef<string>(markdownBody);
@@ -1460,11 +1453,58 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
     userInteractedRef.current = true;
   }, []);
 
+  const scheduleA11ySync = React.useCallback(() => {
+    if (a11yRafRef.current !== null) return;
+    a11yRafRef.current = requestAnimationFrame(() => {
+      a11yRafRef.current = null;
+      const root = containerRef.current;
+      if (!root) return;
+
+      const tiptapEl = root.querySelector<HTMLElement>(".tiptap");
+      if (
+        tiptapEl &&
+        !tiptapEl.getAttribute("aria-label") &&
+        !tiptapEl.getAttribute("aria-labelledby")
+      ) {
+        tiptapEl.setAttribute("aria-label", "Page content editor");
+      }
+
+      for (const checkbox of root.querySelectorAll<HTMLInputElement>(
+        '.bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]',
+      )) {
+        const blockContent = checkbox.closest(".bn-block-content");
+        const rawText =
+          blockContent?.querySelector(".bn-inline-content")?.textContent?.replace(/\s+/g, " ").trim() ??
+          "";
+        const nextLabel = rawText
+          ? `Toggle to-do: ${rawText.length > 80 ? `${rawText.slice(0, 79)}…` : rawText}`
+          : "Toggle to-do item";
+        if (checkbox.getAttribute("aria-label") !== nextLabel) {
+          checkbox.setAttribute("aria-label", nextLabel);
+        }
+      }
+
+      for (const img of root.querySelectorAll("img")) {
+        if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
+        if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
+      }
+      for (const codeEl of root.querySelectorAll(".tiptap code, .tiptap pre")) {
+        if (codeEl.getAttribute("spellcheck") !== "false") {
+          codeEl.setAttribute("spellcheck", "false");
+        }
+      }
+    });
+  }, []);
+
   React.useEffect(() => {
     return () => {
       if (upgradeRafRef.current !== null) {
         cancelAnimationFrame(upgradeRafRef.current);
         upgradeRafRef.current = null;
+      }
+      if (a11yRafRef.current !== null) {
+        cancelAnimationFrame(a11yRafRef.current);
+        a11yRafRef.current = null;
       }
     };
   }, []);
@@ -1522,26 +1562,13 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       }
     };
 
-    const syncMediaAttributes = () => {
-      for (const img of root.querySelectorAll("img")) {
-        if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
-        if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
-      }
-      for (const codeEl of root.querySelectorAll(".tiptap code, .tiptap pre")) {
-        if (codeEl.getAttribute("spellcheck") !== "false") {
-          codeEl.setAttribute("spellcheck", "false");
-        }
-      }
-    };
-
     root.addEventListener("mousedown", onChecklistMouseDownCapture, true);
-    const rafId = requestAnimationFrame(syncMediaAttributes);
+    scheduleA11ySync();
 
     return () => {
       root.removeEventListener("mousedown", onChecklistMouseDownCapture, true);
-      cancelAnimationFrame(rafId);
     };
-  }, [editor]);
+  }, [editor, scheduleA11ySync]);
 
   // Sync Markdown into BlockNote cleanly on mount or external Raw `.md` updates without firing onChange.
   // Strict Mode runs effect -> cleanup -> effect, so hydration unlocking must always reschedule if not yet unlocked.
@@ -1604,6 +1631,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       suppressNextChangeRef.current = false;
       hasHydratedRef.current = true;
       hydrationTimerRef.current = null;
+      scheduleA11ySync();
     }, 0);
 
     return () => {
@@ -1612,7 +1640,7 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
         hydrationTimerRef.current = null;
       }
     };
-  }, [editor, externalRevision, markdownBody]);
+  }, [editor, externalRevision, markdownBody, scheduleA11ySync]);
 
   // Register heading scroll handler for the sticky right Document Outline sidebar
   React.useEffect(() => {
@@ -2518,9 +2546,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       }
       if (nextMarkdown === lastBodyRef.current) return;
       lastBodyRef.current = nextMarkdown;
+      scheduleA11ySync();
       onChangeBody(nextMarkdown);
     },
-    [onChangeBody],
+    [onChangeBody, scheduleA11ySync],
   );
 
   const fontClass =

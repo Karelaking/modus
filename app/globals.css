@@ -444,6 +444,7 @@
     line-height: 1.5;
     text-align: start;
     overflow-wrap: break-word;
+    caret-color: var(--brand-purple);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   ::selection {
@@ -708,9 +709,12 @@
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div:has(> input) {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 24px;
   min-height: 24px;
+  height: auto;
+  margin-block: 1px;
 }
 
 .modus-blocknote .bn-block-content[data-content-type="checkListItem"] > div > input {
@@ -718,8 +722,10 @@
   -webkit-appearance: none;
   position: relative;
   display: inline-flex;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 24px;
   height: 24px;
   min-width: 24px;

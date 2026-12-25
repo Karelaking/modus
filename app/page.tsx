@@ -275,7 +275,7 @@ export default function Home() {
       {/* 1. Separated Floating 3-Part macOS Glass Navigation Bar */}
       <FloatingNavbar />
 
-      <main id="top" className="flex-1">
+      <main id="top" tabIndex={-1} className="flex-1 outline-none">
         {/* 2. Unbounded Full-Viewport Notion-Style Hero (Never apply content-visibility here) */}
         <section className="relative flex min-h-dvh w-full flex-col justify-between gap-4 overflow-hidden border-b border-border pt-20 pb-0 sm:gap-8 sm:pt-28">
           <div
@@ -297,7 +297,7 @@ export default function Home() {
               </span>
             </h1>
 
-            <p className="relative z-10 max-w-[34ch] text-[15px] leading-relaxed text-muted-foreground sm:mx-auto sm:type-body sm:measure-prose">
+            <p className="relative z-10 max-w-[22rem] text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground sm:mx-auto sm:max-w-[40rem] sm:text-base sm:leading-[1.65]">
               A calm, portable workspace uniting standard{" "}
               <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
                 .md
@@ -317,7 +317,7 @@ export default function Home() {
         {/* 3. Interactive Live Editor Showcase (scroll-driven client boundary) */}
         <section
           id="how-it-works"
-          className="site-section scroll-mt-16 border-b border-border bg-surface"
+          className="site-section scroll-mt-24 border-b border-border bg-surface"
         >
           <div className="site-container">
             <div className="mx-auto mb-16 flex max-w-5xl flex-col items-start gap-4 text-left sm:mb-20 sm:items-center sm:text-center md:mb-24">
@@ -343,7 +343,7 @@ export default function Home() {
         {/* 4. Features Grid */}
         <section
           id="capabilities"
-          className="site-section scroll-mt-16 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
+          className="site-section scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:auto_820px]"
         >
           <div className="site-container">
             <div className="mx-auto mb-12 flex max-w-5xl flex-col items-start gap-4 text-left sm:items-center sm:text-center md:mb-14">
@@ -362,7 +362,7 @@ export default function Home() {
         </section>
 
         {/* 5. Audience Workflows — Scroll-Driven Showcase */}
-        <section id="use-cases" className="site-section scroll-mt-16 bg-surface">
+        <section id="use-cases" className="site-section scroll-mt-24 bg-surface">
           <div className="site-container">
             <div className="mx-auto mb-12 flex max-w-5xl flex-col items-start gap-4 text-left sm:items-center sm:text-center md:mb-16">
               <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
@@ -382,7 +382,7 @@ export default function Home() {
         {/* 7. FAQ + Full-Screen CTA */}
         <section
           id="faq"
-          className="relative flex min-h-120 scroll-mt-16 items-center overflow-hidden border-b border-border py-16 sm:min-h-132 sm:py-20 lg:min-h-144 [content-visibility:auto] [contain-intrinsic-size:auto_540px]"
+          className="relative flex min-h-120 scroll-mt-24 items-center overflow-hidden border-b border-border py-16 sm:min-h-132 sm:py-20 lg:min-h-144 [content-visibility:auto] [contain-intrinsic-size:auto_540px]"
         >
           <div
             aria-hidden="true"
@@ -400,7 +400,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="min-h-83 sm:min-h-59 lg:col-span-7">
+              <div className="lg:col-span-7">
                 <Accordion
                   multiple={false}
                   defaultValue={[FAQ_ITEMS[0].id]}
@@ -411,8 +411,8 @@ export default function Home() {
                       <AccordionTrigger className="py-4 text-sm font-medium text-foreground sm:text-[15px]">
                         {item.question}
                       </AccordionTrigger>
-                      <AccordionContent className="type-body-sm max-w-[54ch] text-muted-foreground">
-                        <p className="max-w-[54ch]">{item.answer}</p>
+                      <AccordionContent className="type-body-sm text-muted-foreground">
+                        <p className="max-w-[54ch] text-pretty">{item.answer}</p>
                       </AccordionContent>
                     </AccordionItem>
                   ))}
@@ -430,15 +430,15 @@ export default function Home() {
           <div className="site-container relative z-10">
             <div className="mx-auto flex max-w-3xl flex-col items-start gap-8 sm:items-center sm:gap-10">
               <h2 className="type-heading text-balance text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.12]">
-                Your notes, blocks, and <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>
-                , finally in one <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord>{" "}
-                space.
+                Your notes, blocks, and{" "}
+                <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>, finally in one{" "}
+                <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord> space.
               </h2>
               <div className="flex flex-wrap items-center justify-start gap-x-6 gap-y-3 sm:justify-center">
                 <ClosingCtaButton />
                 <a
                   href="#how-it-works"
-                  className="inline-flex min-h-6 items-center text-sm font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple"
+                  className="inline-flex min-h-11 items-center py-2 text-sm font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple"
                 >
                   See the interactive demo
                 </a>

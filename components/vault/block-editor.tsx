@@ -574,11 +574,13 @@ function BlockEditorSession({
     return () => clearTimeout(timer);
   }, [autoOpenMoveTo, isPageLocked, file.path]);
 
-  React.useEffect(() => {
-    if (autoOpenMoveTo) return;
-    const frame = requestAnimationFrame(() => setMoveMenuOpen(false));
-    return () => cancelAnimationFrame(frame);
-  }, [autoOpenMoveTo]);
+  const [prevAutoOpenMoveTo, setPrevAutoOpenMoveTo] = React.useState(autoOpenMoveTo);
+  if (prevAutoOpenMoveTo !== autoOpenMoveTo) {
+    setPrevAutoOpenMoveTo(autoOpenMoveTo);
+    if (!autoOpenMoveTo && moveMenuOpen) {
+      setMoveMenuOpen(false);
+    }
+  }
 
   // Vault hydration can shift editor focus right after a new page opens, which would dismiss
   // the auto-opened folder picker before the user sees it. Ignore focus/outside dismissals
@@ -1105,9 +1107,9 @@ function BlockEditorSession({
                       : "Copy link"}
                 </span>
               </Button>
-              <span role="status" className="sr-only">
+              <output aria-live="polite" className="sr-only">
                 {copyAnnouncement}
-              </span>
+              </output>
 
               <Button
                 type="button"
@@ -1115,7 +1117,9 @@ function BlockEditorSession({
                 size="sm"
                 aria-pressed={commentsOpen}
                 aria-label={
-                  openCommentCount > 0 ? `Comments (${openCommentCount} open)` : "Comments"
+                  openCommentCount > 0
+                    ? `${openCommentCount} open ${openCommentCount === 1 ? "comment" : "comments"}`
+                    : "Comments"
                 }
                 title="Comments"
                 onClick={() => setCommentsOpen((v) => !v)}

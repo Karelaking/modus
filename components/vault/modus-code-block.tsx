@@ -332,7 +332,7 @@ export const ModusCodeBlockView = React.memo(function ModusCodeBlockView({
         <div
           className={cn(
             "relative min-w-0 bg-surface",
-            wrap ? "overflow-x-hidden" : "overflow-x-auto scrollbar-thin",
+            wrap ? "overflow-x-hidden" : "modus-scroll-fade-x overflow-x-auto",
           )}
         >
           <div
