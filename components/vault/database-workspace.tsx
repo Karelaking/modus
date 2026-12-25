@@ -92,6 +92,7 @@ import {
   queryDatabaseRows,
   renameDatabaseProperty,
   reorderDatabaseProperty,
+  sanitizeExternalCellUrl,
   serializeDatabaseMarkdown,
   setViewFilterNodes,
   switchDatabaseViewType,
@@ -522,7 +523,7 @@ export function DatabaseWorkspace({
       preset?: Record<string, DbPropValue>,
       openPeek = false,
       title?: string,
-      templateId?: string | "none",
+      templateId?: string,
     ): DbRow | undefined => {
       let created: DbRow | undefined;
       onChangeDoc((prev) => {
@@ -715,7 +716,10 @@ export function DatabaseWorkspace({
         onChangeDoc(() => result.nextDoc);
       }
       if (result.openRowId) setPeekRowId(result.openRowId);
-      if (result.openUrl) window.open(result.openUrl, "_blank", "noopener,noreferrer");
+      if (result.openUrl) {
+        const safeUrl = sanitizeExternalCellUrl(result.openUrl);
+        if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
+      }
     },
     [doc, externalDbs, onChangeDoc, readOnlyMode],
   );
@@ -1407,7 +1411,7 @@ export function DatabaseWorkspace({
               variant="ghost"
               size="sm"
               onClick={() => setPropertiesDialog({ open: true, target: null })}
-              aria-label={`Properties (${doc.props.length})`}
+              aria-label={`Properties ${doc.props.length}`}
               title="Search, select, add, or edit database properties"
               className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
             >
@@ -1489,7 +1493,9 @@ export function DatabaseWorkspace({
                   />
                 }
               >
-                <span className="font-mono text-xs font-semibold">?</span>
+                <span aria-hidden="true" className="font-mono text-xs font-semibold">
+                  ?
+                </span>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-80 space-y-2 p-3 text-xs">
                 <div className="font-semibold text-foreground">

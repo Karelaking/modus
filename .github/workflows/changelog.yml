@@ -1,0 +1,89 @@
+name: Changelog
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional release tag name to stamp (e.g. v0.1.0)"
+        type: string
+        default: ""
+      commit_changelog:
+        description: "Commit updated CHANGELOG.md back to the current branch (manual runs only)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changelog:
+    name: Generate Changelog
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine git-cliff arguments
+        id: cliff_args
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
+            echo "full_args=--tag ${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+            echo "notes_args=--tag ${{ inputs.tag }} --unreleased --strip header" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "full_args=" >> "$GITHUB_OUTPUT"
+            echo "notes_args=--latest --strip header" >> "$GITHUB_OUTPUT"
+          else
+            echo "full_args=" >> "$GITHUB_OUTPUT"
+            echo "notes_args=--unreleased --strip header" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate full CHANGELOG.md
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: ${{ steps.cliff_args.outputs.full_args }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          OUTPUT: CHANGELOG.md
+
+      - name: Generate release notes for this version
+        id: release_notes
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: ${{ steps.cliff_args.outputs.notes_args }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          OUTPUT: release-notes.md
+
+      - name: Upload changelog artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog-${{ github.ref_name }}
+          path: |
+            CHANGELOG.md
+            release-notes.md
+
+      - name: Commit CHANGELOG.md to branch
+        if: github.event_name == 'workflow_dispatch' && inputs.commit_changelog
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain CHANGELOG.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add CHANGELOG.md
+            git commit -m "chore(changelog): update CHANGELOG.md [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          else
+            echo "CHANGELOG.md is already up to date."
+          fi

@@ -206,8 +206,7 @@ export function WebGlLiquidGlass({
         mode === "actions"
           ? Array.from(container.querySelectorAll<HTMLElement>("[data-liquid-action]"))
           : [];
-      const githubAction =
-        mode === "actions" ? (actions[actions.length - 1] ?? null) : null;
+      const githubAction = mode === "actions" ? (actions[actions.length - 1] ?? null) : null;
 
       let width = 0;
       let height = 0;
@@ -407,7 +406,11 @@ export function WebGlLiquidGlass({
           ),
         );
         hasFocus = true;
-        if (mode === "actions" && githubAction && target.closest("[data-liquid-action]") === githubAction) {
+        if (
+          mode === "actions" &&
+          githubAction &&
+          target.closest("[data-liquid-action]") === githubAction
+        ) {
           startMerge(1);
         }
         requestDraw();

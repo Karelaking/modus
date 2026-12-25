@@ -30,10 +30,7 @@ export interface AppShortcutsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-export function AppShortcutsDialog({
-  open,
-  onOpenChange,
-}: AppShortcutsDialogProps): ReactElement {
+export function AppShortcutsDialog({ open, onOpenChange }: AppShortcutsDialogProps): ReactElement {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
 

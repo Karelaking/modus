@@ -176,7 +176,7 @@ export function FeatureChromaGrid({ items }: FeatureChromaGridProps) {
     <div
       ref={rootRef}
       style={rootStyle}
-      className="modus-spot-grid grid grid-cols-1 border-t border-l border-border sm:grid-cols-2 lg:grid-cols-3"
+      className="modus-spot-grid grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3"
     >
       {items.map((feature) => {
         const Icon = FEATURE_ICONS[feature.icon];
@@ -184,7 +184,7 @@ export function FeatureChromaGrid({ items }: FeatureChromaGridProps) {
           <Card
             key={feature.title}
             data-spot-tile=""
-            className="modus-spot-tile modus-feature-card group/feat rounded-none border-0 border-r border-b border-border bg-card shadow-none ring-0 transition-colors duration-300 hover:bg-surface/65"
+            className="modus-spot-tile modus-feature-card group/feat rounded-none border-0 bg-card shadow-none ring-0 transition-colors duration-300 hover:bg-surface/75"
           >
             <span className="modus-spot-wash" aria-hidden="true" />
             <span className="modus-spot-border" aria-hidden="true" />
@@ -197,7 +197,9 @@ export function FeatureChromaGrid({ items }: FeatureChromaGridProps) {
               <CardTitle className="transition-colors duration-300 group-hover/feat:text-brand-purple">
                 {feature.title}
               </CardTitle>
-              <CardDescription className="text-pretty">{feature.description}</CardDescription>
+              <CardDescription className="leading-relaxed text-pretty">
+                {feature.description}
+              </CardDescription>
             </CardHeader>
           </Card>
         );

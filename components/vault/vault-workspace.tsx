@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -17,6 +18,7 @@ import {
   FolderIcon,
   HomeSimpleIcon,
   InformationCircleIcon,
+  LaptopIcon,
   LayerThreeIcon,
   LayoutGridStackLeftIcon,
   MapIcon,
@@ -88,15 +90,36 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { BlockEditor } from "@/components/vault/block-editor";
 import { VaultPageGlyph } from "@/components/vault/page-customization";
-import { VaultCanvasEditor } from "@/components/vault/vault-canvas-editor";
-import { VaultDatabaseView } from "@/components/vault/vault-database-view";
-import { VaultGraphMap } from "@/components/vault/vault-graph-map";
-import { VaultLibraryView } from "@/components/vault/vault-library-view";
 import { VaultOnboarding } from "@/components/vault/vault-onboarding";
 import { VaultSettingsDialog } from "@/components/vault/vault-settings-dialog";
 import { VaultWorkspaceSkeleton } from "@/components/vault/vault-skeleton";
+
+// Code-split heavy route views so opening /home or a note never downloads Excalidraw, Force Graph, or Calendar.
+const BlockEditor = dynamic(
+  () => import("@/components/vault/block-editor").then((mod) => mod.BlockEditor),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="home" /> },
+);
+const VaultCanvasEditor = dynamic(
+  () => import("@/components/vault/vault-canvas-editor").then((mod) => mod.VaultCanvasEditor),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="canvas" /> },
+);
+const VaultDatabaseView = dynamic(
+  () => import("@/components/vault/vault-database-view").then((mod) => mod.VaultDatabaseView),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="home" /> },
+);
+const VaultGraphMap = dynamic(
+  () => import("@/components/vault/vault-graph-map").then((mod) => mod.VaultGraphMap),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="map" /> },
+);
+const VaultLibraryView = dynamic(
+  () => import("@/components/vault/vault-library-view").then((mod) => mod.VaultLibraryView),
+  { ssr: false, loading: () => <VaultWorkspaceSkeleton mode="library" /> },
+);
+const VaultP2PSyncDialog = dynamic(
+  () => import("@/components/vault/vault-p2p-sync-dialog").then((mod) => mod.VaultP2PSyncDialog),
+  { ssr: false },
+);
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
 import { isDatabaseFilePath } from "@/lib/modus-db";
 import { isModusAssetUrl } from "@/lib/modus-media";
@@ -146,6 +169,9 @@ import {
   type VaultFileRecord,
   type VaultTreeNode,
 } from "@/lib/modus-vault";
+import { subscribeLocalVaultSyncEvents, subscribeVaultSyncEvents } from "@/lib/vault-sync-channel";
+import { vaultP2P } from "@/lib/vault-p2p/manager";
+import { isStaticAppTarget } from "@/lib/platform";
 
 interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
@@ -205,7 +231,9 @@ function buildSectionFaviconDataUrl(icon: readonly IconNodeTuple[]): string {
 
 const SECTION_FAVICON_DATA_URLS = {
   home: buildSectionFaviconDataUrl(HomeSimpleIcon as unknown as readonly IconNodeTuple[]),
-  library: buildSectionFaviconDataUrl(LayoutGridStackLeftIcon as unknown as readonly IconNodeTuple[]),
+  library: buildSectionFaviconDataUrl(
+    LayoutGridStackLeftIcon as unknown as readonly IconNodeTuple[],
+  ),
   canvas: buildSectionFaviconDataUrl(LayerThreeIcon as unknown as readonly IconNodeTuple[]),
   map: buildSectionFaviconDataUrl(MapIcon as unknown as readonly IconNodeTuple[]),
   database: buildSectionFaviconDataUrl(DatabaseIcon as unknown as readonly IconNodeTuple[]),
@@ -487,6 +515,8 @@ export function VaultWorkspace({
   const [expandedFolders, setExpandedFolders] = React.useState<Record<string, boolean>>({});
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [p2pDialogOpen, setP2pDialogOpen] = React.useState(false);
+  const [p2pConnectedCount, setP2pConnectedCount] = React.useState(0);
   const [revisitOnboarding, setRevisitOnboarding] = React.useState(false);
   const [globalConfig, setGlobalConfig] = React.useState<ModusGlobalConfig>(
     () => DEFAULT_GLOBAL_CONFIG,
@@ -618,6 +648,72 @@ export function VaultWorkspace({
   const effectiveSettings = React.useMemo(() => {
     return vaultState.config ? resolveEffectiveSettings(vaultState.config) : DEFAULT_VAULT_SETTINGS;
   }, [vaultState.config]);
+
+  const activeVaultIdRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    activeVaultIdRef.current = vaultState.config?.vaultId ?? null;
+  }, [vaultState.config?.vaultId]);
+
+  // Multi-tab sync: silently refresh when another open tab saves/deletes/renames or grants access.
+  React.useEffect(() => {
+    let syncTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (pendingWriteRef.current !== null) return;
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        if (pendingWriteRef.current === null) {
+          void refreshVault();
+        }
+      }, 180);
+    };
+    const unsubscribe = subscribeVaultSyncEvents((event) => {
+      const currentVaultId = activeVaultIdRef.current;
+      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+      scheduleRefresh();
+    });
+    const unsubscribeLocal = subscribeLocalVaultSyncEvents((event) => {
+      if (event.source !== "p2p") return;
+      const currentVaultId = activeVaultIdRef.current;
+      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+      scheduleRefresh();
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeLocal();
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+    };
+  }, [refreshVault]);
+
+  // Device-to-device P2P sync lifecycle: keeps local CRDT cache warm for offline edits and
+  // defers incoming remote deltas while the active editor has unsaved changes.
+  React.useEffect(() => {
+    vaultP2P.setDraftPendingChecker(
+      () =>
+        pendingWriteRef.current !== null ||
+        saveTimerRef.current !== null ||
+        saveStateRef.current === "dirty" ||
+        saveStateRef.current === "saving",
+    );
+    const unsubscribe = vaultP2P.subscribe((next) => {
+      setP2pConnectedCount(next.peers.filter((peer) => peer.state === "connected").length);
+    });
+    return () => {
+      unsubscribe();
+      vaultP2P.setDraftPendingChecker(() => false);
+      vaultP2P.stop();
+    };
+  }, []);
+
+  const activeVaultIdForP2p =
+    vaultState.status === "ready" ? (vaultState.config?.vaultId ?? null) : null;
+  React.useEffect(() => {
+    if (!activeVaultIdForP2p) {
+      vaultP2P.stop();
+      return;
+    }
+    void vaultP2P.start(activeVaultIdForP2p);
+  }, [activeVaultIdForP2p]);
 
   const autoSaveMsRef = React.useRef(effectiveSettings.autoSaveMs);
 
@@ -846,7 +942,7 @@ export function VaultWorkspace({
   React.useEffect(() => {
     if (vaultState.status !== "ready" || !activeFile) return;
     if (typeof window === "undefined") return;
-    if (routeMode === "overview" && noteQuery && !routePageSlug) {
+    if (routeMode === "overview" && noteQuery && !routePageSlug && !isStaticAppTarget()) {
       const canonical = buildVaultPagePath({
         vaultName: vaultState.vaultName || "workspace",
         title: activeFile.title,
@@ -874,6 +970,9 @@ export function VaultWorkspace({
 
   const resolvePageUrl = React.useCallback(
     (notePath: string, titleOverride?: string) => {
+      if (isStaticAppTarget()) {
+        return `/home/?note=${encodeURIComponent(notePath)}`;
+      }
       const file =
         filesRef.current.find((f) => f.path === notePath) ??
         getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
@@ -894,21 +993,28 @@ export function VaultWorkspace({
     ) => {
       let url = resolvePageUrl(notePath, titleOverride);
       if (query?.showMoveTo || query?.saveParent) {
-        const vaultName = vaultState.vaultName || routeWorkspaceSlug || "workspace";
-        const file =
-          filesRef.current.find((f) => f.path === notePath) ??
-          getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
-        const pageId = getVaultPageId(file ?? { path: notePath }, vaultState.config?.vaultId);
-        const title = titleOverride !== undefined ? titleOverride : (file?.title ?? "");
-        url = buildVaultPagePath({
-          vaultName,
-          title,
-          pageId,
-          query: {
-            showMoveTo: query.showMoveTo ? "true" : undefined,
-            saveParent: query.saveParent ? "true" : undefined,
-          },
-        });
+        if (isStaticAppTarget()) {
+          const params = new URLSearchParams({ note: notePath });
+          if (query.showMoveTo) params.set("showMoveTo", "true");
+          if (query.saveParent) params.set("saveParent", "true");
+          url = `/home/?${params.toString()}`;
+        } else {
+          const vaultName = vaultState.vaultName || routeWorkspaceSlug || "workspace";
+          const file =
+            filesRef.current.find((f) => f.path === notePath) ??
+            getCachedVaultSnapshot()?.files.find((f) => f.path === notePath);
+          const pageId = getVaultPageId(file ?? { path: notePath }, vaultState.config?.vaultId);
+          const title = titleOverride !== undefined ? titleOverride : (file?.title ?? "");
+          url = buildVaultPagePath({
+            vaultName,
+            title,
+            pageId,
+            query: {
+              showMoveTo: query.showMoveTo ? "true" : undefined,
+              saveParent: query.saveParent ? "true" : undefined,
+            },
+          });
+        }
       }
       const hasHomeBase =
         typeof window !== "undefined" &&
@@ -1524,6 +1630,31 @@ export function VaultWorkspace({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                aria-label={
+                  p2pConnectedCount > 0
+                    ? `Device sync (${p2pConnectedCount} connected)`
+                    : "Device sync"
+                }
+                title={
+                  p2pConnectedCount > 0
+                    ? `Device sync (${p2pConnectedCount} connected)`
+                    : "Device-to-device sync (Beta)"
+                }
+                onClick={() => setP2pDialogOpen(true)}
+                className="relative size-7 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+              >
+                <PikaIcon icon={LaptopIcon} className="size-4" aria-hidden="true" />
+                {p2pConnectedCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1 right-1 size-1.5 rounded-full bg-brand-purple"
+                  />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Sync vault from disk"
                 title="Sync vault from disk"
                 onClick={() => void refreshVault()}
@@ -1935,11 +2066,15 @@ export function VaultWorkspace({
                     {vaultSwitcherBusyId === "__NEW__" ? "Connecting folder..." : "Add New Vault"}
                   </span>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href="/" />}>
-                  <PikaIcon icon={HomeSimpleIcon} className="size-3.5" aria-hidden="true" />
-                  <span>Landing page</span>
-                </DropdownMenuItem>
+                {!isStaticAppTarget() && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem render={<Link href="/" />}>
+                      <PikaIcon icon={HomeSimpleIcon} className="size-3.5" aria-hidden="true" />
+                      <span>Landing page</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -2043,6 +2178,30 @@ export function VaultWorkspace({
               : "font-sans"
         } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"}`}
       >
+        {/* One-click disk sync resume banner when browser reset folder permission */}
+        {(vaultState.syncSource === "browser-cache" || vaultState.pendingDiskSync) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/45 px-3 py-1.5 text-xs text-foreground sm:px-4"
+          >
+            <span className="min-w-0 truncate text-muted-foreground">
+              {vaultState.pendingDiskSync
+                ? `Unsynced edits cached for ${vaultState.vaultName}.`
+                : `Disk sync paused for ${vaultState.vaultName} — loaded from browser cache.`}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => void handleSyncDiskPermission()}
+              className="shrink-0"
+            >
+              Resume sync
+            </Button>
+          </div>
+        )}
+
         {/* Mobile top navigation bar (bottom bar is used only inside the notes editor) */}
         {!displayedEditorFile && (
           <header
@@ -2069,6 +2228,31 @@ export function VaultWorkspace({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={
+                    p2pConnectedCount > 0
+                      ? `Device sync (${p2pConnectedCount} connected)`
+                      : "Device sync"
+                  }
+                  title={
+                    p2pConnectedCount > 0
+                      ? `Device sync (${p2pConnectedCount} connected)`
+                      : "Device-to-device sync (Beta)"
+                  }
+                  onClick={() => setP2pDialogOpen(true)}
+                  className="relative size-10 rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground"
+                >
+                  <PikaIcon icon={LaptopIcon} className="size-4 shrink-0" aria-hidden="true" />
+                  {p2pConnectedCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 right-2 size-1.5 rounded-full bg-brand-purple"
+                    />
+                  )}
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -2557,6 +2741,14 @@ export function VaultWorkspace({
           setRevisitOnboarding(true);
         }}
       />
+
+      {p2pDialogOpen && (
+        <VaultP2PSyncDialog
+          open={p2pDialogOpen}
+          onOpenChange={setP2pDialogOpen}
+          vaultId={activeVaultIdForP2p}
+        />
+      )}
     </SidebarProvider>
   );
 }

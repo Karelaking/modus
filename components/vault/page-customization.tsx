@@ -25,6 +25,7 @@ import {
   type EmojiEntry,
 } from "@/lib/modus-emoji";
 import { isModusAssetUrl } from "@/lib/modus-media";
+import { isStaticAppTarget } from "@/lib/platform";
 import {
   COVER_GRADIENT_PRESETS,
   COVER_SOLID_PRESETS,
@@ -591,7 +592,8 @@ export function PageCoverPickerPopover({
     setBannersLoading(cachedBanners === null);
     setBannersError(null);
     try {
-      const res = await fetch("/api/banners", { cache: "no-store" });
+      const endpoint = isStaticAppTarget() ? "/banners-manifest.json" : "/api/banners";
+      const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { banners?: BannerAsset[] };
       const list = Array.isArray(data.banners) ? data.banners : [];
@@ -832,7 +834,7 @@ export function PageCoverPickerPopover({
                   step={1}
                   value={coverPosition}
                   onChange={(e) => onChangePosition(Number(e.target.value))}
-                  className="h-2 w-full cursor-pointer accent-[var(--brand-purple)]"
+                  className="h-2 w-full cursor-pointer accent-brand-purple"
                 />
               </div>
             )}

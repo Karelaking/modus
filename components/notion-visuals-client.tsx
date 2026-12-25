@@ -286,7 +286,6 @@ export function HeroCtaWithPlanes() {
         />
         <a
           href="#how-it-works"
-          aria-label="See how the workspace works"
           className={cn(
             buttonVariants({ variant: "outline" }),
             "relative z-10 h-11 gap-2 rounded-full border-border/75 bg-surface/65 px-6 text-sm font-medium text-foreground/85 hover:bg-card hover:text-foreground has-data-[icon=inline-start]:pl-6 sm:bg-card/85 sm:text-base",

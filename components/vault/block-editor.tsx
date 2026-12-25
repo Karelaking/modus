@@ -574,11 +574,13 @@ function BlockEditorSession({
     return () => clearTimeout(timer);
   }, [autoOpenMoveTo, isPageLocked, file.path]);
 
-  React.useEffect(() => {
-    if (autoOpenMoveTo) return;
-    const frame = requestAnimationFrame(() => setMoveMenuOpen(false));
-    return () => cancelAnimationFrame(frame);
-  }, [autoOpenMoveTo]);
+  const [prevAutoOpenMoveTo, setPrevAutoOpenMoveTo] = React.useState(autoOpenMoveTo);
+  if (prevAutoOpenMoveTo !== autoOpenMoveTo) {
+    setPrevAutoOpenMoveTo(autoOpenMoveTo);
+    if (!autoOpenMoveTo && moveMenuOpen) {
+      setMoveMenuOpen(false);
+    }
+  }
 
   // Vault hydration can shift editor focus right after a new page opens, which would dismiss
   // the auto-opened folder picker before the user sees it. Ignore focus/outside dismissals
@@ -1105,9 +1107,9 @@ function BlockEditorSession({
                       : "Copy link"}
                 </span>
               </Button>
-              <span role="status" className="sr-only">
+              <output aria-live="polite" className="sr-only">
                 {copyAnnouncement}
-              </span>
+              </output>
 
               <Button
                 type="button"
@@ -1115,7 +1117,9 @@ function BlockEditorSession({
                 size="sm"
                 aria-pressed={commentsOpen}
                 aria-label={
-                  openCommentCount > 0 ? `Comments (${openCommentCount} open)` : "Comments"
+                  openCommentCount > 0
+                    ? `${openCommentCount} open ${openCommentCount === 1 ? "comment" : "comments"}`
+                    : "Comments"
                 }
                 title="Comments"
                 onClick={() => setCommentsOpen((v) => !v)}
@@ -2110,7 +2114,7 @@ function BlockEditorSession({
                         }}
                         placeholder={titlePlaceholder}
                         aria-label="Page title"
-                        className="h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground/38"
+                        className="h-auto min-h-[1.15em] w-full resize-none overflow-hidden bg-transparent font-heading text-[clamp(2.1rem,4vw,2.55rem)] leading-[1.15] font-bold tracking-tight text-foreground outline-none field-sizing-content placeholder:text-muted-foreground/38"
                       />
                     </div>
                     <BlockNoteSurface

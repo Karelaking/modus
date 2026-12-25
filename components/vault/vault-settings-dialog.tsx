@@ -243,7 +243,11 @@ export function VaultSettingsDialog({
 
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Select settings scope"
+              aria-label={
+                activeScope === "project"
+                  ? `Project: ${config.vaultName} — Select settings scope`
+                  : "Global: Browser — Select settings scope"
+              }
               className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground transition-colors outline-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-brand-purple"
             >
               <span className="max-w-44 truncate">

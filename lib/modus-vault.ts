@@ -24,6 +24,7 @@ import {
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
 import { getPageIcon } from "@/lib/modus-page-style";
 import { generatePageId, isPageIdFileName } from "@/lib/modus-routes";
+import { publishVaultSyncEvent } from "@/lib/vault-sync-channel";
 import {
   hasDisallowedBinaryControlChars,
   isSafeVaultPath,
@@ -2498,6 +2499,7 @@ export async function grantSavedVaultPermission(): Promise<VaultConnectionState>
       runtime.dirHandle,
     );
   }
+  publishVaultSyncEvent({ type: "permission-granted", vaultId: runtime.vaultId });
   return snapshot;
 }
 
@@ -2826,6 +2828,12 @@ export async function saveVaultFile(
     } else if (runtime.cachedFiles) {
       scheduleManagedMapPersist(runtime.cachedFiles);
     }
+    publishVaultSyncEvent({
+      type: "file-saved",
+      vaultId: activeVaultId,
+      path: clean,
+      updatedAt,
+    });
     return updatedConfig;
   }
 
@@ -2899,7 +2907,179 @@ export async function saveVaultFile(
         cachedAt: now,
       };
     });
+    publishVaultSyncEvent({
+      type: "file-saved",
+      vaultId: activeVaultId,
+      path: clean,
+      updatedAt: now,
+    });
     return nextConfig;
+  });
+}
+
+/**
+ * Applies a file change received from a peer device to the connected folder and browser cache.
+ * Emits a `source: "p2p"` sync event so other tabs refresh without feeding the change back into P2P.
+ */
+export async function applyRemoteVaultChange(change: {
+  type: "put" | "delete";
+  path: string;
+  content?: string;
+}): Promise<void> {
+  if (!runtime) throw new Error("No active local disk vault connected.");
+  const clean = assertSafeVaultPath(change.path);
+  const activeVaultId = runtime.vaultId;
+  const now = new Date().toISOString();
+  const canWrite = await ensureDiskWritePermission({
+    requestPermission: false,
+    flushPending: true,
+  });
+
+  let removedFromDisk = false;
+  if (change.type === "delete") {
+    if (canWrite && runtime.dirHandle) {
+      const parent = getParentFolder(clean);
+      const fileName = clean.split("/").pop() ?? clean;
+      const dir = await ensureDirectoryPath(runtime.dirHandle, parent, false);
+      try {
+        const result = await removeDiskEntry(dir, fileName);
+        if (result === "unsupported") throw new Error(UNSUPPORTED_DELETE_ERROR);
+        removedFromDisk = true;
+      } catch (err) {
+        if (isDomErrorName(err, "NotFoundError")) {
+          removedFromDisk = true;
+        } else {
+          throw err;
+        }
+      }
+    }
+    runtime.diskFileCache.delete(clean);
+    if (runtime.cachedFiles) {
+      runtime.cachedFiles = runtime.cachedFiles.filter((item) => item.path !== clean);
+    }
+    await mutateBrowserCache(activeVaultId, (existing) => {
+      if (!existing) return null;
+      return {
+        ...existing,
+        files: existing.files.filter((item) => item.path !== clean),
+        dirtyPaths: (existing.dirtyPaths ?? []).filter((p) => p !== clean),
+        deletedPaths: removedFromDisk
+          ? (existing.deletedPaths ?? []).filter((p) => p !== clean)
+          : Array.from(new Set([...(existing.deletedPaths ?? []), clean])),
+        pendingSync: removedFromDisk ? Boolean(existing.pendingSync) : true,
+        cachedAt: now,
+      };
+    });
+    publishVaultSyncEvent({
+      type: "file-deleted",
+      vaultId: activeVaultId,
+      path: clean,
+      updatedAt: now,
+      source: "p2p",
+    });
+    return;
+  }
+
+  const validated = validateImportedMarkdownFile(clean, change.content ?? "");
+  if (!validated.valid) {
+    throw new Error(validated.reason ?? "Invalid remote Markdown file.");
+  }
+  const safePath = validated.cleanPath;
+  const safeContent = validated.content;
+  let savedMeta: { updatedAt: string; size: number; lastModified: number } | null = null;
+
+  if (canWrite && runtime.dirHandle) {
+    try {
+      savedMeta = await writeTextFileToDisk(runtime.dirHandle, safePath, safeContent);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        runtime.cachedPermissionState = "prompt";
+        invalidateCachedDirHandles();
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  const updatedAt = savedMeta?.updatedAt ?? now;
+  const name = safePath.split("/").pop() ?? safePath;
+  const folder = getParentFolder(safePath);
+  const ancestors = getAncestorFolders(folder);
+  const stats = computeVaultFileStats(safePath, safeContent);
+  const pinnedSet = new Set(runtime.cachedConfig?.pinnedPaths ?? []);
+  const nextRecord: VaultFileRecord = {
+    path: safePath,
+    name,
+    title: getDisplayTitle(name, safeContent),
+    icon: getPageIcon(safeContent),
+    folder,
+    content: safeContent,
+    updatedAt,
+    size: savedMeta?.size ?? safeContent.length,
+    wordCount: stats.wordCount,
+    blockCount: stats.blockCount,
+    pinned: pinnedSet.has(safePath),
+  };
+
+  if (savedMeta) {
+    runtime.diskFileCache.set(safePath, {
+      lastModified: savedMeta.lastModified,
+      size: savedMeta.size,
+      record: nextRecord,
+    });
+  }
+  if (runtime.cachedFiles) {
+    runtime.cachedFiles = sortVaultFiles([
+      nextRecord,
+      ...runtime.cachedFiles.filter((item) => item.path !== safePath),
+    ]);
+  }
+  if (runtime.cachedFolders && ancestors.length > 0) {
+    runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...ancestors]);
+  }
+
+  const runtimeVaultName = runtime.vaultName;
+  const runtimeVaultPath = runtime.vaultPath;
+  const runtimeCachedConfig = runtime.cachedConfig;
+  const runtimeCachedFiles = runtime.cachedFiles;
+  const runtimeCachedFolders = runtime.cachedFolders;
+
+  const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
+    const sourceFiles = existing?.files ?? runtimeCachedFiles ?? [];
+    const sourceFolders = existing?.folders ?? runtimeCachedFolders ?? [];
+    return {
+      vaultId: activeVaultId,
+      vaultName: existing?.vaultName ?? runtimeVaultName,
+      vaultPath: existing?.vaultPath ?? runtimeVaultPath,
+      config: existing?.config ?? runtimeCachedConfig ?? createInitialConfig(
+        runtimeVaultName,
+        runtimeVaultPath,
+        "filesystem",
+        activeVaultId,
+      ),
+      files: sortVaultFiles([nextRecord, ...sourceFiles.filter((item) => item.path !== safePath)]),
+      folders:
+        ancestors.length > 0 ? sortVaultFolders([...sourceFolders, ...ancestors]) : sourceFolders,
+      configDirty: existing?.configDirty ?? false,
+      dirtyPaths: savedMeta
+        ? (existing?.dirtyPaths ?? []).filter((p) => p !== safePath)
+        : Array.from(new Set([...(existing?.dirtyPaths ?? []), safePath])),
+      dirtyFolders: existing?.dirtyFolders ?? [],
+      deletedPaths: (existing?.deletedPaths ?? []).filter((p) => p !== safePath),
+      deletedFolders: (existing?.deletedFolders ?? []).filter((f) => !ancestors.includes(f)),
+      pendingSync: savedMeta ? Boolean(existing?.pendingSync) : true,
+      cachedAt: now,
+    };
+  });
+  if (updatedCache) {
+    scheduleManagedMapPersist(updatedCache.files);
+  }
+  publishVaultSyncEvent({
+    type: "file-saved",
+    vaultId: activeVaultId,
+    path: safePath,
+    updatedAt,
+    source: "p2p",
   });
 }
 
@@ -3084,6 +3264,7 @@ export async function createVaultFolder(folderPath: string): Promise<string> {
       cachedAt: new Date().toISOString(),
     };
   });
+  publishVaultSyncEvent({ type: "folder-changed", vaultId: activeVaultId, folder: clean });
   return clean;
 }
 
@@ -3172,6 +3353,7 @@ export async function deleteVaultNote(relPath: string): Promise<void> {
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({ type: "file-deleted", vaultId: activeVaultId, path: clean });
 }
 
 export async function deleteVaultFolder(folderPath: string): Promise<void> {
@@ -3277,6 +3459,7 @@ export async function deleteVaultFolder(folderPath: string): Promise<void> {
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({ type: "folder-changed", vaultId: activeVaultId, folder: clean });
 }
 
 export async function renameOrMoveVaultNote(
@@ -3477,6 +3660,13 @@ export async function renameOrMoveVaultNote(
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({
+    type: "file-renamed",
+    vaultId: activeVaultId,
+    oldPath: cleanOld,
+    newPath: cleanNext,
+    updatedAt,
+  });
 
   return cleanNext;
 }
