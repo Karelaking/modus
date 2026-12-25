@@ -146,6 +146,7 @@ import {
   type VaultFileRecord,
   type VaultTreeNode,
 } from "@/lib/modus-vault";
+import { subscribeVaultSyncEvents } from "@/lib/vault-sync-channel";
 
 interface VaultWorkspaceProps {
   routeMode: "overview" | "recent" | "canvas" | "map";
@@ -618,6 +619,32 @@ export function VaultWorkspace({
   const effectiveSettings = React.useMemo(() => {
     return vaultState.config ? resolveEffectiveSettings(vaultState.config) : DEFAULT_VAULT_SETTINGS;
   }, [vaultState.config]);
+
+  const activeVaultIdRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    activeVaultIdRef.current = vaultState.config?.vaultId ?? null;
+  }, [vaultState.config?.vaultId]);
+
+  // Multi-tab sync: silently refresh when another open tab saves/deletes/renames or grants access.
+  React.useEffect(() => {
+    let syncTimer: number | null = null;
+    const unsubscribe = subscribeVaultSyncEvents((event) => {
+      const currentVaultId = activeVaultIdRef.current;
+      if (!currentVaultId || event.vaultId !== currentVaultId) return;
+      if (pendingWriteRef.current !== null) return;
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        if (pendingWriteRef.current === null) {
+          void refreshVault();
+        }
+      }, 180);
+    });
+    return () => {
+      unsubscribe();
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+    };
+  }, [refreshVault]);
 
   const autoSaveMsRef = React.useRef(effectiveSettings.autoSaveMs);
 
@@ -2043,6 +2070,30 @@ export function VaultWorkspace({
               : "font-sans"
         } ${usesViewportCanvasShell ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-clip"}`}
       >
+        {/* One-click disk sync resume banner when browser reset folder permission */}
+        {(vaultState.syncSource === "browser-cache" || vaultState.pendingDiskSync) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/45 px-3 py-1.5 text-xs text-foreground sm:px-4"
+          >
+            <span className="min-w-0 truncate text-muted-foreground">
+              {vaultState.pendingDiskSync
+                ? `Unsynced edits cached for ${vaultState.vaultName}.`
+                : `Disk sync paused for ${vaultState.vaultName} — loaded from browser cache.`}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => void handleSyncDiskPermission()}
+              className="shrink-0"
+            >
+              Resume sync
+            </Button>
+          </div>
+        )}
+
         {/* Mobile top navigation bar (bottom bar is used only inside the notes editor) */}
         {!displayedEditorFile && (
           <header

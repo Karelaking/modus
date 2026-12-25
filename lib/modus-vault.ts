@@ -24,6 +24,7 @@ import {
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
 import { getPageIcon } from "@/lib/modus-page-style";
 import { generatePageId, isPageIdFileName } from "@/lib/modus-routes";
+import { publishVaultSyncEvent } from "@/lib/vault-sync-channel";
 import {
   hasDisallowedBinaryControlChars,
   isSafeVaultPath,
@@ -2498,6 +2499,7 @@ export async function grantSavedVaultPermission(): Promise<VaultConnectionState>
       runtime.dirHandle,
     );
   }
+  publishVaultSyncEvent({ type: "permission-granted", vaultId: runtime.vaultId });
   return snapshot;
 }
 
@@ -2826,6 +2828,12 @@ export async function saveVaultFile(
     } else if (runtime.cachedFiles) {
       scheduleManagedMapPersist(runtime.cachedFiles);
     }
+    publishVaultSyncEvent({
+      type: "file-saved",
+      vaultId: activeVaultId,
+      path: clean,
+      updatedAt,
+    });
     return updatedConfig;
   }
 
@@ -2898,6 +2906,12 @@ export async function saveVaultFile(
         deletedFolders: (existing?.deletedFolders ?? []).filter((f) => !ancestors.includes(f)),
         cachedAt: now,
       };
+    });
+    publishVaultSyncEvent({
+      type: "file-saved",
+      vaultId: activeVaultId,
+      path: clean,
+      updatedAt: now,
     });
     return nextConfig;
   });
@@ -3084,6 +3098,7 @@ export async function createVaultFolder(folderPath: string): Promise<string> {
       cachedAt: new Date().toISOString(),
     };
   });
+  publishVaultSyncEvent({ type: "folder-changed", vaultId: activeVaultId, folder: clean });
   return clean;
 }
 
@@ -3172,6 +3187,7 @@ export async function deleteVaultNote(relPath: string): Promise<void> {
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({ type: "file-deleted", vaultId: activeVaultId, path: clean });
 }
 
 export async function deleteVaultFolder(folderPath: string): Promise<void> {
@@ -3277,6 +3293,7 @@ export async function deleteVaultFolder(folderPath: string): Promise<void> {
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({ type: "folder-changed", vaultId: activeVaultId, folder: clean });
 }
 
 export async function renameOrMoveVaultNote(
@@ -3477,6 +3494,13 @@ export async function renameOrMoveVaultNote(
   if (canWrite && (updatedCache?.files ?? runtime.cachedFiles)) {
     scheduleManagedMapPersist(updatedCache?.files ?? runtime.cachedFiles ?? []);
   }
+  publishVaultSyncEvent({
+    type: "file-renamed",
+    vaultId: activeVaultId,
+    oldPath: cleanOld,
+    newPath: cleanNext,
+    updatedAt,
+  });
 
   return cleanNext;
 }
