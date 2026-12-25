@@ -17,11 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { QrCodeScanner } from "@/components/vault/qr-code-scanner";
-import {
-  vaultP2P,
-  type PairingSession,
-  type P2PState,
-} from "@/lib/vault-p2p/manager";
+import { vaultP2P, type PairingSession, type P2PState } from "@/lib/vault-p2p/manager";
 
 interface VaultP2PSyncDialogProps {
   open: boolean;
@@ -31,18 +27,19 @@ interface VaultP2PSyncDialogProps {
 
 type PairMode = "choose" | "create-offer" | "join-offer";
 
-export function VaultP2PSyncDialog({
-  open,
-  onOpenChange,
-  vaultId,
-}: VaultP2PSyncDialogProps) {
+export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSyncDialogProps) {
   const [p2pState, setP2PState] = React.useState<P2PState>(() => vaultP2P.getState());
   const [pairMode, setPairMode] = React.useState<PairMode>("choose");
   const [session, setSession] = React.useState<PairingSession | null>(null);
   const [inputCode, setInputCode] = React.useState("");
   const [sasInput, setSasInput] = React.useState("");
-  const [qrUrl, setQrUrl] = React.useState<string | null>(null);
-  const [qrError, setQrError] = React.useState(false);
+  const [qrState, setQrState] = React.useState<{
+    code: string;
+    url: string | null;
+    error: boolean;
+  } | null>(null);
+  const qrUrl = session?.code && qrState?.code === session.code ? qrState.url : null;
+  const qrError = Boolean(session?.code && qrState?.code === session.code && qrState.error);
   const [showRawCode, setShowRawCode] = React.useState(false);
   const [scannerOpen, setScannerOpen] = React.useState(false);
   const [showManualInput, setShowManualInput] = React.useState(false);
@@ -65,13 +62,8 @@ export function VaultP2PSyncDialog({
 
   React.useEffect(() => {
     const code = session?.code;
-    if (!code) {
-      setQrUrl(null);
-      setQrError(false);
-      return;
-    }
+    if (!code) return;
     let cancelled = false;
-    setQrError(false);
     void QRCode.toDataURL(code, {
       width: 240,
       margin: 2,
@@ -80,14 +72,12 @@ export function VaultP2PSyncDialog({
     })
       .then((url) => {
         if (!cancelled) {
-          setQrUrl(url);
-          setQrError(false);
+          setQrState({ code, url, error: false });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setQrUrl(null);
-          setQrError(true);
+          setQrState({ code, url: null, error: true });
           setShowRawCode(true);
         }
       });
@@ -102,8 +92,7 @@ export function VaultP2PSyncDialog({
     setSession(null);
     setInputCode("");
     setSasInput("");
-    setQrUrl(null);
-    setQrError(false);
+    setQrState(null);
     setShowRawCode(false);
     setScannerOpen(false);
     setShowManualInput(false);
@@ -149,7 +138,7 @@ export function VaultP2PSyncDialog({
       setSession(null);
       setInputCode("");
       setSasInput("");
-      setQrUrl(null);
+      setQrState(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not verify the safety code.");
     } finally {
@@ -181,7 +170,9 @@ export function VaultP2PSyncDialog({
                 {p2pState.status === "ready" ? "Engine active" : p2pState.status}
               </Badge>
               {!p2pState.isOnline && <Badge variant="outline">Offline — queuing edits</Badge>}
-              <span className="font-mono text-[11px]">{p2pState.fingerprint.slice(0, 12) || "—"}</span>
+              <span className="font-mono text-[11px]">
+                {p2pState.fingerprint.slice(0, 12) || "—"}
+              </span>
               {p2pState.lastSyncAt && (
                 <span className="tabular-nums">
                   Last sync: {new Date(p2pState.lastSyncAt).toLocaleTimeString()}
