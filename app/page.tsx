@@ -325,8 +325,8 @@ export default function Home() {
                 Try the <CtaUnderlineWord variant="loop">real</CtaUnderlineWord> editor right here.
               </h2>
               <p className="type-body-sm max-w-lg text-pretty text-muted-foreground sm:type-body">
-                Edit blocks, swap banners and emojis, tweak databases, and inspect live
-                Markdown—no vault setup required.
+                Edit blocks, swap banners and emojis, tweak databases, and inspect live Markdown—no
+                vault setup required.
               </p>
             </div>
 
@@ -366,8 +366,8 @@ export default function Home() {
           <div className="site-container">
             <div className="mx-auto mb-12 flex max-w-5xl flex-col items-start gap-4 text-left sm:items-center sm:text-center md:mb-16">
               <h2 className="font-heading text-3xl leading-[1.12] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl lg:whitespace-nowrap">
-                One workspace that <CtaUnderlineWord variant="loop">adapts</CtaUnderlineWord> to your
-                work.
+                One workspace that <CtaUnderlineWord variant="loop">adapts</CtaUnderlineWord> to
+                your work.
               </h2>
               <p className="type-body-sm max-w-lg text-pretty text-muted-foreground sm:type-body">
                 Scroll through the same local Markdown vault shaped for study, home, writing, and
@@ -430,9 +430,9 @@ export default function Home() {
           <div className="site-container relative z-10">
             <div className="mx-auto flex max-w-3xl flex-col items-start gap-8 sm:items-center sm:gap-10">
               <h2 className="type-heading text-balance text-foreground sm:text-4xl lg:text-5xl lg:leading-[1.12]">
-                Your notes, blocks, and{" "}
-                <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>, finally in one{" "}
-                <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord> space.
+                Your notes, blocks, and <CtaUnderlineWord variant="loop">sketches</CtaUnderlineWord>
+                , finally in one <CtaUnderlineWord variant="underline">calm</CtaUnderlineWord>{" "}
+                space.
               </h2>
               <div className="flex flex-wrap items-center justify-start gap-x-6 gap-y-3 sm:justify-center">
                 <ClosingCtaButton />

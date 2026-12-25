@@ -1474,8 +1474,10 @@ export const BlockNoteSurface = React.memo(function BlockNoteSurface({
       )) {
         const blockContent = checkbox.closest(".bn-block-content");
         const rawText =
-          blockContent?.querySelector(".bn-inline-content")?.textContent?.replace(/\s+/g, " ").trim() ??
-          "";
+          blockContent
+            ?.querySelector(".bn-inline-content")
+            ?.textContent?.replace(/\s+/g, " ")
+            .trim() ?? "";
         const nextLabel = rawText
           ? `Toggle to-do: ${rawText.length > 80 ? `${rawText.slice(0, 79)}…` : rawText}`
           : "Toggle to-do item";

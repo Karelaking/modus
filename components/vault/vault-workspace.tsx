@@ -224,7 +224,9 @@ function buildSectionFaviconDataUrl(icon: readonly IconNodeTuple[]): string {
 
 const SECTION_FAVICON_DATA_URLS = {
   home: buildSectionFaviconDataUrl(HomeSimpleIcon as unknown as readonly IconNodeTuple[]),
-  library: buildSectionFaviconDataUrl(LayoutGridStackLeftIcon as unknown as readonly IconNodeTuple[]),
+  library: buildSectionFaviconDataUrl(
+    LayoutGridStackLeftIcon as unknown as readonly IconNodeTuple[],
+  ),
   canvas: buildSectionFaviconDataUrl(LayerThreeIcon as unknown as readonly IconNodeTuple[]),
   map: buildSectionFaviconDataUrl(MapIcon as unknown as readonly IconNodeTuple[]),
   database: buildSectionFaviconDataUrl(DatabaseIcon as unknown as readonly IconNodeTuple[]),
