@@ -5,6 +5,9 @@ import { formatCoordinates, parseGoogleMapsUrl, parseYouTubeUrl } from "@/lib/mo
 const MAX_HTML_BYTES = 128 * 1024;
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 4500;
+const MAX_URL_LENGTH = 2048;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 30;
 
 interface PreviewPayload {
   url: string;
@@ -23,6 +26,45 @@ const HTML_ENTITY_MAP: Record<string, string> = {
   apos: "'",
   nbsp: " ",
 };
+
+type RateLimitBucket = { count: number; resetAt: number };
+const rateLimitBuckets = new Map<string, RateLimitBucket>();
+
+function getClientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first.slice(0, 128);
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 128);
+  return "unknown";
+}
+
+function isRateLimited(request: Request): { limited: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const ip = getClientIp(request);
+  const existing = rateLimitBuckets.get(ip);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return { limited: false, retryAfterSec: 0 };
+  }
+  existing.count += 1;
+  if (existing.count > RATE_LIMIT_MAX_REQUESTS) {
+    return {
+      limited: true,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+  return { limited: false, retryAfterSec: 0 };
+}
+
+function pruneRateLimitBuckets(now: number) {
+  if (rateLimitBuckets.size < 500) return;
+  for (const [key, bucket] of rateLimitBuckets) {
+    if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
+  }
+}
 
 function decodeHtmlEntities(raw: string): string {
   return raw
@@ -52,16 +94,19 @@ function isPrivateIp(ip: string): boolean {
     if (a === 100 && b >= 64 && b <= 127) return true;
     if (a === 198 && (b === 18 || b === 19)) return true;
     if (a >= 224) return true;
+    // Carrier-grade / benchmark / documentation ranges are not private for SSRF in the same way,
+    // but we still block obvious non-public ranges above. Public routable IPs are allowed.
     return false;
   }
 
   if (version === 6) {
     const normalized = ip.toLowerCase();
     if (normalized === "::" || normalized === "::1") return true;
-    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
-    if (normalized.startsWith("fe8") || normalized.startsWith("fe9")) return true;
-    if (normalized.startsWith("fea") || normalized.startsWith("feb")) return true;
-    if (normalized.startsWith("ff")) return true;
+    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true; // fc00::/7
+    if (normalized.startsWith("fe8") || normalized.startsWith("fe9")) return true; // fe80::/10
+    if (normalized.startsWith("fea") || normalized.startsWith("feb")) return true; // fe80::/10
+    if (normalized.startsWith("ff")) return true; // multicast
+    if (normalized.startsWith("2001:db8")) return true; // documentation
     const mappedMatch = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (mappedMatch) return isPrivateIp(mappedMatch[1]);
     return false;
@@ -71,8 +116,11 @@ function isPrivateIp(ip: string): boolean {
 }
 
 function parseSafePublicUrl(raw: string): URL | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_URL_LENGTH) return null;
   try {
-    const parsed = new URL(raw);
+    const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
     if (parsed.username || parsed.password) return null;
     if (parsed.port && parsed.port !== "80" && parsed.port !== "443") return null;
@@ -82,10 +130,13 @@ function parseSafePublicUrl(raw: string): URL | null {
       host === "localhost" ||
       host.endsWith(".localhost") ||
       host.endsWith(".local") ||
-      host.endsWith(".internal")
+      host.endsWith(".internal") ||
+      host.endsWith(".home.arpa")
     ) {
       return null;
     }
+    // Block obvious non-public hostnames that may resolve unexpectedly.
+    if (!host.includes(".") && net.isIP(host) === 0) return null;
     return parsed;
   } catch {
     return null;
@@ -237,8 +288,26 @@ function fallbackResponse(url: string, status = 200): Response {
 }
 
 export async function GET(request: Request) {
+  pruneRateLimitBuckets(Date.now());
+  const rl = isRateLimited(request);
+  if (rl.limited) {
+    return Response.json(
+      { error: "Too many preview requests. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rl.retryAfterSec),
+        },
+      },
+    );
+  }
+
   const reqUrl = new URL(request.url);
   const rawTarget = reqUrl.searchParams.get("url")?.trim() ?? "";
+  if (rawTarget.length > MAX_URL_LENGTH) {
+    return Response.json({ error: "URL is too long." }, { status: 400 });
+  }
   let target = parseSafePublicUrl(rawTarget);
   if (!target) {
     return Response.json({ error: "Invalid or unsupported URL." }, { status: 400 });

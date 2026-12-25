@@ -76,8 +76,26 @@ function ChartContainer({
   );
 }
 
+const SAFE_CHART_ID_RE = /^[a-zA-Z0-9_-]+$/;
+const SAFE_CSS_COLOR_RE =
+  /^(#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|color)\([^{};<>\n\r]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-zA-Z]{2,32})$/;
+
+function sanitizeChartId(raw: string): string {
+  return SAFE_CHART_ID_RE.test(raw) ? raw : "chart-safe";
+}
+
+function sanitizeCssColor(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim();
+  if (!value || value.length > 64) return null;
+  if (!SAFE_CSS_COLOR_RE.test(value)) return null;
+  if (/[{};<>]/.test(value)) return null;
+  return value;
+}
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const colorConfig = Object.entries(config).filter(([, config]) => config.theme ?? config.color);
+  const safeId = sanitizeChartId(id);
 
   if (!colorConfig.length) {
     return null;
@@ -87,18 +105,24 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
     <style
       dangerouslySetInnerHTML={{
         __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color = itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ?? itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
-  })
-  .join("\n")}
+          .map(([theme, prefix]) => {
+            const lines = colorConfig
+              .map(([key, itemConfig]) => {
+                if (!SAFE_CHART_ID_RE.test(key)) return null;
+                const rawColor =
+                  itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ?? itemConfig.color;
+                const color = sanitizeCssColor(rawColor);
+                return color ? `  --color-${key}: ${color};` : null;
+              })
+              .filter((line): line is string => Boolean(line));
+            if (lines.length === 0) return "";
+            return `
+${prefix} [data-chart=${safeId}] {
+${lines.join("\n")}
 }
-`,
-          )
+`;
+          })
+          .filter(Boolean)
           .join("\n"),
       }}
     />
