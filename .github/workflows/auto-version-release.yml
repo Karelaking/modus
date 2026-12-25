@@ -1,0 +1,225 @@
+name: Auto Version & Release Desktop
+
+on:
+  push:
+    branches:
+      - feat/tauri-app
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump type (auto detects from Conventional Commits)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - major
+          - minor
+          - patch
+      release_draft:
+        description: "Create GitHub Release as a draft instead of publishing immediately"
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark GitHub Release as a prerelease"
+        type: boolean
+        default: false
+
+concurrency:
+  group: auto-version-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Bump Version & Tag
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!contains(github.event.head_commit.message, '[skip ci]') &&
+       !startsWith(github.event.head_commit.message, 'chore(release):'))
+    permissions:
+      contents: write
+    outputs:
+      should_release: ${{ steps.bump.outputs.should_release }}
+      next_version: ${{ steps.bump.outputs.next_version }}
+      tag: ${{ steps.bump.outputs.tag }}
+      bump: ${{ steps.bump.outputs.bump }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compute and apply SemVer bump
+        id: bump
+        shell: bash
+        run: node scripts/bump-version.mjs --bump "${{ inputs.bump || 'auto' }}"
+
+      - name: Generate CHANGELOG.md and release notes
+        if: steps.bump.outputs.should_release == 'true'
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --tag "${{ steps.bump.outputs.tag }}"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          OUTPUT: CHANGELOG.md
+
+      - name: Generate single-release notes
+        if: steps.bump.outputs.should_release == 'true'
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --tag "${{ steps.bump.outputs.tag }}" --unreleased --strip header
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          OUTPUT: release-notes.md
+
+      - name: Upload release notes artifact
+        if: steps.bump.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-${{ steps.bump.outputs.tag }}
+          path: release-notes.md
+
+      - name: Commit bumped version, changelog, and push tag
+        if: steps.bump.outputs.should_release == 'true'
+        shell: bash
+        run: |
+          TAG="${{ steps.bump.outputs.tag }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; skipping duplicate push."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml CHANGELOG.md
+          git commit -m "chore(release): ${TAG} [skip ci]"
+          git tag -a "$TAG" -m "Release ${TAG}"
+          git push origin "HEAD:${{ github.ref_name }}" "$TAG"
+
+  release:
+    name: Build & Release (${{ matrix.label }})
+    needs: version
+    if: needs.version.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS ARM64
+            platform: macos-latest
+            args: --target aarch64-apple-darwin
+            rust_target: aarch64-apple-darwin
+          - label: macOS x64
+            platform: macos-latest
+            args: --target x86_64-apple-darwin
+            rust_target: x86_64-apple-darwin
+          - label: Linux x64
+            platform: ubuntu-22.04
+            args: ""
+            rust_target: ""
+          - label: Windows x64
+            platform: windows-latest
+            args: ""
+            rust_target: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout tagged release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes-${{ needs.version.outputs.tag }}
+
+      - name: Load release notes body
+        id: notes
+        shell: bash
+        run: |
+          EOF_TOKEN="EOF_$(openssl rand -hex 8)"
+          echo "body<<${EOF_TOKEN}" >> "$GITHUB_OUTPUT"
+          cat release-notes.md >> "$GITHUB_OUTPUT"
+          echo "" >> "$GITHUB_OUTPUT"
+          echo "${EOF_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            xdg-utils \
+            build-essential \
+            libssl-dev
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate macOS icon.icns if missing
+        id: mac_icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ ! -f src-tauri/icons/icon.icns ]; then
+            ICONSET="$(mktemp -d)/AppIcon.iconset"
+            mkdir -p "$ICONSET"
+            SRC="src-tauri/icons/icon.png"
+            for size in 16 32 128 256 512; do
+              sips -z "$size" "$size" "$SRC" --out "$ICONSET/icon_${size}x${size}.png" > /dev/null
+              dbl=$((size * 2))
+              sips -z "$dbl" "$dbl" "$SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" > /dev/null
+            done
+            iconutil -c icns "$ICONSET" -o src-tauri/icons/icon.icns
+            rm -rf "$(dirname "$ICONSET")"
+            printf '%s\n' '{"bundle":{"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.ico","icons/icon.icns","icons/icon.png"]}}' > src-tauri/tauri.macos.conf.json
+            echo "extra_args=--config src-tauri/tauri.macos.conf.json" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build desktop app and publish GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: add TAURI_SIGNING_PRIVATE_KEY / Apple signing secrets here when enabling updater or code signing.
+        with:
+          tauriScript: pnpm tauri
+          tagName: ${{ needs.version.outputs.tag }}
+          releaseName: "Threadboard ${{ needs.version.outputs.tag }}"
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.release_draft || false }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || contains(needs.version.outputs.tag, '-') }}
+          args: ${{ matrix.args }} ${{ steps.mac_icon.outputs.extra_args }}
