@@ -157,7 +157,12 @@ class VaultP2PManager {
   }
 
   async start(vaultId: string): Promise<void> {
-    if (this.state.vaultId === vaultId && this.state.status === "ready") return;
+    if (
+      this.state.vaultId === vaultId &&
+      (this.state.status === "ready" || this.state.status === "starting")
+    ) {
+      return;
+    }
     this.stop();
     this.emit({ status: "starting", vaultId, lastError: null });
     try {
@@ -340,12 +345,18 @@ class VaultP2PManager {
     const { identity } = this.requireReady();
     this.assertPeerCapacity();
     const payload = decodePairingCode(code);
-    if (payload.role !== "offer") throw new Error("Expected an offer code.");
+    if (payload.role !== "offer") {
+      throw new Error(
+        "You scanned an answer QR code, not an offer QR code. Open 'Pair a new device' on the first device and use 'Scan answer QR' there.",
+      );
+    }
     if (payload.vaultId !== identity.vaultId) {
       throw new Error("That pairing code is for a different vault.");
     }
     if (payload.deviceId === identity.deviceId) {
-      throw new Error("Cannot pair a device with itself.");
+      throw new Error(
+        "You scanned a QR code from this same browser profile. Open Threadboard on a second device (or a separate browser/private window) to pair.",
+      );
     }
     const peerPub = await importPeerPublicKey(payload.pub);
     const peerFingerprint = peerPub.fingerprint;
@@ -392,12 +403,18 @@ class VaultP2PManager {
       throw new Error("Generate an offer code before pasting an answer code.");
     }
     const payload = decodePairingCode(code);
-    if (payload.role !== "answer") throw new Error("Expected an answer code.");
+    if (payload.role !== "answer") {
+      throw new Error(
+        "You scanned an offer QR code instead of an answer QR code. On the other device, choose 'Join another device' and scan this QR code first, then scan its answer QR code here.",
+      );
+    }
     if (payload.vaultId !== identity.vaultId) {
       throw new Error("That answer code is for a different vault.");
     }
     if (payload.deviceId === identity.deviceId) {
-      throw new Error("Cannot pair a device with itself.");
+      throw new Error(
+        "You scanned a QR code from this same browser profile. Open Threadboard on a second device (or a separate browser/private window) to pair.",
+      );
     }
     const peerPub = await importPeerPublicKey(payload.pub);
     const existing = this.peers.get(payload.deviceId);
@@ -665,7 +682,8 @@ class VaultP2PManager {
       })
       .catch((err) => {
         this.emit({
-          lastError: err instanceof Error ? err.message : "Failed to reconcile local vault changes.",
+          lastError:
+            err instanceof Error ? err.message : "Failed to reconcile local vault changes.",
         });
       });
     this.reconcileQueue = next;

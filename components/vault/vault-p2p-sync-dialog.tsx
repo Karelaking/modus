@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { QrCodeScanner } from "@/components/vault/qr-code-scanner";
 import { vaultP2P, type PairingSession, type P2PState } from "@/lib/vault-p2p/manager";
+import { decodePairingCode } from "@/lib/vault-p2p/protocol";
 
 interface VaultP2PSyncDialogProps {
   open: boolean;
@@ -45,9 +46,20 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
   const [showManualInput, setShowManualInput] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [roleSwitchNotice, setRoleSwitchNotice] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => vaultP2P.subscribe(setP2PState), []);
+
+  React.useEffect(() => {
+    if (!open || !vaultId) return;
+    if (
+      p2pState.status === "idle" ||
+      (p2pState.status !== "starting" && p2pState.vaultId !== vaultId)
+    ) {
+      void vaultP2P.start(vaultId);
+    }
+  }, [open, vaultId, p2pState.status, p2pState.vaultId]);
 
   React.useEffect(() => {
     if (!open || !vaultId || p2pState.status !== "ready") return;
@@ -65,7 +77,7 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
     if (!code) return;
     let cancelled = false;
     void QRCode.toDataURL(code, {
-      width: 240,
+      width: 512,
       margin: 2,
       errorCorrectionLevel: "L",
       color: { dark: "#111111", light: "#ffffff" },
@@ -97,12 +109,14 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
     setScannerOpen(false);
     setShowManualInput(false);
     setError(null);
+    setRoleSwitchNotice(null);
     setCopied(false);
   };
 
-  const runStep = async (action: () => Promise<PairingSession>) => {
+  const runStep = async (action: () => Promise<PairingSession>, notice?: string | null) => {
     setBusy(true);
     setError(null);
+    setRoleSwitchNotice(null);
     setScannerOpen(false);
     setShowManualInput(false);
     try {
@@ -110,11 +124,35 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
       setSession(next);
       setInputCode("");
       setSasInput("");
+      if (notice) setRoleSwitchNotice(notice);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Pairing failed.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleScannedOrPastedAnswer = (rawCode: string) => {
+    let decodedRole: "offer" | "answer" | null = null;
+    let decodedDeviceId: string | null = null;
+    try {
+      const parsed = decodePairingCode(rawCode);
+      decodedRole = parsed.role;
+      decodedDeviceId = parsed.deviceId;
+    } catch {
+      // Fall through so acceptAnswerCode surfaces the exact validation error.
+    }
+
+    if (decodedRole === "offer" && decodedDeviceId && decodedDeviceId !== p2pState.deviceId) {
+      setPairMode("join-offer");
+      void runStep(
+        () => vaultP2P.acceptOfferCode(rawCode),
+        "Both devices showed an offer QR code, so this device switched to answer mode. Scan this answer QR code on the other device to finish pairing.",
+      );
+      return;
+    }
+
+    void runStep(() => vaultP2P.acceptAnswerCode(rawCode));
   };
 
   const copyCode = async () => {
@@ -167,7 +205,11 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
 
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
               <Badge variant={p2pState.status === "ready" ? "secondary" : "outline"}>
-                {p2pState.status === "ready" ? "Engine active" : p2pState.status}
+                {p2pState.status === "ready"
+                  ? "Engine active"
+                  : p2pState.status === "starting" || p2pState.status === "idle"
+                    ? "Starting…"
+                    : "Error"}
               </Badge>
               {!p2pState.isOnline && <Badge variant="outline">Offline — queuing edits</Badge>}
               <span className="font-mono text-[11px]">
@@ -190,10 +232,26 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
             {(p2pState.lastError || error) && (
               <div
                 role="alert"
-                className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs leading-relaxed wrap-break-word text-destructive"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs leading-relaxed wrap-break-word text-destructive"
               >
-                {error ?? p2pState.lastError}
+                <span className="min-w-0 flex-1">{error ?? p2pState.lastError}</span>
+                {p2pState.status === "error" && vaultId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => void vaultP2P.start(vaultId)}
+                  >
+                    Retry
+                  </Button>
+                )}
               </div>
+            )}
+
+            {roleSwitchNotice && (
+              <output className="block rounded-lg border border-border bg-muted/50 p-3 text-xs leading-relaxed text-foreground">
+                {roleSwitchNotice}
+              </output>
             )}
 
             {pairMode === "choose" && (
@@ -411,9 +469,9 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
                               ? "Device pairing offer QR code"
                               : "Device pairing answer QR code"
                           }
-                          width={240}
-                          height={240}
-                          className="block aspect-square h-auto w-full"
+                          width={512}
+                          height={512}
+                          className="block aspect-square h-auto w-full [image-rendering:pixelated]"
                         />
                       </div>
                     ) : qrError ? (
@@ -466,16 +524,15 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
                     {scannerOpen ? (
                       <QrCodeScanner
                         label="Scan answer QR code"
-                        onDetected={(code) => {
-                          void runStep(() => vaultP2P.acceptAnswerCode(code));
-                        }}
+                        onDetected={handleScannedOrPastedAnswer}
                         onCancel={() => setScannerOpen(false)}
                       />
                     ) : (
                       <>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                          After scanning on the second device, scan its answer QR code here to
-                          verify and connect.
+                          On the second device, choose <strong>Join another device</strong> and scan
+                          this QR code first — then scan its answer QR code here. (If both devices
+                          showed an offer QR, scanning it here switches automatically.)
                         </p>
                         <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:flex-wrap">
                           <Button
@@ -517,7 +574,7 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
                           type="button"
                           className="h-10 w-full sm:h-9 sm:w-auto sm:self-start"
                           disabled={busy || !inputCode.trim()}
-                          onClick={() => void runStep(() => vaultP2P.acceptAnswerCode(inputCode))}
+                          onClick={() => handleScannedOrPastedAnswer(inputCode)}
                         >
                           {busy ? "Working…" : "Verify answer"}
                         </Button>
