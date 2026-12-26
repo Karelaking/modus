@@ -54,7 +54,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: "./desktop -> target"
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -62,7 +62,7 @@ jobs:
       - name: Initialize Android project if missing
         shell: bash
         run: |
-          if [ ! -d src-tauri/gen/android ]; then
+          if [ ! -d desktop/gen/android ]; then
             pnpm tauri android init --ci
           fi
 
@@ -75,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: threadboard-android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: desktop/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
   ios:
@@ -103,7 +103,7 @@ jobs:
       - name: Cache Rust build artifacts
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: "./desktop -> target"
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -111,7 +111,7 @@ jobs:
       - name: Initialize iOS project if missing
         shell: bash
         run: |
-          if [ ! -d src-tauri/gen/apple ]; then
+          if [ ! -d desktop/gen/apple ]; then
             pnpm tauri ios init --ci
           fi
 
@@ -122,5 +122,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: threadboard-ios
-          path: src-tauri/gen/apple/build/**/*.ipa
+          path: desktop/gen/apple/build/**/*.ipa
           if-no-files-found: warn

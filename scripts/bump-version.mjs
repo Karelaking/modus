@@ -4,8 +4,8 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const PKG_PATH = path.join(ROOT, "package.json");
-const TAURI_CONF_PATH = path.join(ROOT, "src-tauri", "tauri.conf.json");
-const CARGO_TOML_PATH = path.join(ROOT, "src-tauri", "Cargo.toml");
+const TAURI_CONF_PATH = path.join(ROOT, "desktop", "tauri.conf.json");
+const CARGO_TOML_PATH = path.join(ROOT, "desktop", "Cargo.toml");
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
