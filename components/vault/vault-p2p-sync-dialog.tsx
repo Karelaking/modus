@@ -143,7 +143,8 @@ export function VaultP2PSyncDialog({ open, onOpenChange, vaultId }: VaultP2PSync
       // Fall through so acceptAnswerCode surfaces the exact validation error.
     }
 
-    if (decodedRole === "offer" && decodedDeviceId && decodedDeviceId !== p2pState.deviceId) {
+    const currentDeviceId = vaultP2P.getState().deviceId ?? p2pState.deviceId;
+    if (decodedRole === "offer" && decodedDeviceId && decodedDeviceId !== currentDeviceId) {
       setPairMode("join-offer");
       void runStep(
         () => vaultP2P.acceptOfferCode(rawCode),
