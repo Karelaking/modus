@@ -3,6 +3,12 @@
 All notable changes to Threadboard are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.0] - 2026-12-25
+
+### Features
+
+- **banners:** Add uncropped museum, botanical, space, and vintage cover collections
+
 ## [0.2.0] - 2026-12-25
 
 ### Features
