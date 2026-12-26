@@ -24,11 +24,23 @@ export function AppShortcuts(): ReactElement | null {
   React.useEffect(() => {
     const isEditableTarget = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
-      return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      if (target.isContentEditable) return true;
+      return Boolean(
+        target.closest(
+          'input, textarea, select, [contenteditable="true"], [role="textbox"], .bn-editor, .excalidraw',
+        ),
+      );
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (event.isComposing) return;
+
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && (key === "k" || event.code === "KeyK")) {
+        // Yield to the vault workspace quick search palette so both dialogs never stack.
+        if (event.defaultPrevented || document.querySelector('[data-vault-workspace="true"]')) {
+          return;
+        }
         event.preventDefault();
         setHasOpened(true);
         setCommandOpen((open) => !open);
@@ -39,14 +51,14 @@ export function AppShortcuts(): ReactElement | null {
         return;
       }
 
-      if (event.key.toLowerCase() === "d" || (event.shiftKey && event.key.toLowerCase() === "d")) {
+      if (key === "d" || event.code === "KeyD") {
         event.preventDefault();
         setTheme(resolvedTheme === "dark" ? "light" : "dark");
       }
     };
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [resolvedTheme, setTheme]);
 
   if (!hasOpened) return null;

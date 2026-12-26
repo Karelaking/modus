@@ -90,10 +90,25 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
   }, [isMobile, setOpen, setOpenMobile]);
 
-  // Adds a keyboard shortcut to toggle the sidebar.
+  // Adds a keyboard shortcut to toggle the sidebar (yields Ctrl/Cmd+B to rich-text bold inside editors).
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
+      if (event.isComposing || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (
+        (key === SIDEBAR_KEYBOARD_SHORTCUT || event.code === "KeyB") &&
+        (event.metaKey || event.ctrlKey)
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            target.closest(
+              'input, textarea, select, [contenteditable="true"], .bn-editor, .excalidraw',
+            ))
+        ) {
+          return;
+        }
         event.preventDefault();
         toggleSidebar();
       }
