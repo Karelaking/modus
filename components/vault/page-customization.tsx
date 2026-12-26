@@ -559,6 +559,7 @@ export interface PageCoverPickerPopoverProps {
 interface BannerAsset {
   id: string;
   url: string;
+  thumbUrl?: string;
   label: string;
   group: string;
 }
@@ -593,7 +594,7 @@ export function PageCoverPickerPopover({
     setBannersError(null);
     try {
       const endpoint = isStaticAppTarget() ? "/banners-manifest.json" : "/api/banners";
-      const res = await fetch(endpoint, { cache: "no-store" });
+      const res = await fetch(endpoint);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { banners?: BannerAsset[] };
       const list = Array.isArray(data.banners) ? data.banners : [];
@@ -717,7 +718,10 @@ export function PageCoverPickerPopover({
               </div>
             ) : groupedBanners.length > 0 ? (
               groupedBanners.map(([groupName, items]) => (
-                <div key={groupName} className="space-y-2">
+                <div
+                  key={groupName}
+                  className="space-y-2 [content-visibility:auto] [contain-intrinsic-size:auto_180px]"
+                >
                   <p className="text-[11px] font-medium text-muted-foreground">
                     {groupName === "Gallery" ? "Banners" : groupName}
                   </p>
@@ -744,10 +748,12 @@ export function PageCoverPickerPopover({
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={banner.url}
+                            src={banner.thumbUrl || banner.url}
                             alt={banner.label}
                             loading="lazy"
                             decoding="async"
+                            width={180}
+                            height={56}
                             className="size-full object-cover transition-transform duration-200 group-hover/banner:scale-[1.03]"
                           />
                         </button>

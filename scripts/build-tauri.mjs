@@ -112,6 +112,7 @@ process.on("SIGTERM", () => {
 try {
   // Regenerate static banner manifest recursively so grouped cover galleries work inside Tauri offline
   const bannersDir = path.join(ROOT, "public", "banners");
+  const bannerThumbsDir = path.join(ROOT, "public", "banner-thumbs");
   if (fs.existsSync(bannersDir)) {
     const exts = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"]);
     const toLabel = (raw) =>
@@ -132,9 +133,19 @@ try {
           continue;
         }
         if (!entry.isFile() || !exts.has(path.extname(entry.name).toLowerCase())) continue;
+        const url = `/banners/${nextParts.map((part) => encodeURIComponent(part)).join("/")}`;
+        const thumbParts = [...nextParts];
+        thumbParts[thumbParts.length - 1] = thumbParts[thumbParts.length - 1].replace(
+          /\.[^.]+$/,
+          ".webp",
+        );
+        const thumbUrl = fs.existsSync(path.join(bannerThumbsDir, ...thumbParts))
+          ? `/banner-thumbs/${thumbParts.map((part) => encodeURIComponent(part)).join("/")}`
+          : url;
         banners.push({
           id: nextParts.join("/"),
-          url: `/banners/${nextParts.map((part) => encodeURIComponent(part)).join("/")}`,
+          url,
+          thumbUrl,
           label: toLabel(entry.name),
           group: relParts.length > 0 ? toLabel(relParts.join(" / ")) : "Gallery",
         });

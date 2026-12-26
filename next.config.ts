@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
         cacheComponents: true,
         partialPrefetching: true,
         outputFileTracingIncludes: {
-          "/api/banners": ["./public/banners/**/*"],
+          "/api/banners": ["./public/banners/**/*", "./public/banner-thumbs/**/*"],
         },
       }),
   poweredByHeader: false,
@@ -133,6 +133,14 @@ const nextConfig: NextConfig = {
             },
             {
               source: "/:path*.svg",
+              headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+            {
+              source: "/banners/:path*",
+              headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+            },
+            {
+              source: "/banner-thumbs/:path*",
               headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
             },
           ];

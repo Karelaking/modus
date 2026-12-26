@@ -1,15 +1,29 @@
-import { readdir } from "node:fs/promises";
+import { access, readdir } from "node:fs/promises";
 import path from "node:path";
 
 const BANNERS_ROOT = path.join(process.cwd(), "public", "banners");
+const BANNER_THUMBS_ROOT = path.join(process.cwd(), "public", "banner-thumbs");
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"]);
 const UNSAFE_SEGMENT_RE = /[<>:"\\|?*\u0000-\u001f\u007f]/;
 
 export interface BannerAsset {
   id: string;
   url: string;
+  thumbUrl: string;
   label: string;
   group: string;
+}
+
+async function resolveThumbUrl(nextParts: string[], fallbackUrl: string): Promise<string> {
+  const thumbParts = [...nextParts];
+  const lastIndex = thumbParts.length - 1;
+  thumbParts[lastIndex] = thumbParts[lastIndex].replace(/\.[^.]+$/, ".webp");
+  try {
+    await access(path.join(BANNER_THUMBS_ROOT, ...thumbParts));
+    return `/banner-thumbs/${thumbParts.map((part) => encodeURIComponent(part)).join("/")}`;
+  } catch {
+    return fallbackUrl;
+  }
 }
 
 function formatHumanLabel(raw: string): string {
@@ -58,10 +72,13 @@ async function scanBannerDirectory(
     if (!IMAGE_EXTENSIONS.has(ext)) continue;
 
     const relPath = nextParts.join("/");
+    const url = `/banners/${nextParts.map((part) => encodeURIComponent(part)).join("/")}`;
+    const thumbUrl = await resolveThumbUrl(nextParts, url);
     const group = relParts.length > 0 ? formatHumanLabel(relParts.join(" / ")) : "Gallery";
     out.push({
       id: relPath,
-      url: `/banners/${nextParts.map((part) => encodeURIComponent(part)).join("/")}`,
+      url,
+      thumbUrl,
       label: formatHumanLabel(name),
       group,
     });
@@ -86,7 +103,7 @@ export async function GET() {
     { banners },
     {
       headers: {
-        "Cache-Control": isDev ? "no-store" : "public, max-age=60, stale-while-revalidate=300",
+        "Cache-Control": isDev ? "no-store" : "public, max-age=300, stale-while-revalidate=3600",
       },
     },
   );
