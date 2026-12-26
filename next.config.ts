@@ -29,7 +29,7 @@ const AGENT_DISCOVERY_LINKS = [
 ].join(", ");
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["192.168.2.244"],
+  allowedDevOrigins: ["192.168.2.196"],
   ...(isTauriBuild
     ? {
         output: "export" as const,

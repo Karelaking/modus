@@ -6,8 +6,7 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     commit-message:
-      prefix: "chore"
-      scope: "deps"
+      prefix: "chore(deps)"
     groups:
       minor-and-patch:
         update-types:
@@ -20,8 +19,7 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "chore"
-      scope: "cargo"
+      prefix: "chore(cargo)"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -29,5 +27,4 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "ci"
-      scope: "actions"
+      prefix: "ci(actions)"
