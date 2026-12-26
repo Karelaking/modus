@@ -108,6 +108,11 @@ import {
 } from "@/lib/modus-vault";
 import { cn } from "cn";
 
+const NoteHistoryDialog = dynamic(
+  () => import("@/components/vault/note-history-dialog").then((mod) => mod.NoteHistoryDialog),
+  { ssr: false },
+);
+
 const BlockNoteSurface = dynamic(
   () => import("@/components/vault/blocknote-surface").then((mod) => mod.BlockNoteSurface),
   {
@@ -233,6 +238,7 @@ function BlockEditorSession({
   const [externalRevision, setExternalRevision] = React.useState(0);
   const [viewMode, setViewMode] = React.useState<"blocks" | "split" | "source">("blocks");
   const [multiLinkOpen, setMultiLinkOpen] = React.useState(false);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
   const [iconPickerOpen, setIconPickerOpen] = React.useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = React.useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = React.useState(false);
@@ -656,26 +662,37 @@ function BlockEditorSession({
   // Page action keyboard shortcuts (Ctrl+Alt+L copy link, Ctrl+D duplicate, Ctrl+Shift+P move)
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
-      if (e.altKey && key === "l") {
+      const target = e.target;
+      const isFormControl =
+        target instanceof HTMLElement && Boolean(target.closest("input, textarea, select"));
+
+      if (e.altKey && (key === "l" || e.code === "KeyL")) {
         e.preventDefault();
         void handleCopyPageLink();
         return;
       }
-      if (e.shiftKey && key === "p" && onRenameMovePage) {
+      if (e.shiftKey && !e.altKey && (key === "p" || e.code === "KeyP") && onRenameMovePage) {
         e.preventDefault();
         onRenameMovePage(file);
         return;
       }
-      if (!e.shiftKey && !e.altKey && key === "d" && onDuplicatePage) {
+      if (
+        !e.shiftKey &&
+        !e.altKey &&
+        (key === "d" || e.code === "KeyD") &&
+        !isFormControl &&
+        onDuplicatePage
+      ) {
         e.preventDefault();
         onDuplicatePage(file);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [file, handleCopyPageLink, onDuplicatePage, onRenameMovePage]);
 
   const [resolvedCoverAsset, setResolvedCoverAsset] = React.useState<{
@@ -1364,6 +1381,25 @@ function BlockEditorSession({
                       </span>
                       <span className="text-[11px] text-muted-foreground/80 capitalize">
                         {viewMode}
+                      </span>
+                    </DropdownMenuItem>
+                  )}
+
+                  {matchesMenuSearch("history", "version", "snapshot", "restore", "backup") && (
+                    <DropdownMenuItem
+                      className="h-8 justify-between rounded-md px-2 text-[13px]"
+                      onClick={() => {
+                        setStyleMenuOpen(false);
+                        setHistoryOpen(true);
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <PikaIcon
+                          icon={ClockIcon}
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span>Version history</span>
                       </span>
                     </DropdownMenuItem>
                   )}
@@ -2210,6 +2246,19 @@ function BlockEditorSession({
         actionLabel="Insert Links"
         onConfirmLinks={handleConfirmMultiLinks}
       />
+
+      {historyOpen && (
+        <NoteHistoryDialog
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          filePath={file.path}
+          fileTitle={file.title}
+          currentContent={rawSource}
+          onRestoreContent={(restored) => {
+            handleRawMarkdownChange(restored);
+          }}
+        />
+      )}
     </div>
   );
 }

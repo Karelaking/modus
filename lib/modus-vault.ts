@@ -24,7 +24,7 @@ import {
 import { buildVaultGraph, type VaultGraphData } from "@/lib/modus-graph";
 import { getPageIcon } from "@/lib/modus-page-style";
 import { generatePageId, isPageIdFileName } from "@/lib/modus-routes";
-import { publishVaultSyncEvent } from "@/lib/vault-sync-channel";
+import { computeContentSha256, publishVaultSyncEvent } from "@/lib/vault-sync-channel";
 import {
   hasDisallowedBinaryControlChars,
   isSafeVaultPath,
@@ -104,11 +104,12 @@ export interface VaultTreeNode {
   file?: VaultFileRecord;
 }
 
-export const CONFIG_DIR_NAME = ".modus";
+export const CONFIG_DIR_NAME = ".threadboard";
+export const LEGACY_CONFIG_DIR_NAME = ".modus";
 export const CONFIG_FILE_NAME = "config.json";
-export const CONFIG_DISPLAY_PATH = ".modus/config.json";
+export const CONFIG_DISPLAY_PATH = ".threadboard/config.json";
 export const MAP_FILE_NAME = "map.json";
-export const MAP_DISPLAY_PATH = ".modus/map.json";
+export const MAP_DISPLAY_PATH = ".threadboard/map.json";
 export const GLOBAL_CONFIG_STORAGE_KEY = "modus:global-config:v1";
 
 const MAX_NOTE_FILE_BYTES = 10 * 1024 * 1024;
@@ -683,13 +684,13 @@ export function normalizeVaultPath(rawPath: string): string {
 function assertSafeVaultPath(rawPath: string, options?: { requireMarkdown?: boolean }): string {
   if (typeof rawPath !== "string" || !isSafeVaultPath(rawPath)) {
     throw new Error(
-      "Invalid or restricted vault path. Hidden files, .modus/, and path traversal are not allowed.",
+      "Invalid or restricted vault path. Hidden files, .threadboard/, and path traversal are not allowed.",
     );
   }
   const clean = normalizeVaultPath(rawPath);
   if (!clean) {
     throw new Error(
-      "Invalid or restricted vault path. Hidden files, .modus/, and path traversal are not allowed.",
+      "Invalid or restricted vault path. Hidden files, .threadboard/, and path traversal are not allowed.",
     );
   }
   if (options?.requireMarkdown) {
@@ -818,7 +819,7 @@ tags: [vault, modus, guide]
 Threadboard saves every note inside your local vault as clean, portable Markdown (\`.md\`), while giving you Notion-style blocks you can edit, transform, and rearrange freely.
 
 > [!NOTE]
-> Your vault settings live in \`.modus/config.json\`, managed automatically by the site so your overrides follow your local vault cleanly.
+> Your vault settings live in \`.threadboard/config.json\`, managed automatically by the site so your overrides follow your local vault cleanly.
 
 ## Try block rearrangement & tools
 
@@ -836,7 +837,7 @@ Press \`Enter\` to create a new block below, \`Alt + ↑ / ↓\` to nudge blocks
 | Capability | File Format | Portability |
 | --- | --- | --- |
 | Block Editor | Standard .md | Opens in Obsidian & VS Code |
-| Vault Config | .modus/config.json | Site-managed overrides |
+| Vault Config | .threadboard/config.json | Site-managed overrides |
 `,
   "Planning/Weekly Roadmap.md": `# Weekly Roadmap
 
@@ -853,7 +854,7 @@ Capture weekly priorities in plain checklists and rearrange blocks as focus shif
 \`\`\`ts
 export const vaultPortability = {
   format: "markdown",
-  managedConfig: ".modus/config.json",
+  managedConfig: ".threadboard/config.json",
   vendorLockIn: false,
 };
 \`\`\`
@@ -1102,21 +1103,24 @@ async function readManagedInternalFile(
   fileName: string,
 ): Promise<{ content: string; updatedAt: string; size: number } | null> {
   if (!ALLOWED_MANAGED_FILES.has(fileName)) return null;
-  try {
-    const dir = (await root.getDirectoryHandle(CONFIG_DIR_NAME, {
-      create: false,
-    })) as DirHandleWithPermissions;
-    const fh = await dir.getFileHandle(fileName, { create: false });
-    const file = await fh.getFile();
-    const content = await file.text();
-    return {
-      content,
-      updatedAt: new Date(file.lastModified || Date.now()).toISOString(),
-      size: file.size,
-    };
-  } catch {
-    return null;
+  for (const dirName of [CONFIG_DIR_NAME, LEGACY_CONFIG_DIR_NAME]) {
+    try {
+      const dir = (await root.getDirectoryHandle(dirName, {
+        create: false,
+      })) as DirHandleWithPermissions;
+      const fh = await dir.getFileHandle(fileName, { create: false });
+      const file = await fh.getFile();
+      const content = await file.text();
+      return {
+        content,
+        updatedAt: new Date(file.lastModified || Date.now()).toISOString(),
+        size: file.size,
+      };
+    } catch {
+      // Fall through to legacy .modus folder or return null
+    }
   }
+  return null;
 }
 
 async function writeManagedInternalFile(
@@ -2568,7 +2572,7 @@ export async function switchSavedVault(vaultId: string): Promise<VaultConnection
 
   void requestOriginStoragePersistence();
 
-  // Read existing .modus/config.json FIRST so existing vault settings & deleted defaults sync cleanly
+  // Read existing .threadboard/config.json (or legacy .modus/config.json) FIRST so existing vault settings & deleted defaults sync cleanly
   const existingConfig = await tryReadConfigFromHandle(
     entry.dirHandle,
     entry.vaultName,
@@ -2619,7 +2623,7 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
 
   const perm = (await dirHandle.requestPermission?.({ mode: "readwrite" })) ?? "granted";
   if (perm !== "granted") {
-    throw new Error("Read & write access is required to store notes and .modus/config.json.");
+    throw new Error("Read & write access is required to store notes and .threadboard/config.json.");
   }
 
   clearPendingMapPersist();
@@ -2628,7 +2632,7 @@ export async function connectDiskVault(customPathLabel?: string): Promise<VaultC
   const folderName = dirHandle.name || "Threadboard Vault";
   const fallbackLabel = customPathLabel?.trim() || `local://${folderName}`;
 
-  // Always try reading existing .modus/config.json FIRST before seeding or creating defaults
+  // Always try reading existing .threadboard/config.json (or legacy .modus/config.json) FIRST before seeding or creating defaults
   const existingConfig = await tryReadConfigFromHandle(dirHandle, folderName, fallbackLabel);
 
   if (existingConfig) {
@@ -2799,6 +2803,12 @@ export async function saveVaultFile(
       runtime.cachedFolders = sortVaultFolders([...runtime.cachedFolders, ...ancestors]);
     }
     runtime.cachedSyncSource = "disk";
+
+    if (canWriteDisk && savedMeta && runtime.dirHandle) {
+      void recordNoteVersionSnapshot(clean, safeContent, { manual: false }).catch(() => {
+        // Non-fatal: history snapshots must never block or fail note saves.
+      });
+    }
 
     const updatedCache = await mutateBrowserCache(activeVaultId, (existing) => {
       if (!existing || !updatedConfig) return null;
@@ -3051,12 +3061,10 @@ export async function applyRemoteVaultChange(change: {
       vaultId: activeVaultId,
       vaultName: existing?.vaultName ?? runtimeVaultName,
       vaultPath: existing?.vaultPath ?? runtimeVaultPath,
-      config: existing?.config ?? runtimeCachedConfig ?? createInitialConfig(
-        runtimeVaultName,
-        runtimeVaultPath,
-        "filesystem",
-        activeVaultId,
-      ),
+      config:
+        existing?.config ??
+        runtimeCachedConfig ??
+        createInitialConfig(runtimeVaultName, runtimeVaultPath, "filesystem", activeVaultId),
       files: sortVaultFiles([nextRecord, ...sourceFiles.filter((item) => item.path !== safePath)]),
       folders:
         ancestors.length > 0 ? sortVaultFolders([...sourceFolders, ...ancestors]) : sourceFolders,
@@ -3836,4 +3844,229 @@ export function buildVaultTree(files: VaultFileRecord[], folders: string[]): Vau
 
   sortTree(rootNodes);
   return rootNodes;
+}
+
+// ============================================================================
+// Content-Addressed Note Version History (.threadboard/history/)
+// Stores SHA-256 hashes & deduplicated Markdown snapshots directly inside the
+// local vault's `.threadboard/history/` folder instead of bloating IndexedDB.
+// ============================================================================
+
+export const HISTORY_DIR_NAME = "history";
+export const HISTORY_OBJECTS_DIR_NAME = "objects";
+export const HISTORY_INDEX_FILE_NAME = "index.json";
+export const HISTORY_DISPLAY_DIR = ".threadboard/history";
+const HISTORY_MAX_VERSIONS_PER_NOTE = 30;
+const HISTORY_AUTO_THROTTLE_MS = 60_000;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
+
+export interface NoteVersionEntry {
+  hash: string;
+  timestamp: string;
+  size: number;
+  wordCount: number;
+  label?: string;
+}
+
+interface NoteHistoryIndex {
+  schemaVersion: 1;
+  notes: Record<string, NoteVersionEntry[]>;
+}
+
+const lastAutoSnapshotMsByPath = new Map<string, number>();
+
+async function getHistoryDirs(
+  root: DirHandleWithPermissions,
+  create: boolean,
+): Promise<{ historyDir: DirHandleWithPermissions; objectsDir: DirHandleWithPermissions } | null> {
+  try {
+    const modusDir = (await root.getDirectoryHandle(CONFIG_DIR_NAME, {
+      create,
+    })) as DirHandleWithPermissions;
+    const historyDir = (await modusDir.getDirectoryHandle(HISTORY_DIR_NAME, {
+      create,
+    })) as DirHandleWithPermissions;
+    const objectsDir = (await historyDir.getDirectoryHandle(HISTORY_OBJECTS_DIR_NAME, {
+      create,
+    })) as DirHandleWithPermissions;
+    return { historyDir, objectsDir };
+  } catch {
+    return null;
+  }
+}
+
+async function readHistoryIndex(historyDir: DirHandleWithPermissions): Promise<NoteHistoryIndex> {
+  try {
+    const fh = await historyDir.getFileHandle(HISTORY_INDEX_FILE_NAME, { create: false });
+    const file = await fh.getFile();
+    const parsed = safeJsonParseObject(await file.text());
+    if (!parsed || !parsed.notes || typeof parsed.notes !== "object") {
+      return { schemaVersion: 1, notes: {} };
+    }
+    return {
+      schemaVersion: 1,
+      notes: parsed.notes as Record<string, NoteVersionEntry[]>,
+    };
+  } catch {
+    return { schemaVersion: 1, notes: {} };
+  }
+}
+
+async function writeHistoryIndex(
+  historyDir: DirHandleWithPermissions,
+  index: NoteHistoryIndex,
+): Promise<void> {
+  const fh = await historyDir.getFileHandle(HISTORY_INDEX_FILE_NAME, { create: true });
+  const writable = await fh.createWritable();
+  await writable.write(JSON.stringify(index, null, 2));
+  await writable.close();
+}
+
+async function deleteHistoryObjectIfUnused(
+  objectsDir: DirHandleWithPermissions,
+  index: NoteHistoryIndex,
+  hash: string,
+): Promise<void> {
+  if (!SHA256_HEX_RE.test(hash)) return;
+  const stillUsed = Object.values(index.notes).some((entries) =>
+    entries.some((entry) => entry.hash === hash),
+  );
+  if (stillUsed) return;
+  try {
+    await objectsDir.removeEntry(`${hash}.md`);
+  } catch {
+    // Ignore if already removed
+  }
+}
+
+function getActiveDiskHandle(): DirHandleWithPermissions | null {
+  if (!runtime?.dirHandle || runtime.cachedPermissionState !== "granted") return null;
+  return runtime.dirHandle;
+}
+
+export async function recordNoteVersionSnapshot(
+  relPath: string,
+  content: string,
+  options?: { manual?: boolean; label?: string },
+): Promise<NoteVersionEntry | null> {
+  const root = getActiveDiskHandle();
+  if (!root) return null;
+
+  const clean = assertSafeVaultPath(relPath);
+  const manual = Boolean(options?.manual);
+  const nowMs = Date.now();
+
+  if (!manual) {
+    const lastMs = lastAutoSnapshotMsByPath.get(clean) ?? 0;
+    if (nowMs - lastMs < HISTORY_AUTO_THROTTLE_MS) return null;
+  }
+
+  const hash = await computeContentSha256(content);
+  const dirs = await getHistoryDirs(root, true);
+  if (!dirs) return null;
+
+  const index = await readHistoryIndex(dirs.historyDir);
+  const existing = index.notes[clean] ?? [];
+  const latest = existing[0];
+  const cleanLabel = options?.label?.trim().slice(0, 60) || undefined;
+
+  if (latest && latest.hash === hash && !cleanLabel) {
+    lastAutoSnapshotMsByPath.set(clean, nowMs);
+    return latest;
+  }
+
+  // Write deduplicated object file only if it does not already exist
+  const objectFileName = `${hash}.md`;
+  let objectExists = false;
+  try {
+    await dirs.objectsDir.getFileHandle(objectFileName, { create: false });
+    objectExists = true;
+  } catch {
+    objectExists = false;
+  }
+  if (!objectExists) {
+    const objHandle = await dirs.objectsDir.getFileHandle(objectFileName, { create: true });
+    const writable = await objHandle.createWritable();
+    await writable.write(content);
+    await writable.close();
+  }
+
+  const stats = computeVaultFileStats(clean, content);
+  const entry: NoteVersionEntry = {
+    hash,
+    timestamp: new Date(nowMs).toISOString(),
+    size: new TextEncoder().encode(content).byteLength,
+    wordCount: stats.wordCount,
+    ...(cleanLabel ? { label: cleanLabel } : {}),
+  };
+
+  const nextEntries = [
+    entry,
+    ...existing.filter((item) => item.hash !== hash || Boolean(item.label)),
+  ];
+  const kept = nextEntries.slice(0, HISTORY_MAX_VERSIONS_PER_NOTE);
+  const removed = nextEntries.slice(HISTORY_MAX_VERSIONS_PER_NOTE);
+  index.notes[clean] = kept;
+  await writeHistoryIndex(dirs.historyDir, index);
+  lastAutoSnapshotMsByPath.set(clean, nowMs);
+
+  for (const old of removed) {
+    await deleteHistoryObjectIfUnused(dirs.objectsDir, index, old.hash);
+  }
+  return entry;
+}
+
+export async function listNoteVersions(
+  relPath: string,
+): Promise<{ entries: NoteVersionEntry[]; diskAvailable: boolean }> {
+  const root = getActiveDiskHandle();
+  if (!root) return { entries: [], diskAvailable: false };
+
+  const clean = assertSafeVaultPath(relPath);
+  const dirs = await getHistoryDirs(root, false);
+  if (!dirs) return { entries: [], diskAvailable: true };
+
+  const index = await readHistoryIndex(dirs.historyDir);
+  return { entries: index.notes[clean] ?? [], diskAvailable: true };
+}
+
+export async function readNoteVersionSnapshot(hash: string): Promise<string | null> {
+  if (!SHA256_HEX_RE.test(hash)) return null;
+  const root = getActiveDiskHandle();
+  if (!root) return null;
+
+  const dirs = await getHistoryDirs(root, false);
+  if (!dirs) return null;
+
+  try {
+    const fh = await dirs.objectsDir.getFileHandle(`${hash}.md`, { create: false });
+    const file = await fh.getFile();
+    return await file.text();
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteNoteVersionSnapshot(
+  relPath: string,
+  hash: string,
+): Promise<NoteVersionEntry[]> {
+  if (!SHA256_HEX_RE.test(hash)) return [];
+  const root = getActiveDiskHandle();
+  if (!root) return [];
+
+  const clean = assertSafeVaultPath(relPath);
+  const dirs = await getHistoryDirs(root, false);
+  if (!dirs) return [];
+
+  const index = await readHistoryIndex(dirs.historyDir);
+  const nextEntries = (index.notes[clean] ?? []).filter((entry) => entry.hash !== hash);
+  if (nextEntries.length > 0) {
+    index.notes[clean] = nextEntries;
+  } else {
+    delete index.notes[clean];
+  }
+  await writeHistoryIndex(dirs.historyDir, index);
+  await deleteHistoryObjectIfUnused(dirs.objectsDir, index, hash);
+  return nextEntries;
 }

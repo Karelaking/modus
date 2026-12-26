@@ -47,15 +47,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -118,6 +109,10 @@ const VaultLibraryView = dynamic(
 );
 const VaultP2PSyncDialog = dynamic(
   () => import("@/components/vault/vault-p2p-sync-dialog").then((mod) => mod.VaultP2PSyncDialog),
+  { ssr: false },
+);
+const VaultCommandPalette = dynamic(
+  () => import("@/components/vault/vault-command-palette").then((mod) => mod.VaultCommandPalette),
   { ssr: false },
 );
 import { isCanvasFilePath, stripVaultExtension } from "@/lib/modus-canvas";
@@ -496,7 +491,7 @@ export function VaultWorkspace({
 }: VaultWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const noteQuery = searchParams.get("note");
 
   const [hydrating, setHydrating] = React.useState(true);
@@ -572,16 +567,17 @@ export function VaultWorkspace({
     };
   }, [setTheme]);
 
-  // Ctrl+K / Cmd+K Quick Search Palette
+  // Ctrl+K / Cmd+K Quick Search Palette (capture phase so it works inside embedded editors/code/chart blocks)
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   const refreshVault = React.useCallback(async () => {
@@ -1614,7 +1610,7 @@ export function VaultWorkspace({
     : null;
 
   return (
-    <SidebarProvider>
+    <SidebarProvider data-vault-workspace="true">
       <a
         href="#workspace-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-foreground focus:outline-2 focus:outline-brand-purple"
@@ -2496,76 +2492,58 @@ export function VaultWorkspace({
         )}
       </SidebarInset>
 
-      {/* Quick Search Command Palette (Clean Titles & Locations, No Raw Paths) */}
-      <CommandDialog open={searchOpen} onOpenChange={setSearchOpen} title="Search Files">
-        <Command>
-          <CommandInput placeholder="Search pages and canvases by title or folder..." />
-          <CommandList>
-            <CommandEmpty>No matching files found.</CommandEmpty>
-            <CommandGroup heading="Vault Files">
-              {vaultState.files.map((file) => {
-                const canvas = isCanvasFilePath(file.path);
-                const database = isDatabaseFilePath(file.path);
-                return (
-                  <CommandItem
-                    key={file.path}
-                    value={`${getVisiblePageTitle(file.title)} ${file.folder || "Vault root"} ${canvas ? "canvas" : database ? "database" : "page"}`}
-                    onSelect={() => {
-                      setSearchOpen(false);
-                      void navigateToNote(file.path);
-                    }}
-                  >
-                    <VaultPageGlyph
-                      icon={file.icon}
-                      className="size-4 text-sm"
-                      fallback={
-                        <PikaIcon
-                          icon={
-                            canvas
-                              ? LayerThreeIcon
-                              : database
-                                ? DatabaseIcon
-                                : file.pinned
-                                  ? StarIcon
-                                  : File02Icon
-                          }
-                          className={`size-4 ${
-                            canvas || database || file.pinned
-                              ? "text-brand-purple"
-                              : "text-muted-foreground"
-                          }`}
-                          aria-hidden="true"
-                        />
-                      }
-                    />
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate font-medium",
-                        !file.title.trim() && "text-muted-foreground",
-                      )}
-                    >
-                      {getVisiblePageTitle(file.title)}
-                    </span>
-                    {canvas && (
-                      <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] text-brand-purple">
-                        Canvas
-                      </span>
-                    )}
-                    {database && (
-                      <span className="shrink-0 rounded bg-brand-purple-soft px-1.5 py-0.5 font-mono text-[10px] text-brand-purple">
-                        Database
-                      </span>
-                    )}
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {file.folder || "Vault root"}
-                    </span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </CommandDialog>
+      {/* Customizable Quick Search & Command Palette */}
+      {searchOpen && (
+        <VaultCommandPalette
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          files={vaultState.files}
+          recentEntries={vaultState.config.recentFiles}
+          activeFile={displayedEditorFile}
+          resolvedTheme={resolvedTheme}
+          renderFileGlyph={(file) => {
+            const canvas = isCanvasFilePath(file.path);
+            const database = isDatabaseFilePath(file.path);
+            return (
+              <VaultPageGlyph
+                icon={file.icon}
+                className="size-4 text-sm"
+                fallback={
+                  <PikaIcon
+                    icon={
+                      canvas
+                        ? LayerThreeIcon
+                        : database
+                          ? DatabaseIcon
+                          : file.pinned
+                            ? StarIcon
+                            : File02Icon
+                    }
+                    className={`size-4 ${
+                      canvas || database || file.pinned
+                        ? "text-brand-purple"
+                        : "text-muted-foreground"
+                    }`}
+                    aria-hidden="true"
+                  />
+                }
+              />
+            );
+          }}
+          onOpenNote={(path) => void navigateToNote(path)}
+          onNavigateRoute={(href) => router.push(href)}
+          onCreateFile={(kind) => void handleCreateFileDirect(kind)}
+          onNewFolder={() => setNewFolderModal({ open: true, name: "" })}
+          onOpenSync={() => setP2pDialogOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onRefreshVault={() => void refreshVault()}
+          onToggleTheme={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          onToggleFavorite={(target) => void handleToggleFavorite(target)}
+          onDuplicatePage={(target) => void handleDuplicatePage(target)}
+          onRenameMovePage={handleOpenRenameModal}
+          onExportPage={downloadMarkdownFile}
+        />
+      )}
 
       {/* Create Folder Modal */}
       <Dialog
