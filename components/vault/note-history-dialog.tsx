@@ -17,7 +17,6 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   deleteNoteVersionSnapshot,
-  HISTORY_DISPLAY_DIR,
   listNoteVersions,
   readNoteVersionSnapshot,
   recordNoteVersionSnapshot,
@@ -37,6 +36,10 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatWordCount(count: number): string {
+  return count === 1 ? "1 word" : `${count} words`;
 }
 
 function formatTimestamp(iso: string): string {
@@ -128,17 +131,17 @@ export function NoteHistoryDialog({
         label: snapshotLabel,
       });
       if (!saved) {
-        setStatusMessage(
-          "Connect your local disk folder to save snapshots in .threadboard/history/.",
-        );
+        setStatusMessage("Reconnect your vault folder to save a version.");
         return;
       }
       setSnapshotLabel("");
       await loadHistory();
       setSelectedHash(saved.hash);
-      setStatusMessage("Snapshot saved to .threadboard/history/.");
+      setStatusMessage("Version saved.");
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : "Could not save snapshot.");
+      setStatusMessage(
+        err instanceof Error ? err.message : "Unable to save version. Please try again.",
+      );
     } finally {
       setSaving(false);
     }
@@ -167,6 +170,7 @@ export function NoteHistoryDialog({
   };
 
   const selectedEntry = entries.find((e) => e.hash === selectedHash) ?? null;
+  const displayTitle = fileTitle.trim() || "Untitled";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -174,16 +178,10 @@ export function NoteHistoryDialog({
         <DialogHeader className="border-b border-border px-5 py-4">
           <div className="flex items-center gap-2">
             <PikaIcon icon={ClockIcon} className="size-4 text-brand-purple" aria-hidden="true" />
-            <DialogTitle className="truncate font-heading text-base">
-              Version history — {fileTitle.trim() || "Untitled"}
-            </DialogTitle>
+            <DialogTitle className="truncate font-heading text-base">Version history</DialogTitle>
           </div>
-          <DialogDescription className="text-xs">
-            Deduplicated SHA-256 snapshots stored inside{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-              {HISTORY_DISPLAY_DIR}/
-            </code>{" "}
-            in your local vault (no IndexedDB bloat).
+          <DialogDescription className="truncate text-xs">
+            Review and restore earlier versions of {displayTitle}, stored locally in your vault.
           </DialogDescription>
         </DialogHeader>
 
@@ -194,13 +192,13 @@ export function NoteHistoryDialog({
           <Input
             value={snapshotLabel}
             onChange={(e) => setSnapshotLabel(e.target.value)}
-            placeholder="Optional label (e.g. Before rewrite)"
-            aria-label="Snapshot label"
+            placeholder="Version label (optional)"
+            aria-label="Version label"
             className="h-8 flex-1 text-xs"
             disabled={!diskAvailable || saving}
           />
           <Button type="submit" size="sm" disabled={!diskAvailable || saving}>
-            {saving ? "Saving…" : "Save snapshot"}
+            {saving ? "Saving…" : "Save version"}
           </Button>
         </form>
 
@@ -212,18 +210,16 @@ export function NoteHistoryDialog({
 
         {!diskAvailable ? (
           <div className="px-5 py-10 text-center text-xs text-muted-foreground">
-            Version history writes directly to{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono">{HISTORY_DISPLAY_DIR}/</code>{" "}
-            inside your local vault folder. Reconnect disk access to browse or save snapshots.
+            Reconnect your vault folder to view or save earlier versions of this note.
           </div>
         ) : loading ? (
           <div className="px-5 py-10 text-center text-xs text-muted-foreground">
-            Reading snapshots from {HISTORY_DISPLAY_DIR}/…
+            Loading version history…
           </div>
         ) : entries.length === 0 ? (
           <div className="px-5 py-10 text-center text-xs text-muted-foreground">
-            No snapshots saved for this note yet. Click <strong>Save snapshot</strong> above, or
-            keep editing — automatic snapshots save at most once per minute.
+            No saved versions yet. Versions are captured automatically as you edit, or you can save
+            one manually above.
           </div>
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border md:grid-cols-[16rem_1fr] md:divide-x md:divide-y-0">
@@ -253,17 +249,17 @@ export function NoteHistoryDialog({
                           </Badge>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground tabular-nums">
-                        <span>{entry.wordCount} words</span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground tabular-nums">
+                        <span>{formatWordCount(entry.wordCount)}</span>
+                        <span aria-hidden="true">·</span>
                         <span>{formatBytes(entry.size)}</span>
-                        <span className="font-mono text-[10px]">{entry.hash.slice(0, 8)}</span>
                       </div>
                     </button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={`Delete snapshot from ${formatTimestamp(entry.timestamp)}`}
+                      aria-label={`Delete version from ${formatTimestamp(entry.timestamp)}`}
                       onClick={() => void handleDelete(entry.hash)}
                       className="shrink-0 hover:text-destructive"
                     >
@@ -276,11 +272,16 @@ export function NoteHistoryDialog({
 
             <div className="flex min-h-0 flex-col">
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-2">
-                <span className="truncate font-mono text-[11px] text-muted-foreground">
-                  {selectedEntry
-                    ? `${HISTORY_DISPLAY_DIR}/objects/${selectedEntry.hash.slice(0, 12)}….md`
-                    : "Preview"}
-                </span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-xs font-medium text-foreground">
+                    {selectedEntry ? formatTimestamp(selectedEntry.timestamp) : "Preview"}
+                  </span>
+                  {selectedEntry?.label && (
+                    <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
+                      {selectedEntry.label}
+                    </Badge>
+                  )}
+                </div>
                 <Button
                   type="button"
                   size="xs"
@@ -293,9 +294,9 @@ export function NoteHistoryDialog({
               </div>
               <pre className="min-h-48 flex-1 overflow-auto bg-surface/40 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
                 {previewLoading
-                  ? "Loading snapshot…"
+                  ? "Loading preview…"
                   : (previewContent ??
-                    "Snapshot object not found in .threadboard/history/objects/.")}
+                    "This version could not be loaded because its file is missing from your vault.")}
               </pre>
             </div>
           </div>
