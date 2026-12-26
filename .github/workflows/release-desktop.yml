@@ -119,7 +119,7 @@ jobs:
           OUTPUT: release-notes.md
 
       - name: Build and publish Tauri release
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Optional: add TAURI_SIGNING_PRIVATE_KEY / Apple signing secrets here when enabling updater or code signing.
